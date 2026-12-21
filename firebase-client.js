@@ -5,7 +5,7 @@ import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWith
 import { getFirestore, collection, getDocs, doc, getDoc, writeBatch } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js';
 
 const firebaseConfig = {
-  apiKey: 'AIzaSyDOOkVNxP9gIiOGC72W1wwH8mgofCI7TO8',
+  apiKey: 'AIzaSyBy3egRwNlTZBSeDGlKBsYDgdj4gwmKNgI',
   authDomain: 'gen-lang-client-0458754000.firebaseapp.com',
   projectId: 'gen-lang-client-0458754000',
   storageBucket: 'gen-lang-client-0458754000.firebasestorage.app',
