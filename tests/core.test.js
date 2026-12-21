@@ -83,7 +83,27 @@ test('sync reconciliation accepts a newer cloud recreation after an older deleti
 });
 test('sync reconciliation keeps independent collection tombstones intact', () => {
   const existing = {'tasks:a':10,'events:b':20};
+  
   const result = core.resolveCollectionSync([], [], existing, 'tasks');
+
+  
   assert.equal(result.tombstones['events:b'], 20);
   assert.equal(result.tombstones['tasks:a'], 10);
 });
+test('weekly planner renders seven days, a summary, and all three entry types', () => {
+  const weekly = fs.readFileSync(
+    path.join(__dirname, '..', 'weekly-planner.js'),
+    'utf8'
+  );
+
+  assert.match(html, /rel="stylesheet" href="\.\/stationery\.css"/);
+  assert.match(weekly, /\[0,1,2,3,4,5,6\]\.map/);
+  assert.match(weekly, /Weekly summary/);
+  assert.match(weekly, /openModal\('task','\$\{date\}'\)/);
+  assert.match(weekly, /openModal\('event','\$\{date\}'\)/);
+  assert.match(weekly, /openModal\('assessment','\$\{date\}'\)/);
+  assert.match(weekly, /data\.assessments\.filter/);
+  assert.match(weekly, /\$\("homeWeek"\)\.innerHTML/);
+  assert.match(weekly, /deleteItem\('assessments'/);
+});
+
