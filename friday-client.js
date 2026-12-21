@@ -1742,8 +1742,12 @@ function speakBrowserFallback(clean, onDone) {
   if (typeof window.speechSynthesis === 'undefined') { onDone?.(); return; }
   try {
     window.speechSynthesis.cancel();
+    const voices = window.speechSynthesis.getVoices() || [];
+    const femaleVoice = voices.find(v => v.lang.startsWith('en') && /(female|woman|girl|samantha|victoria|karen|moira|zira|hazel|aria|serena|emma|libby|amy|susan|fiona|catherine|en-gb|en-us)/i.test(v.name)) || voices.find(v => v.lang.startsWith('en')) || voices[0];
     const u = new SpeechSynthesisUtterance(clean);
-    u.rate = 1.02;
+    if (femaleVoice) u.voice = femaleVoice;
+    u.rate = 1.05;
+    u.pitch = 1.15;
     u.onend = () => onDone?.();
     u.onerror = () => onDone?.();
     window.speechSynthesis.speak(u);
@@ -2381,6 +2385,7 @@ $f('fridayForm')?.addEventListener('submit', async e => {
   try {
     await builtInAiProbe;
     let result = await handleLiveIntegrationQuery(message);
+    let liveStreamBubble = null;
     if (!result && url && signedIn && window.DIARY75?.getIdToken) {
       const token = await window.DIARY75.getIdToken();
       const data = window.DIARY75.getData();
@@ -2404,29 +2409,48 @@ $f('fridayForm')?.addEventListener('submit', async e => {
       const planner = buildCompactPlanner(data, tKey, casual);
       const activeId = getActiveThreadId();
       const timeoutMs = attached.length ? 60000 : 36000;
-      result = await fetchJsonWithTimeout('/api/friday', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization:`Bearer ${token}` },
-        body: JSON.stringify({
-          message,
-          planner,
-          attachments: attached,
-          memory: readMemory(),
-          crossThreadContext: buildCrossThreadContext(activeId),
-          analytics: computeFridayAnalytics(),
-          decisionMode: readDecisionMode(),
-          localHour: new Date().getHours(),
-          voiceMode: isVoiceTurn,
-          history:history.slice(-10),
-          today: tKey
-        })
-      }, timeoutMs);
+      const reqPayload = {
+        message,
+        planner,
+        attachments: attached,
+        memory: readMemory(),
+        crossThreadContext: buildCrossThreadContext(activeId),
+        analytics: computeFridayAnalytics(),
+        decisionMode: readDecisionMode(),
+        localHour: new Date().getHours(),
+        voiceMode: isVoiceTurn,
+        history: history.slice(-10),
+        today: tKey
+      };
+      try {
+        result = await fetchFridayStream(reqPayload, token, partial => {
+          if (typingEl && typingEl.parentNode) { typingEl.remove(); }
+          if (!liveStreamBubble) {
+            liveStreamBubble = bubble('FRIDAY', partial, nowTime());
+          } else {
+            const bodyEl = liveStreamBubble.querySelector('p');
+            if (bodyEl) bodyEl.innerHTML = renderFridayMarkdown(partial);
+            const list = $f('fridayMessages');
+            if (list) list.scrollTop = list.scrollHeight;
+          }
+        }, timeoutMs);
+      } catch {
+        if (!liveStreamBubble) {
+          result = await fetchJsonWithTimeout('/api/friday', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization:`Bearer ${token}` },
+            body: JSON.stringify(reqPayload)
+          }, timeoutMs);
+        } else {
+          throw Error('Streaming connection dropped. Mind asking again?');
+        }
+      }
       if (typeof result.reply !== 'string' || !Array.isArray(result.actions)) throw Error('Got a scrambled reply back—mind trying that again?');
     } else if (!result) {
       await new Promise(r => setTimeout(r, 150));
       result = localFridayReply(message);
     }
-    typingEl?.remove();
+    if (typingEl && typingEl.parentNode) typingEl.remove();
     const replyTime = nowTime();
     const validActions = [];
     let skippedInvalid = 0;
@@ -2439,7 +2463,12 @@ $f('fridayForm')?.addEventListener('submit', async e => {
     const finalReply = (skippedInvalid
       ? `${result.reply}\n\n(${skippedInvalid} malformed proposed action${skippedInvalid === 1 ? ' was' : 's were'} skipped for safety.)`
       : result.reply) + memNote;
-    bubble('FRIDAY', finalReply, replyTime);
+    if (liveStreamBubble) {
+      const bodyEl = liveStreamBubble.querySelector('p');
+      if (bodyEl) bodyEl.innerHTML = renderFridayMarkdown(finalReply);
+    } else {
+      bubble('FRIDAY', finalReply, replyTime);
+    }
     speakFridayReply(result.reply, isVoiceTurn);
     renderFollowUps(result.followUps || []);
     history.push({ role: 'assistant', text: finalReply, time: replyTime });
@@ -2448,7 +2477,7 @@ $f('fridayForm')?.addEventListener('submit', async e => {
     pending = validActions.length ? validActions : null;
     renderProposal(validActions);
   } catch (error) {
-    typingEl?.remove();
+    if (typingEl && typingEl.parentNode) typingEl.remove();
     const rawErr = String(error?.message || '');
     const messageText = error.name === 'AbortError'
       ? "Sorry, I got held up on the line for a second—mind nudging me again?"
@@ -2470,6 +2499,60 @@ $f('fridayForm')?.addEventListener('submit', async e => {
   }
 });
 
+async function fetchFridayStream(payload, token, onDelta, timeoutMs = 36000) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(new Error('FRIDAY stream timed out.')), timeoutMs);
+  try {
+    const res = await fetch('/api/friday/stream', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify(payload),
+      signal: controller.signal
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || `HTTP ${res.status}`);
+    }
+    const reader = res.body?.getReader();
+    if (!reader) throw new Error('No stream body');
+    const decoder = new TextDecoder();
+    let buffer = '';
+    let result = null;
+    let accumulated = '';
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split('\n');
+      buffer = lines.pop() || '';
+      for (const line of lines) {
+        const trimmed = line.trim();
+        if (trimmed.startsWith('data: ')) {
+          const raw = trimmed.slice(6);
+          try {
+            const data = JSON.parse(raw);
+            if (data.error) throw new Error(data.error);
+            if (typeof data.text === 'string') {
+              accumulated += data.text;
+              onDelta(accumulated);
+            }
+            if (data.reply) {
+              result = data;
+            }
+          } catch (e) {
+            if (raw.includes('"error":')) throw e;
+          }
+        }
+      }
+    }
+    if (result) return result;
+    if (accumulated.trim()) return { reply: accumulated.trim(), actions: [], memoryUpdates: [], followUps: [] };
+    throw new Error('Stream ended without reply.');
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 function applySelectedActions(selected) {
   if (!selected.length) return;
   const destructive = selected.some(a => a.op === 'delete');
@@ -2478,14 +2561,25 @@ function applySelectedActions(selected) {
   try {
     undoSnapshot = snapshot();
     undoHabitsSnapshot = window.DIARY75?.readHabits ? JSON.parse(JSON.stringify(window.DIARY75.readHabits())) : [];
-    const nonHabitActions = selected.filter(a => a.collection !== 'habits');
+    const extraCollections = ['wellness', 'timetable', 'studyDecks'];
     const habitActions = selected.filter(a => a.collection === 'habits');
+    const extraActions = selected.filter(a => extraCollections.includes(a.collection));
+    const nonHabitActions = selected.filter(a => !extraCollections.includes(a.collection) && a.collection !== 'habits');
     const result = window.DIARY75FridayActions.applyPlannerActions(undoSnapshot, nonHabitActions);
     let habitChanges = [];
     if (habitActions.length && window.DIARY75FridayActions.applyHabitActions && window.DIARY75?.saveHabits) {
       const hr = window.DIARY75FridayActions.applyHabitActions(undoHabitsSnapshot, habitActions, localToday());
       window.DIARY75.saveHabits(hr.habits);
       habitChanges = hr.changes;
+    }
+    let extraChanges = [];
+    if (extraActions.length && window.DIARY75FridayActions.applyExtraActions && window.DIARY75Extras) {
+      const curExtras = window.DIARY75Extras.exportExtras ? window.DIARY75Extras.exportExtras() : {};
+      const er = window.DIARY75FridayActions.applyExtraActions(curExtras, extraActions, localToday());
+      if (window.DIARY75Extras.applyExtrasChanges) {
+        window.DIARY75Extras.applyExtrasChanges(er.state);
+      }
+      extraChanges = er.changes;
     }
     if (nonHabitActions.length) {
       window.DIARY75.replaceData(result.data);
@@ -2511,8 +2605,8 @@ function applySelectedActions(selected) {
       }
       return true;
     }).length;
-    const totalChanges = result.changes.length + habitChanges.length;
-    const verifiedTotal = verifiedPlanner + habitChanges.length;
+    const totalChanges = result.changes.length + habitChanges.length + extraChanges.length;
+    const verifiedTotal = verifiedPlanner + habitChanges.length + extraChanges.length;
     if (result.changes.length) {
       const last = result.changes[result.changes.length - 1];
       if (last.op !== 'deleted') lastMentioned = { collection: last.collection, id: last.id };

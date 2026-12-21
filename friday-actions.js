@@ -1,13 +1,14 @@
 (function(root){'use strict';
 const ALLOWED={
- create:['tasks','events','assessments','goals','workouts','habits'],
- update:['tasks','events','assessments','goals','workouts'],
+ create:['tasks','events','assessments','goals','workouts','habits','journal','resources','wellness','timetable','studyDecks'],
+ update:['tasks','events','assessments','goals','workouts','journal','resources','wellness'],
  complete:['tasks','assessments','goals','habits'],
- delete:['tasks','events','assessments','goals','workouts','habits']
+ delete:['tasks','events','assessments','goals','workouts','habits','journal','resources','timetable','studyDecks']
 };
 const cleanText=(v,max=240)=>typeof v==='string'?v.trim().slice(0,max):'';
 const validDate=value=>{if(!/^\d{4}-\d{2}-\d{2}$/.test(value))return false;const [y,m,d]=value.split('-').map(Number);const date=new Date(Date.UTC(y,m-1,d));return date.getUTCFullYear()===y&&date.getUTCMonth()===m-1&&date.getUTCDate()===d;};
 const validTime=v=>typeof v==='string'&&/^\d{2}:\d{2}$/.test(v);
+const safeUrl=v=>{if(typeof v!=='string'||!v.trim())return '';try{const u=new URL(v.trim());return ['https:','http:'].includes(u.protocol)?u.href:'';}catch{return '';}};
 const TASK_CATEGORIES=['Personal','Uni','Work','Wellness','Errands'];
 const TASK_PRIORITIES=['Normal','High','Low'];
 const TASK_REPEATS=['none','daily','weekly'];
@@ -15,19 +16,49 @@ const ASSESSMENT_TYPES=['Exam','Quiz','Assignment','Project','Deadline'];
 const GOAL_AREAS=['Personal','Uni','Career','Wellness','Creative','Other'];
 const GOAL_STATUSES=['In progress','Not started','On hold','Done'];
 const WORKOUT_TYPES=['Strength','Pilates','Cardio','Stretching','Walk','Other'];
+const JOURNAL_MOODS=['Calm','Soft','Happy','Focused','Reflective','Energised'];
+const RESOURCE_CATS=['Uni','Reading','Career','Inspiration','Tools','Drive','Other'];
+const RESOURCE_STATUSES=['Saved','Reading','Done'];
+const SLEEP_OPT=['<6h','6-7h','7-8h','8h+'];
+const CYCLE_OPT=['Rested','Follicular','Ovulation','Luteal','Menstrual'];
+const TT_DAYS=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+const TT_COLORS=['pink','lav','sage','cream'];
+
+function normalizeDay(raw){
+ const s=cleanText(raw,12).toLowerCase();
+ const hit=TT_DAYS.find(d=>d.toLowerCase()===s||d.toLowerCase()===s.slice(0,3));
+ return hit||'Mon';
+}
+function normalizeTags(raw){
+ if(Array.isArray(raw))return raw.map(x=>cleanText(String(x||''),24)).filter(Boolean).slice(0,8);
+ if(typeof raw==='string')return raw.split(',').map(x=>x.trim().slice(0,24)).filter(Boolean).slice(0,8);
+ return [];
+}
 
 function validatePlannerAction(action){
  if(!action||typeof action!=='object'||Array.isArray(action))throw Error('Invalid FRIDAY action.');
  const op=action.op, collection=action.collection;
  if(!ALLOWED[op]?.includes(collection))throw Error('FRIDAY requested an unsupported planner action.');
  const out={op,collection};
+
+ if(collection==='wellness'){
+  const date=cleanText(action.date,10);
+  if(date&&!validDate(date))throw Error('The proposed wellness date is invalid.');
+  if(date)out.date=date;
+  if(action.water!==undefined&&action.water!==''&&Number.isFinite(Number(action.water)))out.water=Math.max(0,Math.min(8,Math.round(Number(action.water))));
+  if(SLEEP_OPT.includes(action.sleep))out.sleep=action.sleep;
+  if(CYCLE_OPT.includes(action.cycle))out.cycle=action.cycle;
+  if(out.water===undefined&&!out.sleep&&!out.cycle)throw Error('Wellness update needs water, sleep, or rhythm.');
+  return out;
+ }
+
  if(op==='create'){
-  const title=cleanText(action.title||action.name,160),date=cleanText(action.date,10);
+  const title=cleanText(action.title||action.name||action.subject,160),date=cleanText(action.date,10);
   if(!title)throw Error('A title is required.');
   if(date&&!validDate(date))throw Error('The proposed date is invalid.');
   out.title=title;
-  if(collection!=='habits'){out.date=date;out.notes=cleanText(action.notes,2000);}
-  if((collection==='tasks'||collection==='events')&&validTime(cleanText(action.time,5)))out.time=cleanText(action.time,5);
+  if(!['habits','timetable','studyDecks'].includes(collection)){out.date=date;out.notes=cleanText(action.notes||action.body,3000);}
+  if((collection==='tasks'||collection==='events'||collection==='timetable')&&validTime(cleanText(action.time,5)))out.time=cleanText(action.time,5);
   if(collection==='assessments'){
    out.subject=cleanText(action.subject,100);
    out.type=ASSESSMENT_TYPES.includes(action.type)?action.type:'Deadline';
@@ -44,12 +75,39 @@ function validatePlannerAction(action){
    if(action.minutes!==undefined&&Number.isFinite(Number(action.minutes)))out.minutes=Math.max(1,Math.min(600,Math.round(Number(action.minutes))));
    else out.minutes=30;
   }
+  if(collection==='journal'){
+   if(JOURNAL_MOODS.includes(action.mood))out.mood=action.mood;
+   const tags=normalizeTags(action.tags);
+   if(tags.length)out.tags=tags;
+  }
+  if(collection==='resources'){
+   out.category=RESOURCE_CATS.includes(action.category)?action.category:'Other';
+   out.subject=cleanText(action.subject,100);
+   out.status=RESOURCE_STATUSES.includes(action.status)?action.status:'Saved';
+   const url=safeUrl(action.url);
+   if(url)out.url=url;
+  }
+  if(collection==='timetable'){
+   out.subject=cleanText(action.subject||action.title,60)||title;
+   out.day=normalizeDay(action.day);
+   out.time=validTime(cleanText(action.time,5))?cleanText(action.time,5):'09:00';
+   out.notes=cleanText(action.notes||action.room,50);
+   out.color=TT_COLORS.includes(action.color)?action.color:'pink';
+  }
+  if(collection==='studyDecks'){
+   out.subject=cleanText(action.subject,80)||'General';
+   const cards=Array.isArray(action.cards)
+    ? action.cards.slice(0,25).map(c=>({q:cleanText(c?.q||c?.question||c?.front,320),a:cleanText(c?.a||c?.answer||c?.back,480)})).filter(c=>c.q&&c.a)
+    : [];
+   if(!cards.length)throw Error('Study deck needs at least one flashcard.');
+   out.cards=cards;
+  }
  } else {
   const id=cleanText(action.id,120);if(!/^[A-Za-z0-9_-]{1,120}$/.test(id))throw Error('Invalid planner item ID.');out.id=id;
   if(op==='update'){
    out.title=cleanText(action.title||action.name,160);
    out.date=cleanText(action.date,10);
-   out.notes=cleanText(action.notes,2000);
+   out.notes=cleanText(action.notes||action.body,3000);
    if((collection==='tasks'||collection==='events')&&validTime(cleanText(action.time,5)))out.time=cleanText(action.time,5);
    if(collection==='tasks'){
     if(TASK_CATEGORIES.includes(action.category))out.category=action.category;
@@ -71,7 +129,19 @@ function validatePlannerAction(action){
     if(WORKOUT_TYPES.includes(action.type))out.type=action.type;
     if(action.minutes!==undefined&&Number.isFinite(Number(action.minutes)))out.minutes=Math.max(1,Math.min(600,Math.round(Number(action.minutes))));
    }
-   const hasChange=Boolean(out.title||out.date||out.time||out.notes||out.category||out.priority||out.repeat||out.subject||out.type||out.weight!==undefined||out.area||out.status||out.progress!==undefined||out.minutes!==undefined);
+   if(collection==='journal'){
+    if(JOURNAL_MOODS.includes(action.mood))out.mood=action.mood;
+    const tags=normalizeTags(action.tags);
+    if(tags.length)out.tags=tags;
+   }
+   if(collection==='resources'){
+    if(RESOURCE_CATS.includes(action.category))out.category=action.category;
+    if(action.subject!==undefined)out.subject=cleanText(action.subject,100);
+    if(RESOURCE_STATUSES.includes(action.status))out.status=action.status;
+    const url=safeUrl(action.url);
+    if(url)out.url=url;
+   }
+   const hasChange=Boolean(out.title||out.date||out.time||out.notes||out.category||out.priority||out.repeat||out.subject||out.type||out.weight!==undefined||out.area||out.status||out.progress!==undefined||out.minutes!==undefined||out.mood||out.tags||out.url);
    if(!hasChange)throw Error('No valid changes were proposed.');
    if(out.date&&!validDate(out.date))throw Error('The proposed date is invalid.');
   }
@@ -81,9 +151,10 @@ function validatePlannerAction(action){
 
 function applyPlannerActions(data,actions){
  const next=JSON.parse(JSON.stringify(data));const changes=[];
+ const todayIso=new Date().toISOString().slice(0,10);
  for(const raw of actions){
   const a=validatePlannerAction(raw);
-  if(a.collection==='habits')continue; // Habits live in diary75_habits localStorage; handled by applyHabitActions
+  if(['habits','wellness','timetable','studyDecks'].includes(a.collection))continue;
   const list=next[a.collection];
   if(!Array.isArray(list))throw Error(`Collection ${a.collection} is unavailable.`);
   if(a.op==='create'){
@@ -91,6 +162,14 @@ function applyPlannerActions(data,actions){
    if(a.collection==='workouts'){
     const item={id,name:a.title,date:a.date||'',type:a.type||'Other',minutes:String(a.minutes||30),notes:a.notes||'',updatedAt:Date.now()};
     list.push(item);changes.push({op:'created',collection:'workouts',id:item.id,title:item.name});continue;
+   }
+   if(a.collection==='journal'){
+    const item={id,title:a.title,date:a.date||todayIso,body:a.notes||'',mood:a.mood||'',tags:a.tags||[],created:new Date().toISOString(),updatedAt:Date.now()};
+    list.push(item);changes.push({op:'created',collection:'journal',id:item.id,title:item.title});continue;
+   }
+   if(a.collection==='resources'){
+    const item={id,title:a.title,category:a.category||'Other',subject:a.subject||'',url:a.url||'',status:a.status||'Saved',pinned:'No',notes:a.notes||'',updatedAt:Date.now()};
+    list.push(item);changes.push({op:'created',collection:'resources',id:item.id,title:item.title});continue;
    }
    const item={id,title:a.title,date:a.date||'',notes:a.notes||'',updatedAt:Date.now()};
    if(a.time)item.time=a.time;
@@ -114,8 +193,15 @@ function applyPlannerActions(data,actions){
     if(a.type)item.type=a.type;
     if(a.minutes!==undefined)item.minutes=String(a.minutes);
     item.updatedAt=Date.now();changes.push({op:'updated',collection:'workouts',id:a.id,title:item.name});
+   } else if(a.collection==='journal'){
+    if(a.title)item.title=a.title;
+    if(a.date)item.date=a.date;
+    if(a.notes)item.body=a.notes;
+    if(a.mood)item.mood=a.mood;
+    if(a.tags)item.tags=a.tags;
+    item.updatedAt=Date.now();changes.push({op:'updated',collection:'journal',id:a.id,title:item.title});
    } else {
-    for(const k of ['title','date','time','notes','category','priority','repeat','subject','type','weight','area','status'])if(a[k])item[k]=a[k];
+    for(const k of ['title','date','time','notes','category','priority','repeat','subject','type','weight','area','status','url'])if(a[k])item[k]=a[k];
     if(a.progress!==undefined)item.progress=a.progress;
     item.updatedAt=Date.now();changes.push({op:'updated',collection:a.collection,id:a.id,title:item.title});
    }
@@ -145,6 +231,60 @@ function applyHabitActions(habits,actions,todayStr){
  return {habits:next,changes};
 }
 
-root.DIARY75FridayActions={validatePlannerAction,applyPlannerActions,applyHabitActions};
+function applyExtraActions(extrasState,actions,todayStr){
+ const state={
+  wellness:JSON.parse(JSON.stringify(extrasState?.wellness&&typeof extrasState.wellness==='object'?extrasState.wellness:{})),
+  timetable:JSON.parse(JSON.stringify(Array.isArray(extrasState?.timetable)?extrasState.timetable:[])),
+  studyDecks:JSON.parse(JSON.stringify(Array.isArray(extrasState?.studyDecks)?extrasState.studyDecks:[]))
+ };
+ const changes=[];
+ for(const raw of actions){
+  const a=validatePlannerAction(raw);
+  if(a.collection==='wellness'){
+   const dKey=a.date||todayStr;
+   const prev=state.wellness[dKey]||{};
+   state.wellness[dKey]={
+    ...prev,
+    ...(a.water!==undefined?{water:a.water}:{}),
+    ...(a.sleep?{sleep:a.sleep}:{}),
+    ...(a.cycle?{cycle:a.cycle}:{}),
+    updatedAt:Date.now()
+   };
+   const parts=[];
+   if(a.water!==undefined)parts.push(`${a.water}/8 cups`);
+   if(a.sleep)parts.push(a.sleep);
+   if(a.cycle)parts.push(a.cycle);
+   changes.push({op:'updated',collection:'wellness',id:dKey,title:`Wellness (${parts.join(' · ')})`});
+  } else if(a.collection==='timetable'){
+   if(a.op==='create'){
+    const item={id:`friday_tt_${Date.now().toString(36)}_${Math.random().toString(36).slice(2,6)}`,subject:a.subject||a.title,day:a.day||'Mon',time:a.time||'09:00',room:a.notes||'',color:a.color||'pink'};
+    state.timetable.push(item);
+    changes.push({op:'created',collection:'timetable',id:item.id,title:`${item.subject} (${item.day} ${item.time})`});
+   } else if(a.op==='delete'){
+    const idx=state.timetable.findIndex(x=>x.id===a.id);
+    if(idx>=0){const [rem]=state.timetable.splice(idx,1);changes.push({op:'deleted',collection:'timetable',id:a.id,title:rem.subject||a.id});}
+   }
+  } else if(a.collection==='studyDecks'){
+   if(a.op==='create'){
+    const item={
+     id:`friday_dk_${Date.now().toString(36)}_${Math.random().toString(36).slice(2,6)}`,
+     title:a.title,
+     subject:a.subject||'General',
+     cards:a.cards.map((c,i)=>({id:`c_${i}_${Math.random().toString(36).slice(2,5)}`,q:c.q,a:c.a,known:false})),
+     createdAt:Date.now(),
+     updatedAt:Date.now()
+    };
+    state.studyDecks.unshift(item);
+    changes.push({op:'created',collection:'studyDecks',id:item.id,title:`${item.title} (${item.cards.length} cards)`});
+   } else if(a.op==='delete'){
+    const idx=state.studyDecks.findIndex(x=>x.id===a.id);
+    if(idx>=0){const [rem]=state.studyDecks.splice(idx,1);changes.push({op:'deleted',collection:'studyDecks',id:a.id,title:rem.title||a.id});}
+   }
+  }
+ }
+ return {state,changes};
+}
+
+root.DIARY75FridayActions={validatePlannerAction,applyPlannerActions,applyHabitActions,applyExtraActions};
 if(typeof module!=='undefined'&&module.exports)module.exports=root.DIARY75FridayActions;
 })(typeof globalThis!=='undefined'?globalThis:window);

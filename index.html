@@ -404,6 +404,7 @@ button{cursor:pointer;min-height:44px}
           <strong id="weekLabel"></strong>
           <button class="iconbtn" type="button" onclick="shiftWeek(1)" aria-label="Next week">›</button>
           <button class="btn small" type="button" onclick="weekOffset=0;renderWeek()">Today</button>
+          <button class="btn small soft no-print" type="button" id="timeblockToggleBtn" onclick="toggleTimeblocking()">⏱ Timeblocks</button>
           <button class="btn small soft no-print" type="button" onclick="openSundayReset()">Sunday Reset</button>
           <button class="btn small soft no-print" type="button" onclick="carryOverTodayTasks()">↪ Carry over</button>
           <button class="btn small soft no-print" type="button" onclick="printSpread()">Print</button>
@@ -412,6 +413,7 @@ button{cursor:pointer;min-height:44px}
       <div class="folio-spread">
         <div class="weekgrid" id="weekGrid"></div>
       </div>
+      <div id="weekTimeblockDrawer" class="card" hidden style="margin-top:16px"></div>
     </section>
 
     <section class="page" id="page-calendar">
@@ -452,6 +454,7 @@ button{cursor:pointer;min-height:44px}
           <p>Keep the thoughts, moods and tiny memories you want to come back to.</p>
         </div>
         <div class="toolbar no-print">
+          <button class="btn soft" type="button" id="journalVoiceMemoBtn" onclick="toggleJournalVoiceMemo()">🎙️ Voice memo</button>
           <button class="btn soft" type="button" id="journalLockBtn" onclick="handleJournalLockClick()" hidden>Lock</button>
           <button class="btn soft" type="button" onclick="openSundayReset()">Sunday Reset</button>
           <button class="btn soft" type="button" onclick="printSpread()">Print spread</button>
@@ -483,6 +486,7 @@ button{cursor:pointer;min-height:44px}
               <button type="button" class="chip-btn" onclick="applyJournalTemplate('gratitude')">Gratitude list</button>
               <button type="button" class="chip-btn" onclick="applyJournalTemplate('dump')">Brain dump</button>
             </div>
+            <div id="journalVoiceStatus" class="sub" style="margin:6px 0;display:none;align-items:center;gap:8px" aria-live="polite"></div>
             <form id="journalForm">
               <input class="field" id="journalTitle" dir="auto" placeholder="Give this page a title…" required style="margin-bottom:10px">
               <div class="journal-meta-row">
@@ -565,6 +569,7 @@ button{cursor:pointer;min-height:44px}
         <button type="button" class="chip-btn active" role="tab" aria-selected="true" data-uni-tab="assessments" onclick="switchUniTab('assessments')">Assessments</button>
         <button type="button" class="chip-btn" role="tab" aria-selected="false" data-uni-tab="timetable" onclick="switchUniTab('timetable')">Class timetable</button>
         <button type="button" class="chip-btn" role="tab" aria-selected="false" data-uni-tab="subjects" onclick="switchUniTab('subjects')">Subject folders</button>
+        <button type="button" class="chip-btn" role="tab" aria-selected="false" data-uni-tab="decks" onclick="switchUniTab('decks')">Study decks</button>
       </div>
       <div id="uniAssessmentsPanel">
         <div id="uniCountdown"></div>
@@ -621,6 +626,20 @@ button{cursor:pointer;min-height:44px}
       </div>
       <div id="uniSubjectsPanel" hidden>
         <div class="subject-folders" id="uniSubjectsFolders"></div>
+      </div>
+      <div id="uniDecksPanel" hidden>
+        <div class="card" style="margin-bottom:16px">
+          <div class="cardhead">
+            <div>
+              <h3>Flashcard Study Decks</h3>
+              <span class="handwritten-note">active recall &amp; quizzes</span>
+            </div>
+            <button class="btn small primary" type="button" onclick="openNewDeckModal()">＋ New deck</button>
+          </div>
+          <p class="sub">Organise flashcard decks by module, test yourself with active recall quizzes, or let FRIDAY generate cards from your notes.</p>
+        </div>
+        <div id="uniDecksList" class="grid cols2"></div>
+        <div id="uniDeckQuizArea" class="card" style="margin-top:16px" hidden></div>
       </div>
     </section>
 
@@ -780,11 +799,9 @@ button{cursor:pointer;min-height:44px}
           </div>
           <div class="friday-voice-bar" aria-label="FRIDAY voice and wake word">
             <select class="field friday-voice-select" id="fridayVoiceSelect" aria-label="FRIDAY voice">
-              <option value="Kore">Kore · Warm bestie</option>
-              <option value="Zephyr">Zephyr · Soft &amp; airy</option>
-              <option value="Puck">Puck · Upbeat &amp; playful</option>
-              <option value="Charon">Charon · Calm &amp; grounded</option>
-              <option value="Fenrir">Fenrir · Bold &amp; direct</option>
+              <option value="Zephyr">Zephyr · Airy &amp; Sassy UK</option>
+              <option value="Kore">Kore · Warm Bestie UK</option>
+              <option value="Luna">Luna · Smooth Melodic</option>
             </select>
             <button type="button" class="btn small soft friday-wake-btn" id="fridayWakeToggle" aria-pressed="false" title="Listen for &quot;Hey FRIDAY&quot; or &quot;Hey FRIDAY, wake up&quot;">🎙️ Hey FRIDAY</button>
             <button type="button" class="btn small soft friday-talk-btn" id="fridayVoiceLoopBtn" aria-pressed="false" title="Have a continuous spoken conversation with FRIDAY">💬 Talk to me</button>
@@ -903,6 +920,13 @@ button{cursor:pointer;min-height:44px}
             </div>
           </div>
           <div id="syncControls" hidden>
+            <div class="google-connect-banner" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;padding:12px 14px;background:var(--paper);border:1px solid var(--line);border-radius:12px;margin:12px 0">
+              <div>
+                <strong style="display:block;font-size:14px">Google Services · Drive &amp; Calendar</strong>
+                <div id="googleStatusBadge" class="sub" style="margin-top:2px">Not connected</div>
+              </div>
+              <button class="btn small primary" id="connectGoogleBtn" type="button">Connect Google</button>
+            </div>
             <label class="sub" style="display:flex;align-items:center;gap:9px;margin:12px 0">
               <input id="autoSyncToggle" type="checkbox" style="width:18px;height:18px;accent-color:var(--rose)"> Keep this device in sync automatically
             </label>
@@ -924,12 +948,6 @@ button{cursor:pointer;min-height:44px}
             </div>
             <p class="sub" style="margin-top:10px">Cloud sync carries deletions between devices. Google Drive and Calendar actions require signing in with Google and granting their requested access. Files up to 20 MB can be uploaded from here.</p>
           </div>
-        </div>
-        <div class="card">
-          <h3>FRIDAY connection</h3>
-          <p class="sub" style="line-height:1.7">Connect the secure FRIDAY Worker endpoint after deployment. The model key stays on the server, never in this website.</p>
-          <input class="field" id="fridayEndpoint" type="url" placeholder="https://your-worker.example.workers.dev" style="margin-top:12px">
-          <button class="btn soft" id="saveFridayEndpoint" type="button" style="margin-top:9px">Save endpoint</button>
         </div>
         <div class="card">
           <h3>Data &amp; privacy</h3>
@@ -2893,15 +2911,17 @@ function saveSubjectNote(subj,note){
   try{localStorage.setItem(SUBJECT_NOTES_KEY,JSON.stringify(all));markExtrasDirty();}catch{}
 }
 function switchUniTab(tab){
-  const t=['assessments','timetable','subjects'].includes(tab)?tab:'assessments';
+  const t=['assessments','timetable','subjects','decks'].includes(tab)?tab:'assessments';
   document.querySelectorAll('[data-uni-tab]').forEach(b=>{
     const on=b.dataset.uniTab===t;b.classList.toggle('active',on);b.setAttribute('aria-selected',on?'true':'false');
   });
   if($('uniAssessmentsPanel'))$('uniAssessmentsPanel').hidden=t!=='assessments';
   if($('uniTimetablePanel'))$('uniTimetablePanel').hidden=t!=='timetable';
   if($('uniSubjectsPanel'))$('uniSubjectsPanel').hidden=t!=='subjects';
+  if($('uniDecksPanel'))$('uniDecksPanel').hidden=t!=='decks';
   if(t==='timetable')renderUniTimetable();
   if(t==='subjects')renderUniSubjects();
+  if(t==='decks')renderStudyDecks();
 }
 function deleteTimetableClass(id){
   saveTimetable(readTimetable().filter(x=>x.id!==id));
@@ -2969,6 +2989,243 @@ function renderUniSubjects(){
       <textarea class="field folder-note" dir="auto" rows="2" placeholder="Subject notes, professor office hours, syllabus link…" oninput="saveSubjectNote('${esc(subj)}',this.value)">${esc(notes[subj]||'')}</textarea>
     </article>`;
   }).join('');
+}
+
+/* ===== Uni Flashcard Study Decks ===== */
+const STUDY_DECKS_KEY='diary75_study_decks';
+function readStudyDecks(){try{const v=JSON.parse(localStorage.getItem(STUDY_DECKS_KEY)||'[]');return Array.isArray(v)?v:[]}catch{return []}}
+function saveStudyDecks(list,silent=false){try{localStorage.setItem(STUDY_DECKS_KEY,JSON.stringify(list));if(!silent)markExtrasDirty();}catch{}}
+function openNewDeckModal(){
+  const title=prompt('Give your study deck a title (e.g. Neuroscience Ch. 4):');
+  if(!title||!title.trim())return;
+  const subj=prompt('Subject or module name (optional):')||'';
+  const decks=readStudyDecks();
+  decks.push({id:uid(),title:title.trim(),subject:subj.trim(),cards:[],updatedAt:Date.now()});
+  saveStudyDecks(decks);
+  renderStudyDecks();
+  toast('Study deck created. Add your first flashcards! ♡');
+}
+function addCardToDeck(deckId){
+  const front=prompt('Front (Concept / Question):');
+  if(!front||!front.trim())return;
+  const back=prompt('Back (Definition / Answer / Formula):');
+  if(!back||!back.trim())return;
+  const decks=readStudyDecks();
+  const d=decks.find(x=>x.id===deckId);
+  if(!d)return;
+  d.cards=d.cards||[];
+  d.cards.push({id:uid(),front:front.trim(),back:back.trim()});
+  d.updatedAt=Date.now();
+  saveStudyDecks(decks);
+  renderStudyDecks();
+  toast('Flashcard added to deck. ✧');
+}
+function deleteDeck(deckId){
+  if(!confirm('Delete this entire flashcard deck?'))return;
+  saveStudyDecks(readStudyDecks().filter(x=>x.id!==deckId));
+  renderStudyDecks();
+}
+function deleteCardFromDeck(deckId,cardId){
+  const decks=readStudyDecks();
+  const d=decks.find(x=>x.id===deckId);
+  if(!d)return;
+  d.cards=(d.cards||[]).filter(c=>c.id!==cardId);
+  d.updatedAt=Date.now();
+  saveStudyDecks(decks);
+  renderStudyDecks();
+}
+let activeQuizState=null;
+function startDeckQuiz(deckId){
+  const decks=readStudyDecks();
+  const d=decks.find(x=>x.id===deckId);
+  if(!d||!d.cards?.length){toast('Add some flashcards to this deck first!');return;}
+  activeQuizState={deckId,index:0,showBack:false,cards:[...d.cards].sort(()=>Math.random()-0.5)};
+  renderDeckQuiz();
+}
+function renderDeckQuiz(){
+  const box=$('uniDeckQuizArea');if(!box)return;
+  if(!activeQuizState){box.hidden=true;box.innerHTML='';return;}
+  box.hidden=false;
+  const cur=activeQuizState.cards[activeQuizState.index];
+  const total=activeQuizState.cards.length;
+  box.innerHTML=`
+    <div class="cardhead" style="margin-bottom:12px">
+      <div>
+        <h3>Practice Quiz · Card ${activeQuizState.index+1} of ${total}</h3>
+        <span class="meta-text">Active Recall Mode</span>
+      </div>
+      <button class="btn small soft" type="button" onclick="activeQuizState=null;renderDeckQuiz()">Close quiz</button>
+    </div>
+    <div class="quiz-card-display" style="padding:24px;border:1px solid var(--line);border-radius:12px;background:var(--paper);text-align:center;min-height:160px;display:flex;flex-direction:column;justify-content:center;cursor:pointer" onclick="activeQuizState.showBack=!activeQuizState.showBack;renderDeckQuiz()">
+      <div class="sub" style="text-transform:uppercase;font-size:11px;letter-spacing:0.08em;margin-bottom:8px">${activeQuizState.showBack?'Answer / Back (tap to flip)':'Question / Front (tap to reveal answer)'}</div>
+      <div style="font-size:17px;font-weight:600;line-height:1.5">${esc(activeQuizState.showBack?cur.back:cur.front)}</div>
+    </div>
+    <div class="toolbar" style="margin-top:14px;justify-content:space-between">
+      <button class="btn small soft" type="button" onclick="activeQuizState.index=Math.max(0,activeQuizState.index-1);activeQuizState.showBack=false;renderDeckQuiz()" ${activeQuizState.index===0?'disabled':''}>← Prev</button>
+      <button class="btn small" type="button" onclick="activeQuizState.showBack=!activeQuizState.showBack;renderDeckQuiz()">${activeQuizState.showBack?'Flip to front':'Reveal answer'}</button>
+      <button class="btn small primary" type="button" onclick="if(activeQuizState.index+1<total){activeQuizState.index++;activeQuizState.showBack=false;renderDeckQuiz();}else{toast('Quiz complete! Great recall session. ♡');activeQuizState=null;renderDeckQuiz();}">Next →</button>
+    </div>
+  `;
+}
+function renderStudyDecks(){
+  const box=$('uniDecksList');if(!box)return;
+  const list=readStudyDecks();
+  if(!list.length){
+    box.innerHTML='<div class="card empty col-span-2">No study decks yet. Tap “＋ New deck” or ask FRIDAY: “Make a flashcard deck for Biology concepts”.</div>';
+    return;
+  }
+  box.innerHTML=list.map(d=>`
+    <article class="card study-deck-card">
+      <div class="cardhead" style="margin-bottom:8px">
+        <div>
+          <h3>${esc(d.title)}</h3>
+          ${d.subject?`<span class="tag-pill">${esc(d.subject)}</span>`:''}
+        </div>
+        <span class="meta-text">${(d.cards||[]).length} card${(d.cards||[]).length===1?'':'s'}</span>
+      </div>
+      <div class="deck-cards-preview" style="max-height:180px;overflow-y:auto;margin:8px 0;display:flex;flex-direction:column;gap:6px">
+        ${(d.cards||[]).map(c=>`
+          <div style="padding:6px 10px;background:rgba(216,91,123,0.04);border:1px solid var(--line);border-radius:8px;font-size:12px;display:flex;justify-content:space-between;align-items:center">
+            <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-right:8px"><strong>Q:</strong> ${esc(c.front)}</span>
+            <button class="iconbtn" type="button" onclick="deleteCardFromDeck('${safeId(d.id)}','${safeId(c.id)}')" aria-label="Delete card">×</button>
+          </div>
+        `).join('')||'<div class="taskmeta">No cards in this deck yet.</div>'}
+      </div>
+      <div class="toolbar" style="margin-top:10px">
+        <button class="btn small primary" type="button" onclick="startDeckQuiz('${safeId(d.id)}')">Quiz / Review</button>
+        <button class="btn small soft" type="button" onclick="addCardToDeck('${safeId(d.id)}')">＋ Add card</button>
+        <button class="btn small soft" type="button" onclick="deleteDeck('${safeId(d.id)}')">Delete</button>
+      </div>
+    </article>
+  `).join('');
+}
+
+/* ===== Weekly Folio Hourly Timeblocking ===== */
+let timeblockOpen=false;
+function toggleTimeblocking(){
+  timeblockOpen=!timeblockOpen;
+  const drawer=$('weekTimeblockDrawer');
+  if(drawer)drawer.hidden=!timeblockOpen;
+  if(timeblockOpen)renderTimeblocking();
+}
+function renderTimeblocking(){
+  const drawer=$('weekTimeblockDrawer');if(!drawer||!timeblockOpen)return;
+  const selDate = (typeof selectedDate==='string'&&selectedDate) ? selectedDate : today();
+  const allData = (window.DIARY75?.getData ? window.DIARY75.getData() : data) || {};
+  const dayTasks = (allData.tasks||[]).filter(t=>t.date===selDate);
+  const dayEvents = (allData.events||[]).filter(e=>e.date===selDate);
+  const dayAss = (allData.assessments||[]).filter(a=>a.date===selDate);
+  const hours=[8,9,10,11,12,13,14,15,16,17,18,19,20,21];
+  drawer.innerHTML=`
+    <div class="cardhead" style="margin-bottom:12px">
+      <div>
+        <h3>Hourly Timeblocking · ${esc(selDate)}</h3>
+        <span class="handwritten-note">protect your focus hours</span>
+      </div>
+      <button class="btn small soft" type="button" onclick="toggleTimeblocking()">Close</button>
+    </div>
+    <div class="timeblock-grid" style="display:flex;flex-direction:column;gap:6px">
+      ${hours.map(h=>{
+        const hStr = String(h).padStart(2,'0')+':00';
+        const matches = [
+          ...dayEvents.filter(e=>e.time && e.time.startsWith(String(h).padStart(2,'0'))).map(e=>({kind:'event',title:e.title,time:e.time})),
+          ...dayTasks.filter(t=>t.time && t.time.startsWith(String(h).padStart(2,'0'))).map(t=>({kind:'task',title:t.title,time:t.time})),
+          ...dayAss.filter(a=>a.time && a.time.startsWith(String(h).padStart(2,'0'))).map(a=>({kind:'uni',title:a.title,time:a.time}))
+        ];
+        return `<div class="timeblock-row" style="display:flex;align-items:center;gap:12px;padding:6px 10px;border-radius:8px;background:var(--paper);border:1px solid var(--line)">
+          <div style="font-weight:600;font-size:12px;width:55px;color:var(--ink-light)">${hStr}</div>
+          <div style="flex:1;display:flex;gap:6px;flex-wrap:wrap">
+            ${matches.map(m=>`<span class="tag-pill tone-pink"><strong>${esc(m.time||'')}</strong> ${esc(m.title)}</span>`).join('')||'<span class="taskmeta" style="color:var(--ink-light);opacity:0.6">Available</span>'}
+          </div>
+          <button class="btn small soft" type="button" onclick="openModal('task','${selDate}');setTimeout(()=>{const tf=$('taskTime');if(tf)tf.value='${hStr}';},50)">＋ Block</button>
+        </div>`;
+      }).join('')}
+    </div>
+  `;
+}
+
+/* ===== Voice Memo to Journal Transcribe ===== */
+let journalMediaRecorder=null;
+let journalAudioChunks=[];
+let journalIsRecording=false;
+async function toggleJournalVoiceMemo(){
+  const btn=$('journalVoiceMemoBtn');
+  const statusEl=$('journalVoiceStatus');
+  if(journalIsRecording){
+    if(journalMediaRecorder && journalMediaRecorder.state!=='inactive'){
+      journalMediaRecorder.stop();
+    }
+    return;
+  }
+  if(!navigator.mediaDevices?.getUserMedia){
+    toast('Audio recording is not supported in this browser.');
+    return;
+  }
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    journalAudioChunks = [];
+    const mime = MediaRecorder.isTypeSupported('audio/webm') ? 'audio/webm' : (MediaRecorder.isTypeSupported('audio/mp4') ? 'audio/mp4' : '');
+    journalMediaRecorder = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
+    journalMediaRecorder.ondataavailable = e => { if(e.data?.size>0) journalAudioChunks.push(e.data); };
+    journalMediaRecorder.onstop = async () => {
+      stream.getTracks().forEach(t => t.stop());
+      journalIsRecording = false;
+      if(btn){ btn.textContent = '🎙️ Voice memo'; btn.classList.remove('primary'); }
+      if(statusEl){ statusEl.style.display = 'flex'; statusEl.textContent = '✨ Transcribing voice memo with FRIDAY…'; }
+      const blob = new Blob(journalAudioChunks, { type: journalMediaRecorder.mimeType || 'audio/webm' });
+      if(blob.size < 500){
+        if(statusEl){ statusEl.textContent = 'Recording was too short. Try speaking a little longer.'; setTimeout(()=>statusEl.style.display='none',3000); }
+        return;
+      }
+      try {
+        const reader = new FileReader();
+        reader.onloadend = async () => {
+          try {
+            const base64Audio = String(reader.result || '').split(',')[1] || '';
+            const token = window.DIARY75?.getIdToken ? await window.DIARY75.getIdToken().catch(()=>'') : '';
+            const headers = { 'Content-Type': 'application/json' };
+            if(token) headers.Authorization = `Bearer ${token}`;
+            const res = await fetch('/api/friday/transcribe?formatForJournal=true', {
+              method: 'POST',
+              headers,
+              body: JSON.stringify({ audio: base64Audio, mimeType: blob.type || 'audio/webm', formatForJournal: true })
+            });
+            if(!res.ok){
+              const err = await res.json().catch(()=>({}));
+              throw new Error(err.error || `Server responded with ${res.status}`);
+            }
+            const data = await res.json();
+            if($('journalTitle') && data.suggestedTitle) $('journalTitle').value = data.suggestedTitle;
+            if($('journalBody')) $('journalBody').value = data.formattedBody || data.transcript || '';
+            if(data.suggestedMood){
+              document.querySelectorAll('.mood-chip').forEach(b => {
+                b.classList.toggle('active', b.dataset.jmood === data.suggestedMood);
+              });
+            }
+            if($('journalTags') && data.suggestedTags?.length) {
+              $('journalTags').value = data.suggestedTags.join(', ');
+            }
+            if(statusEl){
+              statusEl.textContent = '✨ Voice memo transcribed and filled into your journal page!';
+              setTimeout(()=>statusEl.style.display='none', 4000);
+            }
+            toast('Voice memo transcribed to journal entry! ♡');
+          } catch(err) {
+            if(statusEl){ statusEl.textContent = `Transcription note: ${err.message}`; setTimeout(()=>statusEl.style.display='none', 5000); }
+          }
+        };
+        reader.readAsDataURL(blob);
+      } catch(err) {
+        if(statusEl){ statusEl.textContent = `Error: ${err.message}`; setTimeout(()=>statusEl.style.display='none', 4000); }
+      }
+    };
+    journalMediaRecorder.start();
+    journalIsRecording = true;
+    if(btn){ btn.textContent = '⏹ Stop recording'; btn.classList.add('primary'); }
+    if(statusEl){ statusEl.style.display = 'flex'; statusEl.textContent = '🎙️ Listening to your voice memo… speak naturally (tap Stop when finished)'; }
+  } catch(err) {
+    toast(`Microphone access needed: ${err.message}`);
+  }
 }
 
 /* ===== Pinterest-style Drag-and-Drop Vision Board Collage ===== */
@@ -3264,6 +3521,7 @@ window.DIARY75Extras={
     stickers:readStickers(),
     wellness:readWellness(),
     timetable:readTimetable(),
+    studyDecks:readStudyDecks(),
     subjectNotes:readSubjectNotes(),
     visionBoard:readVisionBoard(),
     homeLayout:readHomeLayout(),
@@ -3366,12 +3624,31 @@ window.DIARY75Extras={
       if(remote.keepsake&&typeof remote.keepsake==='object')try{localStorage.setItem(KEEPSAKE_KEY,JSON.stringify(remote.keepsake));renderKeepsake();}catch{}
       if(Array.isArray(remote.stickers)){saveStickers(remote.stickers,true);renderHomeStickers();}
       if(Array.isArray(remote.timetable)){saveTimetable(remote.timetable,true);renderUniTimetable();}
+      if(Array.isArray(remote.studyDecks)){saveStudyDecks(remote.studyDecks,true);renderStudyDecks();}
       if(remote.subjectNotes&&typeof remote.subjectNotes==='object')try{localStorage.setItem(SUBJECT_NOTES_KEY,JSON.stringify(remote.subjectNotes));renderUniSubjects();}catch{}
       if(Array.isArray(remote.visionBoard)){saveVisionBoard(remote.visionBoard,true);renderVisionBoard();}
       if(remote.homeLayout&&typeof remote.homeLayout==='object')saveHomeLayout(remote.homeLayout,true);
       if(typeof remote.theme==='string')applyTheme(remote.theme,true);
       if(remote.paper&&typeof remote.paper==='object')applyPaperPrefs(remote.paper);
       try{localStorage.setItem('diary75_extras_updated_at',String(remoteTs));}catch{}
+    }
+  },
+  applyExtrasChanges: state => {
+    if(!state||typeof state!=='object')return;
+    if(state.wellness&&typeof state.wellness==='object'){
+      const cur=readWellness();
+      Object.assign(cur,state.wellness);
+      try{localStorage.setItem(WELLNESS_KEY,JSON.stringify(cur));markExtrasDirty();}catch{}
+      renderWellness();
+    }
+    if(Array.isArray(state.timetable)){
+      saveTimetable(state.timetable);
+      renderUniTimetable();
+      renderUniSubjects();
+    }
+    if(Array.isArray(state.studyDecks)){
+      saveStudyDecks(state.studyDecks);
+      renderStudyDecks();
     }
   }
 };

@@ -228,28 +228,124 @@ async function pullCloud() {
   status(`Cloud merge complete. ${checked} records checked${extrasMerged ? ' (plus personal extras)' : ''}. Newer edits and deletion markers were reconciled.`);
 }
 
+function mapFirebaseAuthError(err) {
+  const code = err?.code || '';
+  const msg = err?.message || '';
+  if (code === 'auth/invalid-credential' || code === 'auth/user-not-found' || code === 'auth/wrong-password') {
+    return new Error('Incorrect email or password. Please check your credentials or create a new account.');
+  }
+  if (code === 'auth/email-already-in-use') {
+    return new Error('An account already exists with this email address. Try signing in instead.');
+  }
+  if (code === 'auth/weak-password') {
+    return new Error('Password should be at least 6 characters long.');
+  }
+  if (code === 'auth/invalid-email') {
+    return new Error('Please enter a valid email address.');
+  }
+  if (code === 'auth/popup-closed-by-user') {
+    return new Error('Google sign-in was cancelled before completion.');
+  }
+  if (code === 'auth/popup-blocked') {
+    return new Error('Google sign-in popup was blocked by your browser. Please allow popups for this site.');
+  }
+  if (code === 'auth/network-request-failed') {
+    return new Error('Network connection error. Please check your internet connection.');
+  }
+  if (code === 'auth/unauthorized-domain') {
+    return new Error('This preview domain is not authorized in your Firebase console. Go to Firebase Console > Authentication > Settings > Authorized domains and add this domain.');
+  }
+  return new Error(msg.replace(/^Firebase:\s*/i, '').replace(/\s*\([^)]+\)\.$/, '').trim() || 'Sign-in failed. Please try again.');
+}
+
 async function signInWithEmail(email, password) {
-  return signInWithEmailAndPassword(auth, String(email || '').trim(), String(password || ''));
+  try {
+    return await signInWithEmailAndPassword(auth, String(email || '').trim(), String(password || ''));
+  } catch (err) {
+    throw mapFirebaseAuthError(err);
+  }
 }
 async function registerWithEmail(email, password) {
-  return createUserWithEmailAndPassword(auth, String(email || '').trim(), String(password || ''));
+  try {
+    return await createUserWithEmailAndPassword(auth, String(email || '').trim(), String(password || ''));
+  } catch (err) {
+    throw mapFirebaseAuthError(err);
+  }
+}
+function googleTokenStorageKey(uid = activeUid) {
+  return uid ? `diary75_google_token_${uid}` : 'diary75_google_access_token';
+}
+function saveGoogleToken(token, uid = activeUid) {
+  googleAccessToken = token || null;
+  try {
+    if (token) {
+      sessionStorage.setItem('diary75_google_access_token', token);
+      if (uid) localStorage.setItem(`diary75_google_token_${uid}`, token);
+      localStorage.setItem('diary75_google_access_token', token);
+    } else {
+      sessionStorage.removeItem('diary75_google_access_token');
+      if (uid) localStorage.removeItem(`diary75_google_token_${uid}`);
+      localStorage.removeItem('diary75_google_access_token');
+    }
+  } catch {}
+  updateGoogleBadge();
+}
+function getGoogleToken() {
+  if (googleAccessToken) return googleAccessToken;
+  try {
+    const fromSession = sessionStorage.getItem('diary75_google_access_token');
+    if (fromSession) { googleAccessToken = fromSession; return fromSession; }
+    if (activeUid) {
+      const fromUid = localStorage.getItem(`diary75_google_token_${activeUid}`);
+      if (fromUid) { googleAccessToken = fromUid; return fromUid; }
+    }
+    const fromLocal = localStorage.getItem('diary75_google_access_token');
+    if (fromLocal) { googleAccessToken = fromLocal; return fromLocal; }
+  } catch {}
+  return null;
+}
+function clearGoogleToken() {
+  saveGoogleToken(null, activeUid);
+}
+function updateGoogleBadge() {
+  const has = Boolean(getGoogleToken());
+  const badge = $('googleStatusBadge');
+  if (badge) {
+    badge.textContent = has ? 'Connected · Drive and Calendar active' : 'Not connected — tap Connect Google to enable Drive & Calendar';
+    badge.style.color = has ? '#2e7d32' : '';
+  }
+  const btn = $('connectGoogleBtn');
+  if (btn) {
+    btn.textContent = has ? 'Reconnect Google' : 'Connect Google';
+  }
 }
 async function signInWithGooglePopup() {
   const provider = new GoogleAuthProvider();
   provider.addScope('https://www.googleapis.com/auth/drive.file');
+  provider.addScope('https://www.googleapis.com/auth/drive.readonly');
   provider.addScope('https://www.googleapis.com/auth/calendar.events');
-  const result = await signInWithPopup(auth, provider);
-  googleAccessToken = GoogleAuthProvider.credentialFromResult(result)?.accessToken || null;
-  if (googleAccessToken) sessionStorage.setItem('diary75_google_access_token', googleAccessToken);
-  return result;
+  try {
+    const result = await signInWithPopup(auth, provider);
+    const token = GoogleAuthProvider.credentialFromResult(result)?.accessToken || null;
+    if (token) saveGoogleToken(token, result.user?.uid);
+    updateGoogleBadge();
+    return result;
+  } catch (err) {
+    throw mapFirebaseAuthError(err);
+  }
+}
+async function connectGoogle() {
+  const res = await signInWithGooglePopup();
+  status(`Connected to Google account (${res.user?.email || 'ready'}). Drive & Calendar are now active.`);
+  return res;
 }
 window.DIARY75AuthActions = {
   signInEmail: signInWithEmail,
   createAccount: registerWithEmail,
   signInGoogle: signInWithGooglePopup,
+  connectGoogle,
   signOut: () => {
-    googleAccessToken = null;
-    sessionStorage.removeItem('diary75_google_access_token');
+    clearGoogleToken();
     return signOut(auth);
   }
 };
@@ -291,8 +387,12 @@ $('googleSignInBtn')?.addEventListener('click', async e => {
   finally { busy(button,false); }
 });
 $('signOutBtn')?.addEventListener('click', () => { window.DIARY75AuthActions.signOut().catch(error => status(error.message, true)); });
-function getGoogleToken() { return googleAccessToken || sessionStorage.getItem('diary75_google_access_token') || null; }
-function clearGoogleToken() { googleAccessToken = null; sessionStorage.removeItem('diary75_google_access_token'); }
+$('connectGoogleBtn')?.addEventListener('click', async e => {
+  const button = e.currentTarget; busy(button, true, 'Connecting…');
+  try { await connectGoogle(); }
+  catch (error) { status(error.message, true); }
+  finally { busy(button, false); }
+});
 function escapeHtml(s = '') { return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 function escapeDriveQuery(s = '') { return String(s).replace(/\\/g, '\\\\').replace(/'/g, "\\'").trim().slice(0, 120); }
 function upsertDriveResource(file) {
@@ -514,12 +614,14 @@ onAuthStateChanged(auth, async user => {
   if (extrasUnsubscribe) { extrasUnsubscribe(); extrasUnsubscribe = null; }
   activeUid = user?.uid || null;
   window.dispatchEvent(new CustomEvent('diary75:auth-changed', { detail: { uid: activeUid, email: user?.email || '' } }));
-  if (!user) { googleAccessToken=null; sessionStorage.removeItem('diary75_google_access_token'); }
+  if (!user) { clearGoogleToken(); }
+  else { updateGoogleBadge(); }
   if ($('autoSyncToggle')) $('autoSyncToggle').checked = autoSyncEnabled();
   if ($('authControls')) $('authControls').hidden = !!user;
   if ($('syncControls')) $('syncControls').hidden = !user;
   if (user) {
-    status(`Signed in as ${user.email || 'Google account'}. ${appCheckReady ? 'App Check initialized.' : 'App Check initialization failed. Check the site key and provider configuration.'}`);
+    const hasGoogle = Boolean(getGoogleToken());
+    status(`Signed in as ${user.email || 'Google account'}${hasGoogle ? ' (Google Drive & Calendar connected)' : ''}. ${appCheckReady ? 'App Check initialized.' : 'App Check initialization failed. Check the site key and provider configuration.'}`);
     extrasUnsubscribe = onSnapshot(doc(db, 'users', user.uid, 'extras', 'state'), snap => {
       if (snap.metadata.hasPendingWrites || !snap.exists()) return;
       try {

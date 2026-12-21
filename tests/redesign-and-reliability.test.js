@@ -499,3 +499,45 @@ test("Pass 7: Gemini AI voice (/api/friday/speak), Hey FRIDAY wake word, Talk mo
   assert.match(friday, /snippets:/);
 });
 
+test("Pass 8: Google Drive & Calendar reconnect, persistent OAuth token, SSE streaming chat, voice-to-diary transcribe, study decks, and hourly timeblocking", () => {
+  const fb = fs.readFileSync(path.join(root, "firebase-client.js"), "utf8");
+  const srv = fs.readFileSync(path.join(root, "server.js"), "utf8");
+  const friday = fs.readFileSync(path.join(root, "friday-client.js"), "utf8");
+
+  // Google OAuth reconnect and token persistence
+  assert.match(fb, /provider\.addScope\(['"]https:\/\/www\.googleapis\.com\/auth\/drive\.readonly['"]\)/);
+  assert.match(fb, /function connectGoogle/);
+  assert.match(fb, /diary75_google_token_/);
+  assert.match(fb, /\('connectGoogleBtn'\)/);
+  assert.match(html, /id="connectGoogleBtn"/);
+  assert.match(html, /id="googleStatusBadge"/);
+
+  // Journal Voice Memo
+  assert.match(html, /id="journalVoiceMemoBtn"/);
+  assert.match(html, /function toggleJournalVoiceMemo/);
+
+  // Uni Study Decks
+  assert.match(html, /id="uniDecksPanel"/);
+  assert.match(html, /data-uni-tab="decks"/);
+  assert.match(html, /function renderStudyDecks/);
+  assert.match(html, /function startDeckQuiz/);
+
+  // Weekly Folio Timeblocking
+  assert.match(html, /id="timeblockToggleBtn"/);
+  assert.match(html, /id="weekTimeblockDrawer"/);
+  assert.match(html, /function toggleTimeblocking/);
+  assert.match(html, /function renderTimeblocking/);
+
+  // Server streaming and voice transcription
+  assert.match(srv, /\/api\/friday\/stream/);
+  assert.match(srv, /\/api\/friday\/transcribe/);
+  assert.match(srv, /gemini-3\.5-transcribe/);
+  assert.match(srv, /formatForJournal/);
+
+  // FRIDAY client streaming & smooth airy feminine voice
+  assert.match(friday, /function fetchFridayStream/);
+  assert.match(friday, /applyExtraActions/);
+  assert.match(html, /Zephyr · Airy &amp; Sassy UK/);
+});
+
+
