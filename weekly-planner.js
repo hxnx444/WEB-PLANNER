@@ -116,24 +116,34 @@
         const dayCheckable = tasks.length + assessments.length;
         const dayDoneCount = tasks.filter((x) => x.done).length + assessments.filter((x) => x.done).length;
 
+        const fmtT = (val) => {
+          if (!val || !/^\d{2}:\d{2}$/.test(val)) return "";
+          const [hh, mm] = val.split(":").map(Number);
+          return `${hh % 12 || 12}:${String(mm).padStart(2, "0")} ${hh >= 12 ? "PM" : "AM"}`;
+        };
         const rows = [
           ...tasks.map(
-            (t) => `<div class="taskrow entry-task" draggable="true" data-drag-collection="tasks" data-drag-id="${safeId(t.id)}">
+            (t) => {
+              const subs = Array.isArray(t.subtasks) ? t.subtasks : [];
+              const subText = subs.length ? ` · <span class="subtask-pill">✓ ${subs.filter((s) => s.done).length}/${subs.length}</span>` : "";
+              const tText = t.time ? `<span class="time-pill">${esc(fmtT(t.time))}</span> · ` : "";
+              return `<div class="taskrow entry-task" draggable="true" data-drag-collection="tasks" data-drag-id="${safeId(t.id)}">
             <input class="check" type="checkbox" ${t.done ? "checked" : ""}
               onchange="toggleTask('${safeId(t.id)}')" aria-label="Complete ${esc(t.title)}">
             <div class="tasktext ${t.done ? "done" : ""}">${esc(t.title)}
-              <div class="taskmeta">${esc(t.category || "Personal")}${t.priority === "High" ? ' · <span class="tag">High</span>' : ""}${t.repeat && t.repeat !== "none" ? ` · <span class="repeat-pill">↻ ${esc(t.repeat)}</span>` : ""}</div>
+              <div class="taskmeta">${tText}${esc(t.category || "Personal")}${t.priority === "High" ? ' · <span class="tag">High</span>' : ""}${t.repeat && t.repeat !== "none" ? ` · <span class="repeat-pill">↻ ${esc(t.repeat)}</span>` : ""}${subText}</div>
             </div>
             <div class="row-actions">
               <button class="iconbtn" type="button" onclick="openModal('task',null,'${safeId(t.id)}')" aria-label="Edit task">✎</button>
               <button class="iconbtn" type="button" onclick="deleteItem('tasks','${safeId(t.id)}')" aria-label="Delete task">×</button>
             </div>
-          </div>`,
+          </div>`;
+            },
           ),
           ...events.map(
             (e) => `<div class="taskrow entry-event" draggable="true" data-drag-collection="events" data-drag-id="${safeId(e.id)}">
             <span class="entry-glyph entry-glyph-event" aria-hidden="true">✧</span>
-            <div class="tasktext">${esc(e.title)}<div class="taskmeta">Event</div></div>
+            <div class="tasktext">${esc(e.title)}<div class="taskmeta">${e.time ? `<span class="time-pill">${esc(fmtT(e.time))}</span> · ` : ""}Event</div></div>
             <div class="row-actions">
               <button class="iconbtn" type="button" onclick="openModal('event',null,'${safeId(e.id)}')" aria-label="Edit event">✎</button>
               <button class="iconbtn" type="button" onclick="deleteItem('events','${safeId(e.id)}')" aria-label="Delete event">×</button>

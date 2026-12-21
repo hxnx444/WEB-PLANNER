@@ -154,7 +154,7 @@ test("FRIDAY action validator rejects unsupported collections and malformed IDs"
   assert.throws(() =>
     actions.validatePlannerAction({
       op: "create",
-      collection: "goals",
+      collection: "admin",
       title: "No",
     }),
   );

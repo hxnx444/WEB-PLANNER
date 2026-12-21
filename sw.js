@@ -1,4 +1,4 @@
-const CACHE = "diary75-shell-v16";
+const CACHE = "diary75-shell-v18";
 const CORE = [
   "./",
   "./index.html",

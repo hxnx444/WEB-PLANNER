@@ -1,5 +1,5 @@
 const $f = id => document.getElementById(id);
-let pending = null, undoSnapshot = null, lastUndoLabel = '', lastMentioned = null, builtInAiReady = false;
+let pending = null, undoSnapshot = null, undoHabitsSnapshot = null, lastUndoLabel = '', lastMentioned = null, builtInAiReady = false;
 const historyKey = () => `diary75_friday_history_${window.DIARY75?.getUid?.() || 'signed-out'}`;
 const endpointKey = 'diary75_friday_endpoint';
 const endpoint = () => localStorage.getItem(endpointKey) || '';
@@ -54,9 +54,69 @@ function escapeText(value = '') {
   return String(value).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 
-function bubble(who, text, time = nowTime()) {
-  const box = $f('fridayMessages');
-  if (!box) return;
+function renderFridayMarkdown(raw = '') {
+  // Always escape HTML first so no untrusted markup can ever execute
+  const esc = escapeText(raw);
+  const codeBlocks = [];
+  let text = esc.replace(/```([\s\S]*?)```/g, (_, code) => {
+    const idx = codeBlocks.length;
+    codeBlocks.push(`<pre class="friday-code"><code>${code.replace(/^\n+|\n+$/g, '')}</code></pre>`);
+    return `\u0000CODE${idx}\u0000`;
+  });
+  const lines = text.split('\n');
+  const out = [];
+  let inList = false;
+  let listTag = 'ul';
+  const closeList = () => { if (inList) { out.push(`</${listTag}>`); inList = false; } };
+  const inlineFmt = s => s
+    .replace(/`([^`\n]+)`/g, '<code class="friday-inline-code">$1</code>')
+    .replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>')
+    .replace(/\*([^*\n]+)\*/g, '<em>$1</em>');
+
+  for (const line of lines) {
+    const t = line.trim();
+    if (!t) { closeList(); continue; }
+    const cm = t.match(/^\u0000CODE(\d+)\u0000$/);
+    if (cm) { closeList(); out.push(codeBlocks[Number(cm[1])]); continue; }
+    const h = t.match(/^#{1,3}\s+(.+)$/);
+    if (h) { closeList(); out.push(`<div class="friday-md-h">${inlineFmt(h[1])}</div>`); continue; }
+    const ul = t.match(/^[-*•]\s+(.+)$/);
+    if (ul) {
+      if (!inList || listTag !== 'ul') { closeList(); out.push('<ul class="friday-md-list">'); inList = true; listTag = 'ul'; }
+      out.push(`<li>${inlineFmt(ul[1])}</li>`); continue;
+    }
+    const ol = t.match(/^\d+[.)]\s+(.+)$/);
+    if (ol) {
+      if (!inList || listTag !== 'ol') { closeList(); out.push('<ol class="friday-md-list">'); inList = true; listTag = 'ol'; }
+      out.push(`<li>${inlineFmt(ol[1])}</li>`); continue;
+    }
+    closeList();
+    out.push(`<p dir="auto">${inlineFmt(t)}</p>`);
+  }
+  closeList();
+  return out.join('');
+}
+
+function saveFridayReplyToJournal(text) {
+  const d = window.DIARY75?.getData?.();
+  if (!d) return;
+  const firstLine = String(text || '').split('\n').map(x => x.replace(/^[#*\-\s]+/, '').trim()).find(Boolean) || 'Note from FRIDAY';
+  const next = JSON.parse(JSON.stringify(d));
+  next.journal = Array.isArray(next.journal) ? next.journal : [];
+  next.journal.push({
+    id: `frj_${Date.now().toString(36)}`,
+    title: firstLine.slice(0, 72),
+    body: String(text || '').slice(0, 6000),
+    mood: 'Focused',
+    tags: ['friday'],
+    date: localToday(),
+    created: new Date().toISOString()
+  });
+  window.DIARY75.replaceData(next);
+  if (typeof window.toast === 'function') window.toast('Saved to your Journal. ♡');
+}
+
+function buildMsgEl(who, text, time = nowTime()) {
   const el = document.createElement('div');
   el.className = who === 'YOU' ? 'friday-msg friday-msg-user' : 'friday-msg friday-msg-assistant';
   const head = document.createElement('div');
@@ -70,13 +130,85 @@ function bubble(who, text, time = nowTime()) {
     stamp.textContent = time;
     head.append(stamp);
   }
-  const p = document.createElement('p');
-  p.setAttribute('dir', 'auto');
-  p.textContent = text;
-  el.append(head, p);
+  el.append(head);
+  if (who === 'YOU') {
+    const p = document.createElement('p');
+    p.setAttribute('dir', 'auto');
+    p.textContent = text;
+    el.append(p);
+  } else {
+    const body = document.createElement('div');
+    body.className = 'friday-md';
+    body.setAttribute('dir', 'auto');
+    body.innerHTML = renderFridayMarkdown(text);
+    el.append(body);
+    if (text && text.length > 20) {
+      const actions = document.createElement('div');
+      actions.className = 'friday-msg-actions';
+      const copyBtn = document.createElement('button');
+      copyBtn.type = 'button';
+      copyBtn.className = 'friday-mini-act';
+      copyBtn.textContent = 'Copy';
+      copyBtn.addEventListener('click', () => {
+        navigator.clipboard?.writeText(text).then(() => { copyBtn.textContent = 'Copied!'; setTimeout(() => { copyBtn.textContent = 'Copy'; }, 1400); }).catch(() => {});
+      });
+      const jBtn = document.createElement('button');
+      jBtn.type = 'button';
+      jBtn.className = 'friday-mini-act';
+      jBtn.textContent = '＋ Save to Journal';
+      jBtn.addEventListener('click', () => {
+        saveFridayReplyToJournal(text);
+        jBtn.textContent = 'Saved ✓';
+        jBtn.disabled = true;
+      });
+      actions.append(copyBtn, jBtn);
+      el.append(actions);
+    }
+  }
+  return el;
+}
+
+function bubble(who, text, time = nowTime()) {
+  const box = $f('fridayMessages');
+  if (!box) return;
+  const el = buildMsgEl(who, text, time);
   box.append(el);
   el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  const qbox = $f('fridayQuickMessages');
+  if (qbox) {
+    const qel = buildMsgEl(who, text, time);
+    qbox.append(qel);
+    qbox.scrollTop = qbox.scrollHeight;
+  }
   return el;
+}
+
+function renderFollowUps(items) {
+  const list = Array.isArray(items) ? items.filter(x => typeof x === 'string' && x.trim()).slice(0, 3) : [];
+  const targets = [$f('fridayMessages'), $f('fridayQuickMessages')].filter(Boolean);
+  for (const box of targets) {
+    box.querySelectorAll('.friday-followups').forEach(n => n.remove());
+    if (!list.length) continue;
+    const row = document.createElement('div');
+    row.className = 'friday-followups';
+    for (const q of list) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'friday-followup-chip';
+      btn.textContent = q;
+      btn.addEventListener('click', () => {
+        const input = $f('fridayPrompt');
+        const form = $f('fridayForm');
+        if (input && form) {
+          input.value = q;
+          form.requestSubmit();
+        }
+      });
+      row.append(btn);
+    }
+    box.append(row);
+    box.scrollTop = box.scrollHeight;
+  }
 }
 
 function showTypingBubble() {
@@ -92,11 +224,13 @@ function showTypingBubble() {
 
 function restoreHistory() {
   const box = $f('fridayMessages');
+  const qbox = $f('fridayQuickMessages');
   if (!box) return;
   box.innerHTML = '';
+  if (qbox) qbox.innerHTML = '';
   const history = readHistory();
   if (!history.length) {
-    bubble('FRIDAY', "I'm here and synced with your DIARY75 pages. Talk to me naturally—ask to organise your week, prioritise assignments, break down a goal, add a quiz with a revision reminder, move a workout, find a resource, or reflect on your progress. I'll always preview changes and ask before applying them.", '');
+    bubble('FRIDAY', "I'm here and synced with your DIARY75 pages. Talk to me naturally—ask to organise your week, prioritise assignments, break down a goal, add a habit, log a workout, add a quiz with a revision reminder, or reflect on your progress. I'll always preview changes and ask before applying them.", '');
   } else {
     for (const item of history) bubble(item.role === 'user' ? 'YOU' : 'FRIDAY', item.text, item.time || '');
   }
@@ -111,22 +245,23 @@ function snapshot() {
 
 function updateFridayStatus() {
   const badge = $f('fridayModeStatus');
-  if (!badge) return;
+  const qbadge = $f('fridayQuickStatus');
   const hasEndpoint = !!endpoint();
   const signedIn = !!window.DIARY75?.getUid?.();
+  let label = 'Smart local assistant active · live AI ready when configured on server';
+  let mode = 'local';
   if (hasEndpoint && signedIn) {
-    badge.textContent = 'Connected to secure FRIDAY Worker';
-    badge.dataset.mode = 'cloud';
+    label = 'Connected to secure FRIDAY Worker';
+    mode = 'cloud';
   } else if (builtInAiReady) {
-    badge.textContent = 'Live FRIDAY AI active (built-in server route)';
-    badge.dataset.mode = 'cloud';
+    label = 'Live FRIDAY AI active (built-in server route)';
+    mode = 'cloud';
   } else if (hasEndpoint && !signedIn) {
-    badge.textContent = 'Worker saved · sign in for cloud AI (smart local assistant active)';
-    badge.dataset.mode = 'local';
-  } else {
-    badge.textContent = 'Smart local assistant active · live AI ready when configured on server';
-    badge.dataset.mode = 'local';
+    label = 'Worker saved · sign in for cloud AI (smart local assistant active)';
+    mode = 'local';
   }
+  if (badge) { badge.textContent = label; badge.dataset.mode = mode; }
+  if (qbadge) { qbadge.textContent = mode === 'cloud' ? 'Live AI ready · previews every change' : 'Local helper · previews every change'; }
 }
 
 function renderFridayContext() {
@@ -193,25 +328,54 @@ function renderProposal(actions) {
   const textEl = $f('fridayProposalText');
   const applyBtn = $f('fridayApply');
   const toggleBtn = $f('fridayToggleAll');
-  if (!card || !textEl) return;
+  const qcard = $f('fridayQuickProposal');
+  const qlist = $f('fridayQuickProposalList');
+  const qapply = $f('fridayQuickApply');
   if (!actions || !actions.length) {
-    card.hidden = true;
-    textEl.innerHTML = '';
+    if (card) card.hidden = true;
+    if (textEl) textEl.innerHTML = '';
     if (applyBtn) applyBtn.textContent = 'Approve changes';
     if (toggleBtn) toggleBtn.hidden = true;
+    if (qcard) qcard.hidden = true;
+    if (qlist) qlist.innerHTML = '';
     return;
   }
   const hasDelete = actions.some(a => a.op === 'delete');
-  textEl.innerHTML = actions.map((a, idx) => {
+  const markup = actions.map((a, idx) => {
     const label = a.op.toUpperCase();
-    const detail = [a.collection, a.title || a.id, a.date || '', a.category || '', a.priority && a.priority !== 'Normal' ? a.priority : '', a.subject || ''].filter(Boolean).join(' · ');
+    const detail = [
+      a.collection,
+      a.title || a.id,
+      a.date || '',
+      a.category || a.area || '',
+      a.type || '',
+      a.minutes ? `${a.minutes}m` : '',
+      a.progress !== undefined ? `${a.progress}%` : '',
+      a.priority && a.priority !== 'Normal' ? a.priority : '',
+      a.subject || ''
+    ].filter(Boolean).join(' · ');
     return `<label class="proposal-row${a.op === 'delete' ? ' is-destructive' : ''}">
       <input type="checkbox" class="check proposal-check" data-proposal-index="${idx}" checked>
       <span><strong>${escapeText(label)}</strong> · ${escapeText(detail)}</span>
     </label>`;
   }).join('') + (hasDelete ? `<div class="proposal-warning">Includes deletion(s). Uncheck any item you want to keep.</div>` : '');
-  card.hidden = false;
-  textEl.querySelectorAll('.proposal-check').forEach(cb => cb.addEventListener('change', syncProposalControls));
+  if (textEl && card) {
+    textEl.innerHTML = markup;
+    card.hidden = false;
+    textEl.querySelectorAll('.proposal-check').forEach(cb => cb.addEventListener('change', syncProposalControls));
+  }
+  if (qlist && qcard) {
+    qlist.innerHTML = actions.map((a, idx) => {
+      const label = a.op.toUpperCase();
+      const detail = [a.collection, a.title || a.id, a.date || '', a.minutes ? `${a.minutes}m` : ''].filter(Boolean).join(' · ');
+      return `<label class="proposal-row${a.op === 'delete' ? ' is-destructive' : ''}">
+        <input type="checkbox" class="check quick-proposal-check" data-proposal-index="${idx}" checked>
+        <span><strong>${escapeText(label)}</strong> · ${escapeText(detail)}</span>
+      </label>`;
+    }).join('');
+    qcard.hidden = false;
+    if (qapply) qapply.textContent = `Approve (${actions.length})`;
+  }
   syncProposalControls();
 }
 
@@ -879,15 +1043,25 @@ $f('fridayForm')?.addEventListener('submit', async e => {
     } else if (!result && builtInAiReady) {
       const data = window.DIARY75.getData();
       const habits = (() => { try { return JSON.parse(localStorage.getItem('diary75_habits') || '[]'); } catch { return []; } })();
+      const intentions = (() => { try { return JSON.parse(localStorage.getItem('diary75_intentions') || '{}'); } catch { return {}; } })();
+      const focusStats = (() => { try { return JSON.parse(localStorage.getItem('diary75_focus') || '{}'); } catch { return {}; } })();
+      const tKey = localToday();
       const planner = {
-        tasks: data.tasks,
-        events: data.events,
-        assessments: data.assessments,
-        goals: data.goals,
-        workouts: (data.workouts || []).slice(-12),
-        resources: (data.resources || []).slice(0, 20).map(r => ({ title: r.title, category: r.category, url: r.url })),
-        journal: (data.journal || []).slice(-5).map(j => ({ date: j.date, title: j.title, mood: j.mood || '' })),
-        habits: habits.slice(0, 12).map(h => ({ title: h.title, doneToday: Boolean(h.days?.[localToday()]) }))
+        tasks: (data.tasks || []).map(t => ({
+          id: t.id, title: t.title, date: t.date, time: t.time || '',
+          category: t.category, priority: t.priority, repeat: t.repeat || 'none',
+          done: Boolean(t.done),
+          subtasks: Array.isArray(t.subtasks) ? t.subtasks.map(s => ({ title: s.title, done: Boolean(s.done) })) : []
+        })),
+        events: (data.events || []).map(e => ({ id: e.id, title: e.title, date: e.date, time: e.time || '', notes: (e.notes || '').slice(0, 140) })),
+        assessments: (data.assessments || []).map(a => ({ id: a.id, title: a.title, subject: a.subject || '', date: a.date, type: a.type || '', weight: a.weight || '', score: a.score || '', done: Boolean(a.done) })),
+        goals: (data.goals || []).map(g => ({ id: g.id, title: g.title, area: g.area || '', status: g.status || '', progress: Number(g.progress) || 0, milestones: Array.isArray(g.milestones) ? g.milestones.map(m => ({ title: m.title, done: Boolean(m.done) })) : [] })),
+        workouts: (data.workouts || []).slice(-14).map(w => ({ id: w.id, name: w.name, date: w.date, type: w.type, minutes: w.minutes })),
+        resources: (data.resources || []).slice(0, 25).map(r => ({ title: r.title, category: r.category, subject: r.subject || '', status: r.status || 'Saved', pinned: r.pinned === 'Yes', url: r.url })),
+        journal: (data.journal || []).slice(-6).map(j => ({ date: j.date, title: j.title, mood: j.mood || '', tags: j.tags || [], excerpt: String(j.body || '').slice(0, 220) })),
+        habits: habits.slice(0, 15).map(h => ({ id: h.id, title: h.title, doneToday: Boolean(h.days?.[tKey]) })),
+        todayIntention: intentions[tKey] || null,
+        focusSessionsToday: Number(focusStats[tKey]) || 0
       };
       const response = await fetch('/api/friday', {
         method: 'POST',
@@ -895,8 +1069,8 @@ $f('fridayForm')?.addEventListener('submit', async e => {
         body: JSON.stringify({
           message,
           planner,
-          history:history.slice(-10),
-          today: localToday()
+          history: history.slice(-12),
+          today: tKey
         })
       });
       result = await response.json();
@@ -918,6 +1092,7 @@ $f('fridayForm')?.addEventListener('submit', async e => {
       ? `${result.reply}\n\n(${skippedInvalid} malformed proposed action${skippedInvalid === 1 ? ' was' : 's were'} skipped for safety.)`
       : result.reply;
     bubble('FRIDAY', finalReply, replyTime);
+    renderFollowUps(result.followUps || []);
     history.push({ role: 'assistant', text: finalReply, time: replyTime });
     saveHistory(history);
     pending = validActions.length ? validActions : null;
@@ -937,58 +1112,109 @@ $f('fridayForm')?.addEventListener('submit', async e => {
   }
 });
 
-$f('fridayApply')?.addEventListener('click', () => {
-  if (!pending?.length) return;
-  const checks = [...document.querySelectorAll('.proposal-check')];
-  const selected = checks.length
-    ? pending.filter((_, i) => checks[i]?.checked)
-    : pending;
+function applySelectedActions(selected) {
   if (!selected.length) return;
   const destructive = selected.some(a => a.op === 'delete');
   const summary = selected.map(a => `${a.op} ${a.collection}: ${a.title || a.id}`).join('\n');
   if (!confirm(`Apply these changes to your planner?\n\n${summary}${destructive ? '\n\nThis includes deletion(s).' : ''}`)) return;
   try {
     undoSnapshot = snapshot();
-    const result = window.DIARY75FridayActions.applyPlannerActions(undoSnapshot, selected);
-    window.DIARY75.replaceData(result.data);
-    for (const c of result.changes) {
-      if (c.op === 'deleted') window.dispatchEvent(new CustomEvent('diary75:item-deleted', { detail: { collection: c.collection, id: c.id } }));
+    undoHabitsSnapshot = window.DIARY75?.readHabits ? JSON.parse(JSON.stringify(window.DIARY75.readHabits())) : [];
+    const nonHabitActions = selected.filter(a => a.collection !== 'habits');
+    const habitActions = selected.filter(a => a.collection === 'habits');
+    const result = window.DIARY75FridayActions.applyPlannerActions(undoSnapshot, nonHabitActions);
+    let habitChanges = [];
+    if (habitActions.length && window.DIARY75FridayActions.applyHabitActions && window.DIARY75?.saveHabits) {
+      const hr = window.DIARY75FridayActions.applyHabitActions(undoHabitsSnapshot, habitActions, localToday());
+      window.DIARY75.saveHabits(hr.habits);
+      habitChanges = hr.changes;
+    }
+    if (nonHabitActions.length) {
+      window.DIARY75.replaceData(result.data);
+      for (const c of result.changes) {
+        if (c.op === 'deleted' && ['tasks', 'events', 'assessments'].includes(c.collection)) {
+          window.dispatchEvent(new CustomEvent('diary75:item-deleted', { detail: { collection: c.collection, id: c.id } }));
+        }
+      }
     }
     // Verify applied changes & updated field values against live planner data
     const live = window.DIARY75.getData();
-    const verified = result.changes.filter((c, i) => {
+    const verifiedPlanner = result.changes.filter((c, i) => {
       const list = live[c.collection] || [];
       if (c.op === 'deleted') return !list.some(x => x.id === c.id);
       const found = list.find(x => x.id === c.id);
       if (!found) return false;
-      if (c.op === 'completed') return Boolean(found.done);
-      const src = selected[i];
+      if (c.op === 'completed') return c.collection === 'goals' ? found.progress === 100 : Boolean(found.done);
+      const src = nonHabitActions[i];
       if (src?.op === 'update') {
         if (src.date && found.date !== src.date) return false;
-        if (src.title && found.title !== src.title) return false;
+        if (src.title && (found.title !== src.title && found.name !== src.title)) return false;
         if (src.priority && found.priority !== src.priority) return false;
       }
       return true;
     }).length;
+    const totalChanges = result.changes.length + habitChanges.length;
+    const verifiedTotal = verifiedPlanner + habitChanges.length;
     if (result.changes.length) {
       const last = result.changes[result.changes.length - 1];
       if (last.op !== 'deleted') lastMentioned = { collection: last.collection, id: last.id };
     }
-    lastUndoLabel = `Undo ${result.changes.length} change${result.changes.length === 1 ? '' : 's'}`;
+    lastUndoLabel = `Undo ${totalChanges} change${totalChanges === 1 ? '' : 's'}`;
     if ($f('fridayUndo')) {
       $f('fridayUndo').disabled = false;
       $f('fridayUndo').textContent = `↶ ${lastUndoLabel}`;
     }
-    bubble('FRIDAY', verified === result.changes.length
-      ? `Done and verified (${verified}/${result.changes.length} saved to your planner). You can undo this batch anytime with one tap.`
-      : `Applied ${result.changes.length} change(s), verified ${verified}/${result.changes.length}. Please refresh or review your planner before continuing.`);
+    bubble('FRIDAY', verifiedTotal === totalChanges
+      ? `Done and verified (${verifiedTotal}/${totalChanges} saved to your planner). You can undo this batch anytime with one tap.`
+      : `Applied ${totalChanges} change(s), verified ${verifiedTotal}/${totalChanges}. Please refresh or review your planner before continuing.`);
     pending = null;
     renderProposal([]);
   } catch (error) {
     if (undoSnapshot) {
       try { window.DIARY75.replaceData(undoSnapshot); } catch {}
     }
+    if (undoHabitsSnapshot && window.DIARY75?.saveHabits) {
+      try { window.DIARY75.saveHabits(undoHabitsSnapshot); } catch {}
+    }
     bubble('FRIDAY', `Nothing was saved: ${error.message}`);
+  }
+}
+
+$f('fridayApply')?.addEventListener('click', () => {
+  if (!pending?.length) return;
+  const checks = [...document.querySelectorAll('.proposal-check')];
+  const selected = checks.length
+    ? pending.filter((_, i) => checks[i]?.checked)
+    : pending;
+  applySelectedActions(selected);
+});
+
+$f('fridayQuickApply')?.addEventListener('click', () => {
+  if (!pending?.length) return;
+  const checks = [...document.querySelectorAll('.quick-proposal-check')];
+  const selected = checks.length
+    ? pending.filter((_, i) => checks[i]?.checked)
+    : pending;
+  applySelectedActions(selected);
+});
+
+$f('fridayQuickCancel')?.addEventListener('click', () => {
+  pending = null;
+  renderProposal([]);
+  bubble('FRIDAY', 'No changes made.');
+});
+
+$f('fridayQuickForm')?.addEventListener('submit', e => {
+  e.preventDefault();
+  const qp = $f('fridayQuickPrompt');
+  const text = qp?.value.trim();
+  if (!text) return;
+  const full = $f('fridayPrompt');
+  const form = $f('fridayForm');
+  if (full && form) {
+    full.value = text;
+    if (qp) qp.value = '';
+    form.requestSubmit();
   }
 });
 
@@ -1004,6 +1230,9 @@ $f('fridayUndo')?.addEventListener('click', () => {
   const current = snapshot();
   const prev = undoSnapshot;
   window.DIARY75.replaceData(prev);
+  if (undoHabitsSnapshot && window.DIARY75?.saveHabits) {
+    window.DIARY75.saveHabits(undoHabitsSnapshot);
+  }
   // Clear tombstones for items restored by undo so next cloud sync preserves them.
   for (const col of ['tasks', 'events', 'assessments']) {
     const currentIds = new Set((current[col] || []).map(x => x.id));
@@ -1014,6 +1243,7 @@ $f('fridayUndo')?.addEventListener('click', () => {
     }
   }
   undoSnapshot = null;
+  undoHabitsSnapshot = null;
   lastUndoLabel = '';
   if ($f('fridayUndo')) {
     $f('fridayUndo').disabled = true;

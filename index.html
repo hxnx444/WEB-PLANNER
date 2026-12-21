@@ -171,6 +171,8 @@ button{cursor:pointer;min-height:44px}
         <b>DIARY75</b>
       </div>
       <div class="mobilehead-actions">
+        <button class="iconbtn" type="button" onclick="openGlobalSearch()" aria-label="Search planner">⌕</button>
+        <button class="iconbtn" type="button" onclick="openFocusTimer()" aria-label="Open focus timer">◷</button>
         <button class="iconbtn" type="button" id="mobileMenuBtn" aria-label="Open more pages" aria-expanded="false" aria-controls="mobileDrawer">⋯</button>
       </div>
     </div>
@@ -194,7 +196,11 @@ button{cursor:pointer;min-height:44px}
         <div class="eyebrow" id="eyebrow">A fresh page</div>
         <h1 class="hello" id="greeting">Make today count <em>♡</em></h1>
       </div>
-      <div class="datepill stamp-seal" id="todaylabel"></div>
+      <div class="topbar-actions">
+        <button class="topbar-tool" type="button" onclick="openGlobalSearch()" aria-label="Search all chapters">⌕ <span>Search</span></button>
+        <button class="topbar-tool" type="button" onclick="openFocusTimer()" aria-label="Open Pomodoro focus timer">◷ <span id="topbarFocusLabel">Focus</span></button>
+        <div class="datepill stamp-seal" id="todaylabel"></div>
+      </div>
     </header>
 
     <section class="page active" id="page-home">
@@ -260,7 +266,20 @@ button{cursor:pointer;min-height:44px}
               <circle cx="17.6" cy="18" r="1.1" fill="#fff" opacity=".75"/>
             </svg>
             <span class="handwritten-note">one small thing at a time <span class="pixel-heart" aria-hidden="true">♥</span></span>
+            <button type="button" class="sticker-toggle-btn no-print" id="stickerTrayBtn" onclick="toggleStickerTray()" aria-expanded="false" aria-controls="stickerTray">✧ Stickers</button>
           </div>
+          <div class="sticker-tray no-print" id="stickerTray" hidden role="group" aria-label="Pick a stationery sticker">
+            <button type="button" class="sticker-pick" onclick="addHomeSticker('♡')" aria-label="Add heart sticker">♡</button>
+            <button type="button" class="sticker-pick" onclick="addHomeSticker('✧')" aria-label="Add sparkle sticker">✧</button>
+            <button type="button" class="sticker-pick" onclick="addHomeSticker('✿')" aria-label="Add flower sticker">✿</button>
+            <button type="button" class="sticker-pick" onclick="addHomeSticker('🎀')" aria-label="Add bow sticker">🎀</button>
+            <button type="button" class="sticker-pick" onclick="addHomeSticker('🍒')" aria-label="Add cherry sticker">🍒</button>
+            <button type="button" class="sticker-pick" onclick="addHomeSticker('⭐')" aria-label="Add star sticker">⭐</button>
+            <button type="button" class="sticker-pick" onclick="addHomeSticker('☕')" aria-label="Add coffee sticker">☕</button>
+            <button type="button" class="sticker-pick" onclick="addHomeSticker('🧸')" aria-label="Add teddy sticker">🧸</button>
+            <button type="button" class="textaction" onclick="clearHomeStickers()">Clear</button>
+          </div>
+          <div class="home-stickers-layer" id="homeStickersLayer" aria-label="Placed stickers"></div>
         </article>
 
         <div class="home-aside">
@@ -282,10 +301,11 @@ button{cursor:pointer;min-height:44px}
           </article>
 
           <article class="card habits-card">
-            <div class="cardhead" style="margin-bottom:6px">
+            <div class="cardhead" style="margin-bottom:4px">
               <h3>Daily habits <span class="sticker-star" aria-hidden="true">♡</span></h3>
               <span class="handwritten-note">gentle rhythm</span>
             </div>
+            <div class="taskmeta habit-reminder" id="habitReminder"></div>
             <div id="habitList"></div>
             <form id="habitForm" class="quickform" style="margin-top:8px">
               <input class="field" id="habitInput" dir="auto" maxlength="60" placeholder="Add a tiny habit (e.g. Water, Stretch)…">
@@ -313,11 +333,14 @@ button{cursor:pointer;min-height:44px}
           <figure class="card keepsake-card keepsake-compact">
             <div class="washi-tape washi-tape-leopard" aria-hidden="true"></div>
             <div class="keepsake-frame">
-              <img src="./assets/pink-porsche.jpg" alt="Pastel blush pink Porsche coupe illustration beside cherry blossoms on warm cream paper" loading="lazy">
+              <img id="keepsakeImg" src="./assets/pink-porsche.jpg" alt="Pastel blush pink Porsche coupe illustration beside cherry blossoms on warm cream paper" loading="lazy">
             </div>
             <figcaption class="keepsake-caption">
-              <span class="handwritten-note">soft life &amp; big dreams</span>
-              <span class="keepsake-code">NO. 075</span>
+              <span class="handwritten-note" id="keepsakeCaption">soft life &amp; big dreams</span>
+              <span class="keepsake-right">
+                <span class="keepsake-code" id="keepsakeCode">NO. 075</span>
+                <button type="button" class="textaction keepsake-edit-btn" onclick="openKeepsakeModal()" aria-label="Customize cover keepsake">✎</button>
+              </span>
             </figcaption>
           </figure>
         </div>
@@ -349,6 +372,7 @@ button{cursor:pointer;min-height:44px}
           <strong id="weekLabel"></strong>
           <button class="iconbtn" type="button" onclick="shiftWeek(1)" aria-label="Next week">›</button>
           <button class="btn small" type="button" onclick="weekOffset=0;renderWeek()">Today</button>
+          <button class="btn small soft no-print" type="button" onclick="printSpread()">Print</button>
         </div>
       </div>
       <div class="folio-spread">
@@ -393,7 +417,10 @@ button{cursor:pointer;min-height:44px}
           <h2>Journal &amp; notes <em class="script-inline">dear diary</em></h2>
           <p>Keep the thoughts, moods and tiny memories you want to come back to.</p>
         </div>
-        <button class="btn primary" type="button" onclick="openModal('journal')">＋ New entry</button>
+        <div class="toolbar no-print">
+          <button class="btn soft" type="button" onclick="printSpread()">Print spread</button>
+          <button class="btn primary" type="button" onclick="openModal('journal')">＋ New entry</button>
+        </div>
       </div>
       <div class="grid cols2">
         <div class="card journal-sheet">
@@ -424,7 +451,10 @@ button{cursor:pointer;min-height:44px}
             <textarea class="field fieldarea ruled-paper" id="journalBody" dir="auto" placeholder="What's on your mind?"></textarea>
             <div class="journal-form-foot">
               <span class="meta-text" id="journalWordCount">0 words</span>
-              <button class="btn primary" type="submit">Save entry</button>
+              <div class="toolbar">
+                <button class="btn soft" type="button" onclick="reflectJournalWithFriday()">✧ Reflect with FRIDAY</button>
+                <button class="btn primary" type="submit">Save entry</button>
+              </div>
             </div>
           </form>
         </div>
@@ -453,6 +483,7 @@ button{cursor:pointer;min-height:44px}
       </div>
       <div id="uniCountdown"></div>
       <div class="grid cols3" id="uniStats"></div>
+      <div id="uniGradeSummary"></div>
       <div class="card" style="margin-top:16px">
         <div class="cardhead">
           <h3>Assessments &amp; deadlines</h3>
@@ -518,15 +549,18 @@ button{cursor:pointer;min-height:44px}
       <div class="sectiontitle">
         <div>
           <div class="eyebrow">Your digital desk</div>
-          <h2>Resources</h2>
-          <p>Save links and references you want close by.</p>
+          <h2>Resources <em class="script-inline">reading shelf</em></h2>
+          <p>Save, pin, tag by subject, and track reading progress across all your references.</p>
         </div>
         <button class="btn primary" type="button" onclick="openModal('resource')">＋ Add resource</button>
       </div>
       <div class="card">
-        <div class="cardhead"><h3>Saved resources</h3><span class="sub">Links, documents and useful places</span></div>
+        <div class="cardhead">
+          <h3>Saved resources</h3>
+          <span class="meta-text" id="resourceCount">0 saved</span>
+        </div>
         <div class="filter-bar">
-          <input class="field search-field" id="resourceSearch" type="search" placeholder="Search saved links or notes…" aria-label="Search resources">
+          <input class="field search-field" id="resourceSearch" type="search" placeholder="Search saved links, subjects or notes…" aria-label="Search resources">
           <select class="field filter-select" id="resourceCategoryFilter" aria-label="Filter resources by category">
             <option value="all">All categories</option>
             <option value="Uni">Uni</option>
@@ -536,8 +570,18 @@ button{cursor:pointer;min-height:44px}
             <option value="Drive">Drive</option>
             <option value="Other">Other</option>
           </select>
+          <select class="field filter-select" id="resourceSubjectFilter" aria-label="Filter resources by subject">
+            <option value="all">All subjects</option>
+          </select>
         </div>
-        <div id="resourceList"></div>
+        <div class="segmented" style="margin-bottom:12px" role="group" aria-label="Filter resources by reading status">
+          <button type="button" class="seg-btn active" data-res-status="all">All</button>
+          <button type="button" class="seg-btn" data-res-status="To read">To read</button>
+          <button type="button" class="seg-btn" data-res-status="Reading">Reading</button>
+          <button type="button" class="seg-btn" data-res-status="Saved">Saved</button>
+          <button type="button" class="seg-btn" data-res-status="Done">Done</button>
+        </div>
+        <div class="resource-grid" id="resourceList"></div>
       </div>
     </section>
 
@@ -679,8 +723,14 @@ button{cursor:pointer;min-height:44px}
         </div>
         <div class="card">
           <h3>Appearance</h3>
-          <p class="sub">Choose your fountain-pen ink accent.</p>
-          <div class="toolbar" style="margin-top:12px">
+          <p class="sub">Pick a stationery theme for your whole desk.</p>
+          <div class="theme-picker" role="group" aria-label="Stationery theme">
+            <button class="theme-swatch active" type="button" data-theme-btn="pink"><i class="swatch-dot swatch-pink"></i>Pink</button>
+            <button class="theme-swatch" type="button" data-theme-btn="lavender"><i class="swatch-dot swatch-lav"></i>Lavender</button>
+            <button class="theme-swatch" type="button" data-theme-btn="matcha"><i class="swatch-dot swatch-matcha"></i>Matcha</button>
+          </div>
+          <p class="sub" style="margin-top:12px">Or fine-tune your fountain-pen ink accent.</p>
+          <div class="toolbar" style="margin-top:8px">
             <button class="btn soft" type="button" onclick="setAccent('#DA4F88')">Rose</button>
             <button class="btn soft" type="button" onclick="setAccent('#7f5fc0')">Lavender</button>
             <button class="btn soft" type="button" onclick="setAccent('#498467')">Sage</button>
@@ -730,6 +780,110 @@ button{cursor:pointer;min-height:44px}
       <div class="modalactions">
         <button type="button" class="btn soft" onclick="closeModal()">Cancel</button>
         <button class="btn primary" type="submit">Save</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<button type="button" class="focus-mini-pill" id="focusMiniPill" hidden onclick="openFocusTimer()" aria-label="Return to focus timer">◷ <span id="focusMiniTime">25:00</span></button>
+
+<button type="button" class="friday-fab" id="fridayFab" aria-label="Open quick FRIDAY drawer" aria-expanded="false" aria-controls="fridayQuickDrawer">✧ <span>FRIDAY</span></button>
+
+<aside class="friday-quick-drawer" id="fridayQuickDrawer" hidden aria-label="Quick FRIDAY assistant">
+  <div class="friday-quick-head">
+    <div>
+      <strong>FRIDAY <span class="sticker-star" aria-hidden="true">✧</span></strong>
+      <div class="taskmeta" id="fridayQuickStatus">Ready to help across your planner</div>
+    </div>
+    <div class="row-actions">
+      <button type="button" class="textaction" onclick="toggleFridayDrawer(false);go('friday')">Full desk</button>
+      <button type="button" class="iconbtn" id="fridayQuickClose" aria-label="Close FRIDAY drawer">✕</button>
+    </div>
+  </div>
+  <div class="friday-quick-messages" id="fridayQuickMessages" aria-live="polite"></div>
+  <div id="fridayQuickProposal" hidden class="proposal-box" style="margin-top:8px">
+    <div class="cardhead" style="margin-bottom:6px">
+      <strong style="font-size:13px">Proposed changes</strong>
+      <span class="meta-text">Uncheck to skip</span>
+    </div>
+    <div id="fridayQuickProposalList" class="proposal-list"></div>
+    <div class="toolbar" style="margin-top:10px">
+      <button class="btn small primary" id="fridayQuickApply" type="button">Approve</button>
+      <button class="btn small soft" id="fridayQuickCancel" type="button">Cancel</button>
+    </div>
+  </div>
+  <form id="fridayQuickForm" class="quickform friday-quick-form">
+    <input class="field" id="fridayQuickPrompt" dir="auto" maxlength="4000" placeholder="Ask FRIDAY to add a task, goal, habit, workout…" required>
+    <button class="btn small primary" id="fridayQuickSend" type="submit">Send</button>
+  </form>
+</aside>
+
+<div class="modalback" id="globalSearchModal" onclick="if(event.target===this)closeGlobalSearch()">
+  <div class="modal search-modal" role="dialog" aria-modal="true" aria-labelledby="globalSearchTitle">
+    <div class="cardhead" style="margin-bottom:10px">
+      <h3 id="globalSearchTitle">Search DIARY75 <em class="script-inline">everything</em></h3>
+      <button class="iconbtn" type="button" onclick="closeGlobalSearch()" aria-label="Close search">✕</button>
+    </div>
+    <input class="field" id="globalSearchInput" type="search" dir="auto" placeholder="Find tasks, Uni exams, journal notes, goals, habits, resources…" autocomplete="off">
+    <div class="search-results" id="globalSearchResults"></div>
+  </div>
+</div>
+
+<div class="modalback" id="focusModal" onclick="if(event.target===this)closeFocusTimer()">
+  <div class="modal focus-modal" role="dialog" aria-modal="true" aria-labelledby="focusModalTitle">
+    <div class="cardhead" style="margin-bottom:8px">
+      <h3 id="focusModalTitle">Study focus <em class="script-inline">soft timer</em></h3>
+      <button class="iconbtn" type="button" onclick="closeFocusTimer()" aria-label="Minimize timer">✕</button>
+    </div>
+    <div class="segmented" style="margin-bottom:12px" role="group" aria-label="Timer presets">
+      <button type="button" class="seg-btn active" data-focus-min="25">25m Focus</button>
+      <button type="button" class="seg-btn" data-focus-min="5">5m Break</button>
+      <button type="button" class="seg-btn" data-focus-min="15">15m Rest</button>
+    </div>
+    <div class="focus-linked" id="focusLinkedLabel">No task linked — tap ◷ on any task or Uni exam</div>
+    <div class="focus-clock" id="focusDisplay">25:00</div>
+    <div class="toolbar" style="justify-content:center;margin-top:12px">
+      <button type="button" class="btn primary" id="focusStartBtn">Start</button>
+      <button type="button" class="btn soft" id="focusResetBtn">Reset</button>
+      <button type="button" class="btn soft" id="focusDoneBtn" hidden>Mark linked done</button>
+    </div>
+    <div class="taskmeta focus-sessions" id="focusSessionsCount">0 focus sessions completed today</div>
+  </div>
+</div>
+
+<button type="button" class="quickadd-fab no-print" id="quickAddFab" aria-label="Quick add item" aria-expanded="false" aria-controls="quickAddMenu">＋</button>
+
+<div class="quickadd-menu no-print" id="quickAddMenu" hidden role="menu" aria-label="Quick add menu">
+  <button type="button" role="menuitem" onclick="quickAddAction('task')">＋ Task</button>
+  <button type="button" role="menuitem" onclick="quickAddAction('event')">＋ Event</button>
+  <button type="button" role="menuitem" onclick="quickAddAction('assessment')">＋ Uni deadline</button>
+  <button type="button" role="menuitem" onclick="quickAddAction('journal')">＋ Journal note</button>
+  <button type="button" role="menuitem" onclick="quickAddAction('workout')">＋ Workout</button>
+  <button type="button" role="menuitem" onclick="quickAddAction('habit')">＋ Habit</button>
+</div>
+
+<div class="modalback" id="keepsakeModal" onclick="if(event.target===this)closeKeepsakeModal()">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="keepsakeModalTitle">
+    <div class="cardhead" style="margin-bottom:10px">
+      <h3 id="keepsakeModalTitle">Cover keepsake <em class="script-inline">make it yours</em></h3>
+      <button class="iconbtn" type="button" onclick="closeKeepsakeModal()" aria-label="Close keepsake editor">✕</button>
+    </div>
+    <form id="keepsakeForm" style="display:grid;gap:10px">
+      <label class="sub" style="display:grid;gap:4px">Handwritten caption
+        <input class="field" id="keepsakeCaptionInput" dir="auto" maxlength="60" placeholder="soft life &amp; big dreams">
+      </label>
+      <label class="sub" style="display:grid;gap:4px">Little code / label
+        <input class="field" id="keepsakeCodeInput" maxlength="16" placeholder="NO. 075">
+      </label>
+      <label class="sub" style="display:grid;gap:4px">Upload cover photo (optional)
+        <input class="field" id="keepsakeFileInput" type="file" accept="image/*">
+      </label>
+      <div class="modalactions" style="justify-content:space-between">
+        <button type="button" class="btn soft" onclick="resetKeepsake()">Reset default</button>
+        <div class="toolbar">
+          <button type="button" class="btn soft" onclick="closeKeepsakeModal()">Cancel</button>
+          <button type="submit" class="btn primary">Save keepsake</button>
+        </div>
       </div>
     </form>
   </div>
@@ -822,7 +976,12 @@ window.DIARY75={
   getData:()=>data,
   replaceData:next=>{data=DIARY75Core.validateBackup(next);save()},
   moveItemDate,
-  openEditModal:(type,id)=>openModal(type,null,id)
+  openEditModal:(type,id)=>openModal(type,null,id),
+  readHabits:()=>readHabits(),
+  saveHabits:list=>{saveHabits(list);renderHabits();},
+  renderHabits:()=>renderHabits(),
+  openFocusTimer:(label,type,id)=>openFocusTimer(label,type,id),
+  openGlobalSearch:()=>openGlobalSearch()
 };
 
 function toast(t){
@@ -863,18 +1022,60 @@ $('mobileMenuBtn')?.addEventListener('click',()=>setMobileDrawer($('mobileDrawer
 $('mobileDrawerClose')?.addEventListener('click',()=>setMobileDrawer(false));
 $('mobileDrawer')?.addEventListener('click',e=>{if(e.target===$('mobileDrawer'))setMobileDrawer(false)});
 
+function fmtTime(t){
+  if(!t||!/^\d{2}:\d{2}$/.test(t))return '';
+  const [hh,mm]=t.split(':').map(Number);
+  const ap=hh>=12?'PM':'AM';
+  const h12=hh%12||12;
+  return `${h12}:${String(mm).padStart(2,'0')} ${ap}`;
+}
 function taskHTML(t){
   const id=safeId(t.id);
-  return `<div class="taskrow">
-    <input class="check" type="checkbox" ${t.done?'checked':''} onchange="toggleTask('${id}')" aria-label="Complete ${esc(t.title)}">
-    <div class="tasktext ${t.done?'done':''}">${esc(t.title)}
-      <div class="taskmeta">${t.date?fmt(t.date)+' · ':''}${esc(t.category||'Personal')}${t.priority==='High'?' · <span class="tag">High</span>':''}</div>
+  const subs=Array.isArray(t.subtasks)?t.subtasks:[];
+  const subDone=subs.filter(s=>s.done).length;
+  const subMarkup=subs.length
+    ? `<div class="subtask-list">${subs.map(s=>`<div class="subtask-row">
+        <input class="check subtask-check" type="checkbox" ${s.done?'checked':''} onchange="toggleSubtask('${id}','${safeId(s.id)}')" aria-label="Complete ${esc(s.title)}">
+        <span class="${s.done?'done':''}">${esc(s.title)}</span>
+        <button type="button" class="subtask-del" onclick="deleteSubtask('${id}','${safeId(s.id)}')" aria-label="Remove subtask">×</button>
+      </div>`).join('')}</div>`
+    : '';
+  return `<div class="taskrow taskrow-col">
+    <div class="taskrow-main">
+      <input class="check" type="checkbox" ${t.done?'checked':''} onchange="toggleTask('${id}')" aria-label="Complete ${esc(t.title)}">
+      <div class="tasktext ${t.done?'done':''}">${esc(t.title)}
+        <div class="taskmeta">${t.time?`<span class="time-pill">${esc(fmtTime(t.time))}</span> · `:''}${t.date?fmt(t.date)+' · ':''}${esc(t.category||'Personal')}${t.priority==='High'?' · <span class="tag">High</span>':''}${t.repeat&&t.repeat!=='none'?` · <span class="repeat-pill">↻ ${esc(t.repeat)}</span>`:''}${subs.length?` · <span class="subtask-pill">✓ ${subDone}/${subs.length}</span>`:''}</div>
+      </div>
+      <div class="row-actions">
+        ${!t.done?`<button class="iconbtn" type="button" onclick="focusTask('${id}')" aria-label="Focus on ${esc(t.title)}" title="Start focus timer">◷</button>`:''}
+        <button class="iconbtn" type="button" onclick="openModal('task',null,'${id}')" aria-label="Edit task">✎</button>
+        <button class="iconbtn" type="button" onclick="deleteItem('tasks','${id}')" aria-label="Delete task">×</button>
+      </div>
     </div>
-    <div class="row-actions">
-      <button class="iconbtn" type="button" onclick="openModal('task',null,'${id}')" aria-label="Edit task">✎</button>
-      <button class="iconbtn" type="button" onclick="deleteItem('tasks','${id}')" aria-label="Delete task">×</button>
-    </div>
+    ${subMarkup}
   </div>`;
+}
+function toggleSubtask(taskId,subId){
+  const t=data.tasks.find(x=>x.id===taskId);if(!t||!Array.isArray(t.subtasks))return;
+  const s=t.subtasks.find(x=>x.id===subId);if(!s)return;
+  s.done=!s.done;t.updatedAt=Date.now();save();
+}
+function addSubtaskFromModal(taskId){
+  const t=data.tasks.find(x=>x.id===taskId);if(!t)return;
+  const inp=$('modalSubtaskInput');
+  const title=(inp?inp.value:'').trim();
+  if(!title)return;
+  if(!Array.isArray(t.subtasks))t.subtasks=[];
+  t.subtasks.push({id:uid(),title,done:false});
+  if(inp)inp.value='';
+  t.updatedAt=Date.now();save();
+  openModal('task',null,taskId);
+}
+function deleteSubtask(taskId,subId){
+  const t=data.tasks.find(x=>x.id===taskId);if(!t||!Array.isArray(t.subtasks))return;
+  t.subtasks=t.subtasks.filter(x=>x.id!==subId);
+  t.updatedAt=Date.now();save();
+  if(editingId===taskId&&$('modalBack')?.classList.contains('show'))openModal('task',null,taskId);
 }
 
 function renderHome(){
@@ -947,10 +1148,22 @@ function renderWeek(){
 function weekPercent(a,b){const x=data.tasks.filter(t=>t.date>=a&&t.date<=b);return x.length?Math.round(x.filter(t=>t.done).length/x.length*100):0}
 function shiftWeek(n){window.weekOffset+=n;renderWeek()}
 
-let uniView='date',journalTagFilter='all',selectedJournalMood='';
+let uniView='date',journalTagFilter='all',selectedJournalMood='',resourceStatusFilter='all';
 const HABITS_KEY='diary75_habits';
 function readHabits(){try{const v=JSON.parse(localStorage.getItem(HABITS_KEY)||'[]');return Array.isArray(v)?v:[]}catch{return []}}
 function saveHabits(list){try{localStorage.setItem(HABITS_KEY,JSON.stringify(list))}catch{toast('Storage is full on this device.')}}
+function habitStreak(h){
+  const days=h?.days||{};
+  let streak=0;
+  let cursor=today();
+  if(!days[cursor])cursor=addDays(cursor,-1);
+  while(days[cursor]){
+    streak++;
+    cursor=addDays(cursor,-1);
+    if(streak>365)break;
+  }
+  return streak;
+}
 function toggleHabitToday(id){
   const list=readHabits();
   const h=list.find(x=>x.id===id);
@@ -968,13 +1181,14 @@ function deleteHabit(id){
   renderHabits();
 }
 function renderHabits(){
-  const box=$('habitList');
+  const box=$('habitList'),rem=$('habitReminder');
   if(!box)return;
   const list=readHabits();
   const t=today();
   const ws=startWeek(t);
   const weekDays=Array.from({length:7},(_,i)=>addDays(ws,i));
   if(!list.length){
+    if(rem)rem.textContent='';
     box.innerHTML=`<div class="habit-empty">
       <div class="taskmeta">No daily habits yet — start gently:</div>
       <div class="prompt-chips" style="margin-top:6px">
@@ -985,13 +1199,17 @@ function renderHabits(){
     </div>`;
     return;
   }
+  const doneCount=list.filter(h=>h.days?.[t]).length;
+  const left=list.length-doneCount;
+  if(rem)rem.textContent=left===0?'All checked off today — soft win ♡':`${left} gentle habit${left===1?'':'s'} left today`;
   box.innerHTML=list.map(h=>{
     const doneToday=Boolean(h.days?.[t]);
+    const streak=habitStreak(h);
     const id=safeId(h.id);
     const dots=weekDays.map(d=>`<i class="habit-dot${h.days?.[d]?' is-done':''}${d===t?' is-today':''}" title="${d}"></i>`).join('');
     return `<div class="habit-row">
       <input class="check habit-check" type="checkbox" ${doneToday?'checked':''} onchange="toggleHabitToday('${id}')" aria-label="Complete habit ${esc(h.title)}">
-      <span class="habit-title${doneToday?' done':''}">${esc(h.title)}</span>
+      <span class="habit-title${doneToday?' done':''}">${esc(h.title)}${streak>0?` <span class="streak-pill" title="${streak}-day streak">✧ ${streak}d</span>`:''}</span>
       <span class="habit-dots" aria-hidden="true">${dots}</span>
       <button type="button" class="iconbtn habit-del" onclick="deleteHabit('${id}')" aria-label="Remove habit ${esc(h.title)}">×</button>
     </div>`;
@@ -1032,16 +1250,26 @@ function renderSelected(){
     ...data.events.filter(x=>x.date===selectedDate).map(x=>({...x,kind:'Event',editType:'event',collection:'events'})),
     ...data.assessments.filter(x=>x.date===selectedDate).map(x=>({...x,kind:x.subject?`Uni · ${x.subject}`:'Assessment',editType:'assessment',collection:'assessments'}))
   ];
-  if($('selectedEvents'))$('selectedEvents').innerHTML=items.length?items.map(x=>{
+  const timed=items.filter(x=>x.time&&/^\d{2}:\d{2}$/.test(x.time)).sort((a,b)=>a.time.localeCompare(b.time));
+  const allDay=items.filter(x=>!x.time||!/^\d{2}:\d{2}$/.test(x.time));
+  const row=x=>{
     const id=safeId(x.id);
-    return `<div class="listitem listitem-row">
-      <div><strong>${esc(x.title)}</strong><div class="taskmeta">${esc(x.kind)}${x.done?' · Done':''}</div></div>
+    return `<div class="listitem listitem-row timeline-row${x.time?' is-timed':''}">
+      ${x.time?`<span class="timeline-time">${esc(fmtTime(x.time))}</span>`:'<span class="timeline-time is-allday">All day</span>'}
+      <div class="upcoming-body"><strong>${esc(x.title)}</strong><div class="taskmeta">${esc(x.kind)}${x.done?' · Done':''}</div></div>
       <div class="row-actions">
         <button class="iconbtn" type="button" onclick="openModal('${x.editType}',null,'${id}')" aria-label="Edit ${esc(x.title)}">✎</button>
         <button class="iconbtn" type="button" onclick="deleteItem('${x.collection}','${id}')" aria-label="Delete ${esc(x.title)}">×</button>
       </div>
     </div>`;
-  }).join(''):'<div class="empty">Nothing scheduled. Enjoy the space.</div>';
+  };
+  if($('selectedEvents')){
+    if(!items.length){$('selectedEvents').innerHTML='<div class="empty">Nothing scheduled. Enjoy the space.</div>';return;}
+    const sections=[];
+    if(timed.length)sections.push(`<div class="timeline-group"><div class="timeline-head">Schedule</div>${timed.map(row).join('')}</div>`);
+    if(allDay.length)sections.push(`<div class="timeline-group"><div class="timeline-head">${timed.length?'Anytime today':'On this day'}</div>${allDay.map(row).join('')}</div>`);
+    $('selectedEvents').innerHTML=sections.join('');
+  }
 }
 
 function applyJournalTemplate(kind){
@@ -1091,12 +1319,30 @@ function renderJournal(){
       </div>
       <strong>${esc(j.title)}</strong>
       <p>${esc(body).slice(0,260)}${body.length>260?'…':''}</p>
-      <div class="toolbar">
+      <div class="toolbar no-print">
+        <button class="btn small soft" type="button" onclick="turnJournalIntoTask('${id}')">→ Task</button>
         <button class="btn small soft" type="button" onclick="openModal('journal',null,'${id}')">Edit</button>
         <button class="btn small soft" type="button" onclick="deleteItem('journal','${id}')">Delete</button>
       </div>
     </div>`;
   }).join('')||`<div class="empty">${q||journalTagFilter!=='all'?'No journal entries match this filter.':'Your first page is waiting.'}</div>`;
+}
+function turnJournalIntoTask(journalId){
+  const j=data.journal.find(x=>x.id===journalId);if(!j)return;
+  const title=String(j.title||'Follow up on journal note').slice(0,160);
+  if(data.tasks.some(t=>!t.done&&t.title===title)){toast('Already in your tasks.');return;}
+  data.tasks.push({id:uid(),title,date:today(),category:'Personal',priority:'Normal',done:false,repeat:'none',notes:String(j.body||'').slice(0,240)});
+  save();toast('Added as a task for today. ♡');
+}
+function reflectJournalWithFriday(){
+  const title=($('journalTitle')?.value||'').trim();
+  const body=($('journalBody')?.value||'').trim();
+  const mood=selectedJournalMood||'';
+  if(!title&&!body){toast('Write a few words first so FRIDAY can reflect with you.');return;}
+  const prompt=`Please reflect gently on my journal draft${mood?` (mood: ${mood})`:''}. Suggest 1 warm follow-up prompt and, if there's an actionable next step inside it, propose 1–2 tiny tasks for my approval.\n\nTitle: ${title||'Untitled'}\n${body.slice(0,1500)}`;
+  toggleFridayDrawer(true);
+  const full=$('fridayPrompt'),form=$('fridayForm');
+  if(full&&form){full.value=prompt;form.requestSubmit();}
 }
 
 function scheduleRevisionForAssessment(id){
@@ -1140,6 +1386,36 @@ function renderUni(){
     ['Completed',data.assessments.filter(a=>a.done).length]
   ].map(x=>`<div class="card"><div class="sub">${x[0]}</div><div class="metric">${x[1]}</div></div>`).join('');
 
+  if($('uniGradeSummary')){
+    const graded=data.assessments.filter(a=>a.weight!==''&&a.weight!==undefined&&Number(a.weight)>0&&a.score!==''&&a.score!==undefined&&Number.isFinite(Number(a.score)));
+    const totalWeight=graded.reduce((n,a)=>n+Math.max(0,Number(a.weight)||0),0);
+    const weightedSum=graded.reduce((n,a)=>n+Math.max(0,Number(a.weight)||0)*Math.max(0,Math.min(100,Number(a.score)||0)),0);
+    const avg=totalWeight>0?(weightedSum/totalWeight):null;
+    const bySubj=new Map();
+    for(const a of graded){
+      const k=(a.subject||'General').trim()||'General';
+      if(!bySubj.has(k))bySubj.set(k,{w:0,ws:0});
+      const s=bySubj.get(k);
+      const w=Math.max(0,Number(a.weight)||0);
+      s.w+=w;s.ws+=w*Math.max(0,Math.min(100,Number(a.score)||0));
+    }
+    const subjChips=[...bySubj.entries()].map(([k,v])=>`<span class="tag-pill">${esc(k)}: ${(v.ws/v.w).toFixed(1)}%</span>`).join('');
+    $('uniGradeSummary').innerHTML=graded.length
+      ? `<div class="card grade-summary-card">
+          <div class="grade-main">
+            <div>
+              <span class="eyebrow">Weighted grade calculator</span>
+              <div class="grade-avg">${avg.toFixed(1)}%</div>
+            </div>
+            <div class="taskmeta">${totalWeight.toFixed(0)}% of syllabus weighted · ${graded.length} graded item${graded.length===1?'':'s'}</div>
+          </div>
+          ${subjChips?`<div class="prompt-chips" style="margin:8px 0 0">${subjChips}</div>`:''}
+        </div>`
+      : `<div class="card grade-summary-card is-empty">
+          <span class="taskmeta">Tip: add optional <strong>Weight %</strong> and <strong>Score %</strong> on any assessment to track your weighted average automatically.</span>
+        </div>`;
+  }
+
   let list=[...data.assessments].sort((a,b)=>String(a.date||'').localeCompare(String(b.date||'')));
   if(uniFilter==='open')list=list.filter(a=>!a.done);
   if(uniFilter==='done')list=list.filter(a=>a.done);
@@ -1147,15 +1423,19 @@ function renderUni(){
 
   const rowHTML=a=>{
     const id=safeId(a.id);
+    const gradeMeta=[
+      a.weight!==''&&a.weight!==undefined&&Number(a.weight)>0?`${Number(a.weight)}% wt`:'',
+      a.score!==''&&a.score!==undefined&&Number.isFinite(Number(a.score))?`Score ${Number(a.score)}%`:''
+    ].filter(Boolean).join(' · ');
     return `<div class="taskrow entry-uni">
       <input type="checkbox" class="check check-uni" ${a.done?'checked':''} onchange="toggleAssessment('${id}')" aria-label="Complete ${esc(a.title)}">
       <div class="tasktext ${a.done?'done':''}">
         <strong>${esc(a.title)}</strong>
-        <div class="taskmeta">${a.date?fmt(a.date)+' · ':''}${esc(a.subject||'General')} · ${esc(a.type||'Assessment')}</div>
+        <div class="taskmeta">${a.date?fmt(a.date)+' · ':''}${esc(a.subject||'General')} · ${esc(a.type||'Assessment')}${gradeMeta?` · <span class="grade-pill">${esc(gradeMeta)}</span>`:''}</div>
         ${a.notes?`<div class="taskmeta">${esc(a.notes)}</div>`:''}
       </div>
       <div class="row-actions">
-        ${!a.done?`<button class="textaction" type="button" onclick="scheduleRevisionForAssessment('${id}')">＋ Revise</button>`:''}
+        ${!a.done?`<button class="iconbtn" type="button" onclick="focusAssessment('${id}')" aria-label="Study timer for ${esc(a.title)}" title="Start study timer">◷</button><button class="textaction" type="button" onclick="scheduleRevisionForAssessment('${id}')">＋ Revise</button>`:''}
         <button class="iconbtn" type="button" onclick="openModal('assessment',null,'${id}')" aria-label="Edit assessment">✎</button>
         <button class="iconbtn" type="button" onclick="deleteItem('assessments','${id}')" aria-label="Delete assessment">×</button>
       </div>
@@ -1300,26 +1580,68 @@ function renderWorkouts(){
   }).join('')||'<div class="empty">Your movement log starts whenever you are ready.</div>';
 }
 
+const RESOURCE_STATUSES=['To read','Reading','Saved','Done'];
+function toggleResourcePin(id){
+  const r=data.resources.find(x=>x.id===id);
+  if(!r)return;
+  r.pinned=r.pinned==='Yes'?'No':'Yes';
+  r.updatedAt=Date.now();
+  save();
+}
+function cycleResourceStatus(id){
+  const r=data.resources.find(x=>x.id===id);
+  if(!r)return;
+  const idx=RESOURCE_STATUSES.indexOf(r.status||'Saved');
+  r.status=RESOURCE_STATUSES[(idx+1)%RESOURCE_STATUSES.length];
+  r.updatedAt=Date.now();
+  save();
+}
 function renderResources(){
   const q=($('resourceSearch')?.value||'').trim().toLowerCase();
   const cat=$('resourceCategoryFilter')?.value||'all';
+  const subjSel=$('resourceSubjectFilter');
+  const allSubjects=[...new Set(data.resources.map(r=>(r.subject||'').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b));
+  const currentSubj=subjSel?subjSel.value:'all';
+  if(subjSel){
+    const prev=allSubjects.includes(currentSubj)?currentSubj:'all';
+    subjSel.innerHTML=`<option value="all">All subjects</option>${allSubjects.map(s=>`<option value="${esc(s)}"${s===prev?' selected':''}>${esc(s)}</option>`).join('')}`;
+  }
+  const subj=subjSel?subjSel.value:'all';
+
   let list=[...data.resources];
   if(cat!=='all')list=list.filter(r=>(r.category||'Other')===cat);
-  if(q)list=list.filter(r=>`${r.title||''} ${r.category||''} ${r.url||''} ${r.notes||''}`.toLowerCase().includes(q));
+  if(subj!=='all')list=list.filter(r=>(r.subject||'').trim()===subj);
+  if(resourceStatusFilter!=='all')list=list.filter(r=>(r.status||'Saved')===resourceStatusFilter);
+  if(q)list=list.filter(r=>`${r.title||''} ${r.category||''} ${r.subject||''} ${r.status||''} ${r.url||''} ${r.notes||''}`.toLowerCase().includes(q));
+  list.sort((a,b)=>(b.pinned==='Yes'?1:0)-(a.pinned==='Yes'?1:0)||String(b.updatedAt||'').localeCompare(String(a.updatedAt||'')));
+
+  if($('resourceCount'))$('resourceCount').textContent=`${list.length} saved${list.some(r=>r.pinned==='Yes')?` · ${list.filter(r=>r.pinned==='Yes').length} pinned`:''}`;
 
   if($('resourceList'))$('resourceList').innerHTML=list.map(r=>{
     const id=safeId(r.id),href=DIARY75Core.safeExternalUrl(r.url);
-    return `<div class="listitem">
-      <strong>${esc(r.title)}</strong>
-      <div class="taskmeta">${esc(r.category||'Saved')}</div>
-      ${href?`<p><a class="resource-link" href="${esc(href)}" target="_blank" rel="noopener noreferrer">${esc(r.url)}</a></p>`:''}
-      ${r.notes?`<p>${esc(r.notes)}</p>`:''}
-      <div class="toolbar">
+    const isPinned=r.pinned==='Yes';
+    const st=r.status||'Saved';
+    const stCls=st==='Done'?'is-done':st==='Reading'?'is-reading':st==='To read'?'is-toread':'is-saved';
+    let host='';
+    if(href){try{host=new URL(href).hostname.replace(/^www\./,'')}catch{}}
+    return `<article class="resource-card${isPinned?' is-pinned':''}">
+      <div class="resource-card-top">
+        <div class="resource-badges">
+          <span class="tag-pill">${esc(r.category||'Saved')}</span>
+          ${r.subject?`<span class="mood-pill">${esc(r.subject)}</span>`:''}
+          <button type="button" class="status-pill ${stCls}" onclick="cycleResourceStatus('${id}')" title="Tap to change reading status">${esc(st)}</button>
+        </div>
+        <button type="button" class="iconbtn pin-btn${isPinned?' active':''}" onclick="toggleResourcePin('${id}')" aria-label="${isPinned?'Unpin':'Pin'} ${esc(r.title)}" title="${isPinned?'Unpin':'Pin to top'}">${isPinned?'★':'☆'}</button>
+      </div>
+      <strong class="resource-title">${esc(r.title)}</strong>
+      ${href?`<a class="resource-link" href="${esc(href)}" target="_blank" rel="noopener noreferrer">↗ ${esc(host||r.url)}</a>`:''}
+      ${r.notes?`<p class="resource-notes">${esc(r.notes)}</p>`:''}
+      <div class="toolbar" style="margin-top:auto">
         <button class="btn small soft" type="button" onclick="openModal('resource',null,'${id}')">Edit</button>
         <button class="btn small soft" type="button" onclick="deleteItem('resources','${id}')">Remove</button>
       </div>
-    </div>`;
-  }).join('')||`<div class="empty">${q||cat!=='all'?'No resources match this filter.':'Save a useful link or reference here.'}</div>`;
+    </article>`;
+  }).join('')||`<div class="empty">${q||cat!=='all'||subj!=='all'||resourceStatusFilter!=='all'?'No resources match this filter.':'Save a useful link, article, or lecture note here.'}</div>`;
 }
 
 function renderAll(){renderHome();renderHabits();renderWeek();renderCalendar();renderJournal();renderUni();renderGoals();renderWorkouts();renderResources()}
@@ -1356,13 +1678,13 @@ function changeProgress(id){
 }
 
 const schemas={
-  task:{title:'Add a task',editTitle:'Edit task',fields:[['title','Task name','text',1],['date','Date','date',1],['category','Category','select',['Personal','Uni','Work','Wellness','Errands']],['priority','Priority','select',['Normal','High','Low']],['repeat','Repeat','select',['none','daily','weekly']],['notes','Notes','textarea']]},
-  event:{title:'Add an event',editTitle:'Edit event',fields:[['title','Event name','text',1],['date','Date','date',1],['notes','Details','textarea']]},
+  task:{title:'Add a task',editTitle:'Edit task',fields:[['title','Task name','text',1],['date','Date','date',1],['time','Start time (optional)','time'],['category','Category','select',['Personal','Uni','Work','Wellness','Errands']],['priority','Priority','select',['Normal','High','Low']],['repeat','Repeat','select',['none','daily','weekly']],['notes','Notes','textarea']]},
+  event:{title:'Add an event',editTitle:'Edit event',fields:[['title','Event name','text',1],['date','Date','date',1],['time','Start time (optional)','time'],['notes','Details','textarea']]},
   journal:{title:'New journal entry',editTitle:'Edit journal entry',fields:[['title','Title','text',1],['date','Date','date',1],['mood','Mood','select',['','Calm','Soft','Happy','Focused','Reflective']],['tags','Tags (comma separated)','text'],['body','Your entry','textarea',0,1]]},
-  assessment:{title:'Add an assessment',editTitle:'Edit assessment',fields:[['title','Assessment','text',1],['subject','Subject','text'],['date','Due date','date',1],['type','Type','select',['Exam','Quiz','Assignment','Project','Deadline']],['notes','Notes','textarea']]},
+  assessment:{title:'Add an assessment',editTitle:'Edit assessment',fields:[['title','Assessment','text',1],['subject','Subject','text'],['date','Due date','date',1],['type','Type','select',['Exam','Quiz','Assignment','Project','Deadline']],['weight','Weight % (optional)','number'],['score','Score % (optional)','number'],['notes','Notes','textarea']]},
   goal:{title:'Create a goal',editTitle:'Edit goal',fields:[['title','Goal name','text',1],['area','Area','select',['Personal','Uni','Career','Wellness','Creative','Other']],['status','Status','select',['In progress','Not started','On hold','Done']],['progress','Progress %','number'],['notes','Description','textarea']]},
   workout:{title:'Log a workout',editTitle:'Edit workout',fields:[['name','Session name','text',1],['date','Date','date',1],['type','Workout type','select',['Strength','Pilates','Cardio','Stretching','Walk','Other']],['minutes','Duration (minutes)','number'],['notes','Notes','textarea']]},
-  resource:{title:'Save a resource',editTitle:'Edit resource',fields:[['title','Name','text',1],['category','Category','select',['Uni','Learning','Inspiration','Personal','Drive','Other']],['url','Link (optional)','url'],['notes','Notes','textarea']]}
+  resource:{title:'Save a resource',editTitle:'Edit resource',fields:[['title','Name','text',1],['category','Category','select',['Uni','Learning','Inspiration','Personal','Drive','Other']],['subject','Subject / tag (optional)','text'],['status','Reading status','select',['Saved','To read','Reading','Done']],['pinned','Pin to top','select',['No','Yes']],['url','Link (optional)','url'],['notes','Notes','textarea']]}
 };
 
 function openModal(type,defaultDate,editItemId=null){
@@ -1380,7 +1702,18 @@ function openModal(type,defaultDate,editItemId=null){
       ? `<textarea class="field" name="${name}" placeholder="${esc(label)}" rows="4">${esc(val)}</textarea>`
       : `<input class="field" name="${name}" type="${kind}" placeholder="${esc(label)}" value="${esc(val)}" ${required===1?'required':''}${kind==='number'?` min="0" max="${name==='progress'?'100':'1000'}"`:''}>`;
     return `<label class="${kind==='textarea'||wide?'wide':''}" style="font-size:12px;color:var(--muted);display:grid;gap:5px">${esc(label)}${el}</label>`;
-  }).join('');
+  }).join('') + (type==='task'&&existing ? `<div class="wide modal-subtasks">
+    <div class="milestones-label" style="font-size:17px">Subtasks</div>
+    ${(Array.isArray(existing.subtasks)?existing.subtasks:[]).map(s=>`<div class="subtask-row">
+      <input class="check subtask-check" type="checkbox" ${s.done?'checked':''} onchange="toggleSubtask('${safeId(existing.id)}','${safeId(s.id)}');openModal('task',null,'${safeId(existing.id)}')">
+      <span class="${s.done?'done':''}">${esc(s.title)}</span>
+      <button type="button" class="subtask-del" onclick="deleteSubtask('${safeId(existing.id)}','${safeId(s.id)}')">×</button>
+    </div>`).join('')}
+    <div class="quickform" style="margin-top:6px">
+      <input class="field" id="modalSubtaskInput" dir="auto" placeholder="Add a subtask step…" maxlength="120" onkeydown="if(event.key==='Enter'){event.preventDefault();addSubtaskFromModal('${safeId(existing.id)}')}">
+      <button type="button" class="btn small soft" onclick="addSubtaskFromModal('${safeId(existing.id)}')">＋</button>
+    </div>
+  </div>` : '');
   const d=$('modalFields')?.querySelector('[name=date]');
   if(d&&!existing)d.value=defaultDate||selectedDate||today();
   if($('modalBack'))$('modalBack').classList.add('show');
@@ -1408,6 +1741,10 @@ $('modalForm')?.addEventListener('submit',e=>{
   }
   const coll=COLLECTION_FOR_TYPE[modalType];
   if(!coll)return;
+  if(modalType==='assessment'){
+    if(obj.weight!==''&&obj.weight!==undefined)obj.weight=String(Math.max(0,Math.min(100,Number(obj.weight)||0)));
+    if(obj.score!==''&&obj.score!==undefined)obj.score=String(Math.max(0,Math.min(100,Number(obj.score)||0)));
+  }
   if(editingId){
     const existing=data[coll].find(x=>x.id===editingId);
     if(existing){
@@ -1502,8 +1839,200 @@ document.querySelectorAll('[data-uni-filter]').forEach(btn=>btn.addEventListener
 }));
 $('resourceSearch')?.addEventListener('input',renderResources);
 $('resourceCategoryFilter')?.addEventListener('change',renderResources);
+$('resourceSubjectFilter')?.addEventListener('change',renderResources);
+document.querySelectorAll('[data-res-status]').forEach(btn=>btn.addEventListener('click',()=>{
+  resourceStatusFilter=btn.dataset.resStatus;
+  document.querySelectorAll('[data-res-status]').forEach(b=>b.classList.toggle('active',b===btn));
+  renderResources();
+}));
 
-document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeModal();setMobileDrawer(false)}});
+/* ===== Global Quick Search (Ctrl/Cmd + K) ===== */
+function openGlobalSearch(){
+  const m=$('globalSearchModal'),inp=$('globalSearchInput');
+  if(!m)return;
+  m.classList.add('show');
+  renderGlobalSearch(inp?.value||'');
+  if(inp)setTimeout(()=>inp.focus(),25);
+}
+function closeGlobalSearch(){$('globalSearchModal')?.classList.remove('show');}
+function jumpFromSearch(kind,id,date){
+  closeGlobalSearch();
+  if(kind==='habit'){go('home');return;}
+  if(kind==='task'){go('week');if(id)openModal('task',null,id);return;}
+  if(kind==='event'){go('calendar');if(date){selectedDate=date;renderCalendar();}if(id)openModal('event',null,id);return;}
+  if(kind==='assessment'){go('uni');if(id)openModal('assessment',null,id);return;}
+  if(kind==='journal'){go('journal');if(id)openModal('journal',null,id);return;}
+  if(kind==='goal'){go('goals');if(id)openModal('goal',null,id);return;}
+  if(kind==='workout'){go('workouts');if(id)openModal('workout',null,id);return;}
+  if(kind==='resource'){go('resources');if(id)openModal('resource',null,id);return;}
+}
+function renderGlobalSearch(raw){
+  const box=$('globalSearchResults');if(!box)return;
+  const q=(raw||'').trim().toLowerCase();
+  const hits=[];
+  const push=(kind,badge,title,meta,id,date='')=>hits.push({kind,badge,title,meta,id,date});
+  for(const t of data.tasks){
+    if(!q||`${t.title||''} ${t.category||''} ${t.notes||''}`.toLowerCase().includes(q))
+      push('task','Task',t.title,`${t.date?fmt(t.date)+' · ':''}${t.category||'Personal'}${t.done?' · Done':''}`,safeId(t.id),t.date||'');
+  }
+  for(const a of data.assessments){
+    if(!q||`${a.title||''} ${a.subject||''} ${a.type||''} ${a.notes||''}`.toLowerCase().includes(q))
+      push('assessment','Uni',a.title,`${a.date?fmt(a.date)+' · ':''}${a.subject||'General'}${a.done?' · Done':''}`,safeId(a.id),a.date||'');
+  }
+  for(const e of data.events){
+    if(!q||`${e.title||''} ${e.notes||''}`.toLowerCase().includes(q))
+      push('event','Event',e.title,e.date?fmt(e.date):'Event',safeId(e.id),e.date||'');
+  }
+  for(const j of data.journal){
+    const tagStr=Array.isArray(j.tags)?j.tags.join(' '):String(j.tags||'');
+    if(!q||`${j.title||''} ${j.body||''} ${j.mood||''} ${tagStr}`.toLowerCase().includes(q))
+      push('journal','Journal',j.title,`${j.date?fmt(j.date):''}${j.mood?' · '+j.mood:''}`,safeId(j.id),j.date||'');
+  }
+  for(const g of data.goals){
+    const msText=Array.isArray(g.milestones)?g.milestones.map(m=>m.title).join(' '):'';
+    if(!q||`${g.title||''} ${g.area||''} ${g.notes||''} ${msText}`.toLowerCase().includes(q))
+      push('goal','Goal',g.title,`${g.area||'Personal'} · ${Number(g.progress)||0}%`,safeId(g.id));
+  }
+  for(const r of data.resources){
+    if(!q||`${r.title||''} ${r.category||''} ${r.subject||''} ${r.notes||''} ${r.url||''}`.toLowerCase().includes(q))
+      push('resource','Resource',r.title,`${r.category||'Saved'}${r.subject?' · '+r.subject:''} · ${r.status||'Saved'}`,safeId(r.id));
+  }
+  for(const w of data.workouts){
+    if(!q||`${w.name||''} ${w.type||''} ${w.notes||''}`.toLowerCase().includes(q))
+      push('workout','Workout',w.name,`${w.date?fmt(w.date)+' · ':''}${Number(w.minutes)||0}m`,safeId(w.id));
+  }
+  for(const h of readHabits()){
+    if(!q||String(h.title||'').toLowerCase().includes(q))
+      push('habit','Habit',h.title,`Streak ${habitStreak(h)}d · ${h.days?.[today()]?'Done today':'Open'}`,safeId(h.id));
+  }
+  const shown=q?hits.slice(0,24):hits.slice(0,10);
+  box.innerHTML=shown.length
+    ? shown.map(x=>`<button type="button" class="search-hit" onclick="jumpFromSearch('${x.kind}','${x.id}','${x.date}')">
+        <span class="search-badge is-${x.kind}">${x.badge}</span>
+        <span class="search-hit-body"><strong>${esc(x.title)}</strong><small>${esc(x.meta)}</small></span>
+      </button>`).join('')
+    : `<div class="empty">${q?'No matching items across your planner.':'Start typing to search every chapter.'}</div>`;
+}
+$('globalSearchInput')?.addEventListener('input',e=>renderGlobalSearch(e.target.value));
+
+/* ===== Pomodoro Focus Timer ===== */
+const FOCUS_KEY='diary75_focus';
+let focusTotalSec=25*60,focusLeftSec=25*60,focusTimerId=null,focusLinked=null;
+function readFocusStats(){try{const v=JSON.parse(localStorage.getItem(FOCUS_KEY)||'{}');return v&&typeof v==='object'?v:{}}catch{return {}}}
+function bumpFocusSession(){
+  const s=readFocusStats();const k=today();
+  s[k]=(Number(s[k])||0)+1;
+  try{localStorage.setItem(FOCUS_KEY,JSON.stringify(s))}catch{}
+  renderFocusUI();
+}
+function playGentleChime(){
+  try{
+    const Ctx=window.AudioContext||window.webkitAudioContext;if(!Ctx)return;
+    const ctx=new Ctx(),osc=ctx.createOscillator(),gain=ctx.createGain();
+    osc.type='sine';osc.frequency.setValueAtTime(660,ctx.currentTime);
+    gain.gain.setValueAtTime(0.08,ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001,ctx.currentTime+0.7);
+    osc.connect(gain);gain.connect(ctx.destination);osc.start();osc.stop(ctx.currentTime+0.72);
+  }catch{}
+}
+function fmtClock(sec){
+  const m=Math.floor(sec/60),s=sec%60;
+  return `${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
+}
+function renderFocusUI(){
+  const str=fmtClock(focusLeftSec);
+  if($('focusDisplay'))$('focusDisplay').textContent=str;
+  if($('focusMiniTime'))$('focusMiniTime').textContent=str;
+  if($('topbarFocusLabel'))$('topbarFocusLabel').textContent=focusTimerId?str:'Focus';
+  if($('focusStartBtn'))$('focusStartBtn').textContent=focusTimerId?'Pause':(focusLeftSec<focusTotalSec&&focusLeftSec>0?'Resume':'Start');
+  const modalOpen=$('focusModal')?.classList.contains('show');
+  if($('focusMiniPill'))$('focusMiniPill').hidden=!(focusTimerId&&!modalOpen);
+  if($('focusLinkedLabel'))$('focusLinkedLabel').textContent=focusLinked?`Focusing on: ${focusLinked.title}`:'No task linked — tap ◷ on any task or Uni exam';
+  if($('focusDoneBtn'))$('focusDoneBtn').hidden=!focusLinked;
+  const count=Number(readFocusStats()[today()])||0;
+  if($('focusSessionsCount'))$('focusSessionsCount').textContent=`${count} focus session${count===1?'':'s'} completed today`;
+}
+function openFocusTimer(label='',type='',id=''){
+  if(label&&type&&id){focusLinked={title:label,type,id};}
+  $('focusModal')?.classList.add('show');
+  renderFocusUI();
+}
+function closeFocusTimer(){
+  $('focusModal')?.classList.remove('show');
+  renderFocusUI();
+}
+function focusTask(id){const t=data.tasks.find(x=>x.id===id);if(t)openFocusTimer(t.title,'task',t.id);}
+function focusAssessment(id){const a=data.assessments.find(x=>x.id===id);if(a)openFocusTimer(a.title,'assessment',a.id);}
+function toggleFocusRun(){
+  if(focusTimerId){clearInterval(focusTimerId);focusTimerId=null;renderFocusUI();return;}
+  if(focusLeftSec<=0)focusLeftSec=focusTotalSec;
+  focusTimerId=setInterval(()=>{
+    focusLeftSec--;
+    if(focusLeftSec<=0){
+      clearInterval(focusTimerId);focusTimerId=null;focusLeftSec=0;
+      playGentleChime();
+      if(focusTotalSec>=15*60)bumpFocusSession();
+      toast(focusTotalSec>=15*60?'Focus session complete — take a soft break. ♡':'Break finished — ready when you are.');
+    }
+    renderFocusUI();
+  },1000);
+  renderFocusUI();
+}
+$('focusStartBtn')?.addEventListener('click',toggleFocusRun);
+$('focusResetBtn')?.addEventListener('click',()=>{if(focusTimerId){clearInterval(focusTimerId);focusTimerId=null;}focusLeftSec=focusTotalSec;renderFocusUI();});
+$('focusDoneBtn')?.addEventListener('click',()=>{
+  if(!focusLinked)return;
+  if(focusLinked.type==='task'){const t=data.tasks.find(x=>x.id===focusLinked.id);if(t&&!t.done)toggleTask(t.id);}
+  if(focusLinked.type==='assessment'){const a=data.assessments.find(x=>x.id===focusLinked.id);if(a&&!a.done)toggleAssessment(a.id);}
+  focusLinked=null;renderFocusUI();toast('Checked off — proud of you. ♡');
+});
+document.querySelectorAll('[data-focus-min]').forEach(btn=>btn.addEventListener('click',()=>{
+  if(focusTimerId){clearInterval(focusTimerId);focusTimerId=null;}
+  focusTotalSec=Number(btn.dataset.focusMin)*60;
+  focusLeftSec=focusTotalSec;
+  document.querySelectorAll('[data-focus-min]').forEach(b=>b.classList.toggle('active',b===btn));
+  renderFocusUI();
+}));
+
+/* ===== Floating FRIDAY Quick Drawer toggle ===== */
+function toggleFridayDrawer(force){
+  const d=$('fridayQuickDrawer'),fab=$('fridayFab');
+  if(!d)return;
+  const open=typeof force==='boolean'?force:d.hidden;
+  d.hidden=!open;
+  if(fab)fab.setAttribute('aria-expanded',open?'true':'false');
+  if(open){window.dispatchEvent(new CustomEvent('diary75:friday-drawer-opened'));setTimeout(()=>$('fridayQuickPrompt')?.focus(),30);}
+}
+$('fridayFab')?.addEventListener('click',()=>toggleFridayDrawer());
+$('fridayQuickClose')?.addEventListener('click',()=>toggleFridayDrawer(false));
+
+/* ===== Mobile Swipe Gestures (Week & Calendar) ===== */
+function attachHorizontalSwipe(id,onPrev,onNext){
+  const el=$(id);if(!el)return;
+  let sx=0,sy=0,tracking=false;
+  el.addEventListener('touchstart',e=>{
+    if(e.touches.length!==1)return;
+    if(e.target.closest('input,textarea,select,[draggable="true"],.row-actions'))return;
+    sx=e.touches[0].clientX;sy=e.touches[0].clientY;tracking=true;
+  },{passive:true});
+  el.addEventListener('touchend',e=>{
+    if(!tracking||!e.changedTouches.length)return;
+    tracking=false;
+    const dx=e.changedTouches[0].clientX-sx;
+    const dy=e.changedTouches[0].clientY-sy;
+    if(Math.abs(dx)>68&&Math.abs(dx)>Math.abs(dy)*1.6){
+      if(dx<0)onNext();
+      else onPrev();
+    }
+  },{passive:true});
+}
+attachHorizontalSwipe('weekGrid',()=>shiftWeek(-1),()=>shiftWeek(1));
+attachHorizontalSwipe('calendarGrid',()=>shiftMonth(-1),()=>shiftMonth(1));
+
+document.addEventListener('keydown',e=>{
+  if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'){e.preventDefault();openGlobalSearch();return;}
+  if(e.key==='Escape'){closeModal();closeGlobalSearch();closeFocusTimer();toggleFridayDrawer(false);setMobileDrawer(false);}
+});
 
 window.addEventListener('storage',e=>{
   if(e.key===INTENTIONS_KEY)renderDailyIntention();
@@ -1512,11 +2041,150 @@ window.addEventListener('storage',e=>{
   if(e.key==='diary75_data'){data=load();lastSavedSnapshot=JSON.parse(JSON.stringify(data));renderAll();}
 });
 
+function printSpread(){window.print();}
+
+/* ===== Custom Keepsake Cover Photo & Caption ===== */
+const KEEPSAKE_KEY='diary75_keepsake';
+const DEFAULT_KEEPSAKE={src:'./assets/pink-porsche.jpg',caption:'soft life & big dreams',code:'NO. 075'};
+function readKeepsake(){try{const v=JSON.parse(localStorage.getItem(KEEPSAKE_KEY)||'{}');return {src:typeof v.src==='string'&&v.src?v.src:DEFAULT_KEEPSAKE.src,caption:typeof v.caption==='string'&&v.caption?v.caption:DEFAULT_KEEPSAKE.caption,code:typeof v.code==='string'&&v.code?v.code:DEFAULT_KEEPSAKE.code}}catch{return {...DEFAULT_KEEPSAKE}}}
+function renderKeepsake(){
+  const k=readKeepsake();
+  if($('keepsakeImg'))$('keepsakeImg').src=k.src;
+  if($('keepsakeCaption'))$('keepsakeCaption').textContent=k.caption;
+  if($('keepsakeCode'))$('keepsakeCode').textContent=k.code;
+}
+function openKeepsakeModal(){
+  const k=readKeepsake();
+  if($('keepsakeCaptionInput'))$('keepsakeCaptionInput').value=k.caption;
+  if($('keepsakeCodeInput'))$('keepsakeCodeInput').value=k.code;
+  if($('keepsakeFileInput'))$('keepsakeFileInput').value='';
+  $('keepsakeModal')?.classList.add('show');
+}
+function closeKeepsakeModal(){$('keepsakeModal')?.classList.remove('show');}
+function resetKeepsake(){localStorage.removeItem(KEEPSAKE_KEY);renderKeepsake();closeKeepsakeModal();toast('Keepsake reset to default postcard.');}
+function compressImageFile(file){
+  return new Promise((resolve,reject)=>{
+    const reader=new FileReader();
+    reader.onload=ev=>{
+      const img=new Image();
+      img.onload=()=>{
+        const maxW=720,scale=Math.min(1,maxW/Math.max(img.width,1));
+        const c=document.createElement('canvas');c.width=Math.round(img.width*scale);c.height=Math.round(img.height*scale);
+        c.getContext('2d').drawImage(img,0,0,c.width,c.height);
+        resolve(c.toDataURL('image/jpeg',0.78));
+      };
+      img.onerror=()=>reject(new Error('Could not read that image.'));
+      img.src=ev.target.result;
+    };
+    reader.onerror=()=>reject(new Error('Could not read that file.'));
+    reader.readAsDataURL(file);
+  });
+}
+$('keepsakeForm')?.addEventListener('submit',async e=>{
+  e.preventDefault();
+  const prev=readKeepsake();
+  const next={...prev,caption:($('keepsakeCaptionInput')?.value||'').trim()||DEFAULT_KEEPSAKE.caption,code:($('keepsakeCodeInput')?.value||'').trim()||DEFAULT_KEEPSAKE.code};
+  const file=$('keepsakeFileInput')?.files?.[0];
+  if(file){
+    try{next.src=await compressImageFile(file);}catch(err){toast(err.message||'Image error.');return;}
+  }
+  try{localStorage.setItem(KEEPSAKE_KEY,JSON.stringify(next));renderKeepsake();closeKeepsakeModal();toast('Cover keepsake updated. ♡');}
+  catch{toast('Image is too large for browser storage.');}
+});
+
+/* ===== Cute Pickable & Draggable Stationery Stickers on Home ===== */
+const STICKERS_KEY='diary75_stickers';
+function readStickers(){try{const v=JSON.parse(localStorage.getItem(STICKERS_KEY)||'[]');return Array.isArray(v)?v.slice(0,12):[]}catch{return []}}
+function saveStickers(list){try{localStorage.setItem(STICKERS_KEY,JSON.stringify(list.slice(0,12)))}catch{}}
+function toggleStickerTray(){
+  const tray=$('stickerTray'),btn=$('stickerTrayBtn');
+  if(!tray)return;
+  tray.hidden=!tray.hidden;
+  if(btn)btn.setAttribute('aria-expanded',tray.hidden?'false':'true');
+}
+function addHomeSticker(glyph){
+  const list=readStickers();
+  if(list.length>=12){toast('Remove a sticker first (max 12).');return;}
+  const x=Math.round(14+Math.random()*70);
+  const y=Math.round(10+Math.random()*65);
+  list.push({id:uid(),glyph,x,y});
+  saveStickers(list);renderHomeStickers();
+}
+function removeHomeSticker(id){saveStickers(readStickers().filter(s=>s.id!==id));renderHomeStickers();}
+function clearHomeStickers(){saveStickers([]);renderHomeStickers();}
+function renderHomeStickers(){
+  const layer=$('homeStickersLayer');if(!layer)return;
+  const list=readStickers();
+  layer.innerHTML=list.map(s=>{
+    const id=safeId(s.id);
+    const x=Math.max(0,Math.min(92,Number(s.x)||20));
+    const y=Math.max(0,Math.min(82,Number(s.y)||20));
+    return `<span class="placed-sticker" data-sticker-id="${id}" style="left:${x}%;top:${y}%" title="Drag to move · double-tap to remove">${esc(s.glyph)}</span>`;
+  }).join('');
+  layer.querySelectorAll('.placed-sticker').forEach(el=>{
+    let dragging=false,moved=false;
+    const onDown=e=>{
+      dragging=true;moved=false;
+      el.setPointerCapture?.(e.pointerId);
+    };
+    const onMove=e=>{
+      if(!dragging)return;
+      moved=true;
+      const rect=layer.getBoundingClientRect();
+      if(!rect.width||!rect.height)return;
+      const nx=Math.max(0,Math.min(92,((e.clientX-rect.left)/rect.width)*100));
+      const ny=Math.max(0,Math.min(82,((e.clientY-rect.top)/rect.height)*100));
+      el.style.left=`${nx.toFixed(1)}%`;
+      el.style.top=`${ny.toFixed(1)}%`;
+    };
+    const onUp=()=>{
+      if(!dragging)return;dragging=false;
+      if(!moved)return;
+      const listNow=readStickers();
+      const target=listNow.find(s=>s.id===el.dataset.stickerId);
+      if(target){target.x=parseFloat(el.style.left)||0;target.y=parseFloat(el.style.top)||0;saveStickers(listNow);}
+    };
+    el.addEventListener('pointerdown',onDown);
+    el.addEventListener('pointermove',onMove);
+    el.addEventListener('pointerup',onUp);
+    el.addEventListener('dblclick',()=>removeHomeSticker(el.dataset.stickerId));
+  });
+}
+
+/* ===== One-tap Mobile Quick-Add Menu ===== */
+function toggleQuickAdd(force){
+  const m=$('quickAddMenu'),fab=$('quickAddFab');
+  if(!m)return;
+  const open=typeof force==='boolean'?force:m.hidden;
+  m.hidden=!open;
+  if(fab){fab.setAttribute('aria-expanded',open?'true':'false');fab.textContent=open?'×':'＋';}
+}
+function quickAddAction(kind){
+  toggleQuickAdd(false);
+  if(kind==='habit'){go('home');setTimeout(()=>$('habitInput')?.focus(),40);return;}
+  if(kind==='journal'){openModal('journal',today());return;}
+  if(kind==='workout'){openModal('workout',today());return;}
+  openModal(kind,today());
+}
+$('quickAddFab')?.addEventListener('click',()=>toggleQuickAdd());
+
+/* ===== Full Backup Export & Restore (including habits, intentions, scratchpad, focus, keepsake & stickers) ===== */
 function exportData(){
-  const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'}),a=document.createElement('a');
+  const extras={
+    habits:readHabits(),
+    intentions:readIntentions(),
+    scratchpad:(()=>{try{return localStorage.getItem(SCRATCHPAD_KEY)||''}catch{return ''}})(),
+    focus:readFocusStats(),
+    keepsake:readKeepsake(),
+    stickers:readStickers(),
+    theme:localStorage.getItem('diary75_theme')||'pink',
+    paper:readPaperPrefs()
+  };
+  const payload={...data,extras};
+  const blob=new Blob([JSON.stringify(payload,null,2)],{type:'application/json'}),a=document.createElement('a');
   const url=URL.createObjectURL(blob);
   a.href=url;a.download='DIARY75-backup-'+today()+'.json';document.body.appendChild(a);a.click();a.remove();
-  setTimeout(()=>URL.revokeObjectURL(url),1000);toast('Backup exported.');
+  setTimeout(()=>URL.revokeObjectURL(url),1000);toast('Full backup exported. ♡');
 }
 function resetData(){
   if(!confirm('This permanently clears all DIARY75 data stored in this browser. Export a backup first if you need one. Continue?'))return;
@@ -1525,9 +2193,23 @@ function resetData(){
 $('importFile')?.addEventListener('change',async e=>{
   const f=e.target.files[0];if(!f)return;
   try{
-    const restored=DIARY75Core.parseBackupText(await f.text());
+    const text=await f.text();
+    const restored=DIARY75Core.parseBackupText(text);
+    const parsed=JSON.parse(text);
     if(confirm('Restore this backup and replace the planner data in this browser? Export your current data first if you want to keep it.')){
-      data=restored;save();toast('Backup restored.');
+      data=restored;
+      const ex=parsed?.extras;
+      if(ex&&typeof ex==='object'){
+        if(Array.isArray(ex.habits))saveHabits(ex.habits);
+        if(ex.intentions&&typeof ex.intentions==='object')try{localStorage.setItem(INTENTIONS_KEY,JSON.stringify(ex.intentions))}catch{}
+        if(typeof ex.scratchpad==='string')try{localStorage.setItem(SCRATCHPAD_KEY,ex.scratchpad);if(scratchpadEl)scratchpadEl.value=ex.scratchpad;}catch{}
+        if(ex.focus&&typeof ex.focus==='object')try{localStorage.setItem(FOCUS_KEY,JSON.stringify(ex.focus))}catch{}
+        if(ex.keepsake&&typeof ex.keepsake==='object')try{localStorage.setItem(KEEPSAKE_KEY,JSON.stringify(ex.keepsake))}catch{}
+        if(Array.isArray(ex.stickers))saveStickers(ex.stickers);
+        if(typeof ex.theme==='string')applyTheme(ex.theme,true);
+        if(ex.paper&&typeof ex.paper==='object')applyPaperPrefs(ex.paper);
+      }
+      save();renderKeepsake();renderHomeStickers();renderFocusUI();toast('Full backup restored. ♡');
     }
   }catch(err){alert(err.message||'That file is not a valid DIARY75 backup.')}
   e.target.value='';
@@ -1576,9 +2258,31 @@ document.querySelectorAll('[data-paper-pattern-btn]').forEach(btn=>btn.addEventL
 }));
 $('paperSizeInput')?.addEventListener('input',e=>applyPaperPrefs({...readPaperPrefs(),size:Number(e.target.value)}));
 $('paperOpacityInput')?.addEventListener('input',e=>applyPaperPrefs({...readPaperPrefs(),opacity:Number(e.target.value)}));
+const THEME_KEY='diary75_theme';
+function applyTheme(name,clearAccent=true){
+  const theme=['pink','lavender','matcha'].includes(name)?name:'pink';
+  document.documentElement.dataset.theme=theme;
+  if(clearAccent){
+    document.documentElement.style.removeProperty('--rose');
+    document.documentElement.style.removeProperty('--pink');
+    localStorage.removeItem('diary75_accent');
+  }
+  localStorage.setItem(THEME_KEY,theme);
+  document.querySelectorAll('[data-theme-btn]').forEach(btn=>{
+    const active=btn.dataset.themeBtn===theme;
+    btn.classList.toggle('active',active);
+    btn.setAttribute('aria-pressed',active?'true':'false');
+  });
+}
+document.querySelectorAll('[data-theme-btn]').forEach(btn=>btn.addEventListener('click',()=>applyTheme(btn.dataset.themeBtn,true)));
+const savedTheme=localStorage.getItem(THEME_KEY)||'pink';
+applyTheme(savedTheme,false);
 const ac=localStorage.getItem('diary75_accent');if(ac)setAccent(ac);
 if($('todaylabel'))$('todaylabel').textContent=new Date().toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric',year:'numeric'});
 renderAll();
+renderFocusUI();
+renderKeepsake();
+renderHomeStickers();
 if('serviceWorker' in navigator && location.protocol!=='file:'){window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));}
 </script>
 <script src="./weekly-planner.js"></script>

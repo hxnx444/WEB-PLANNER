@@ -84,7 +84,7 @@ test("mobile drawer exposes Workouts, Resources and Settings on small screens", 
 
 test("upcoming deadlines on Home exclude completed assessments and service worker cache is bumped", () => {
   assert.match(html, /data\.assessments\.filter\(a=>!a\.done\)/);
-  assert.match(sw, /diary75-shell-v16/);
+  assert.match(sw, /diary75-shell-v18/);
   assert.match(sw, /request\.mode === "navigate"/);
   assert.ok(sw.includes("./assets/pink-porsche.jpg"), "Service worker missing pink-porsche.jpg");
   for (const asset of ["./stationery.css", "./weekly-planner.js", "./firebase-client.js", "./friday-client.js"]) {
@@ -220,3 +220,106 @@ test("built-in FRIDAY server route, daily habits, recurring tasks, and elevated 
   assert.match(css, /\.script-inline/);
 });
 
+test("Resources shelf, global search, Pomodoro focus timer, Uni grade calculator, habit streaks, themes, swipes, and FRIDAY quick drawer are wired", () => {
+  const actions = require("../friday-actions.js");
+  // Elevated Resources
+  assert.match(html, /id="resourceSubjectFilter"/);
+  assert.match(html, /data-res-status="To read"/);
+  assert.match(html, /toggleResourcePin/);
+  assert.match(html, /cycleResourceStatus/);
+  assert.match(css, /\.resource-card\.is-pinned/);
+
+  // Global search & Focus timer
+  assert.match(html, /id="globalSearchModal"/);
+  assert.match(html, /openGlobalSearch/);
+  assert.match(html, /id="focusModal"/);
+  assert.match(html, /diary75_focus/);
+  assert.match(html, /id="focusMiniPill"/);
+
+  // Habit streaks & Uni grades
+  assert.match(html, /habitStreak/);
+  assert.match(html, /id="habitReminder"/);
+  assert.match(html, /id="uniGradeSummary"/);
+  assert.match(html, /Weighted grade calculator/);
+
+  // Themes & Mobile swipe gestures
+  assert.match(html, /data-theme-btn="lavender"/);
+  assert.match(html, /data-theme-btn="matcha"/);
+  assert.match(css, /html\[data-theme="lavender"\]/);
+  assert.match(css, /html\[data-theme="matcha"\]/);
+  assert.match(html, /attachHorizontalSwipe\('weekGrid'/);
+  assert.match(html, /attachHorizontalSwipe\('calendarGrid'/);
+
+  // FRIDAY quick drawer & broader actions (goals, workouts, habits)
+  assert.match(html, /id="fridayFab"/);
+  assert.match(html, /id="fridayQuickDrawer"/);
+  const gRes = actions.applyPlannerActions(
+    { tasks: [], events: [], assessments: [], journal: [], goals: [], workouts: [], resources: [] },
+    [
+      { op: "create", collection: "goals", title: "Ship thesis", area: "Uni", progress: 20 },
+      { op: "create", collection: "workouts", title: "Pilates", date: "2026-12-22", type: "Pilates", minutes: 35 }
+    ]
+  );
+  assert.equal(gRes.data.goals[0].title, "Ship thesis");
+  assert.equal(gRes.data.goals[0].progress, 20);
+  assert.equal(gRes.data.workouts[0].name, "Pilates");
+  assert.equal(gRes.data.workouts[0].minutes, "35");
+  const hRes = actions.applyHabitActions([], [{ op: "create", collection: "habits", title: "Water" }], "2026-12-22");
+  assert.equal(hRes.habits.length, 1);
+  const hDone = actions.applyHabitActions(hRes.habits, [{ op: "complete", collection: "habits", id: hRes.habits[0].id }], "2026-12-22");
+  assert.equal(hDone.habits[0].days["2026-12-22"], true);
+});
+
+test("full backup extras, print spreads, Journal reflect/to-task, subtasks, timeline view, keepsake, stickers, quick-add menu and smarter FRIDAY are wired", () => {
+  const srv = fs.readFileSync(path.join(root, "server.js"), "utf8");
+  const friday = fs.readFileSync(path.join(root, "friday-client.js"), "utf8");
+
+  // Full backup & restore extras
+  assert.match(html, /const extras\s*=\s*\{/);
+  assert.match(html, /habits:\s*readHabits\(\)/);
+  assert.match(html, /intentions:/);
+  assert.match(html, /scratchpad:/);
+  assert.match(html, /focus:/);
+  assert.match(html, /keepsake:/);
+  assert.match(html, /stickers:/);
+
+  // Print-ready spreads
+  assert.match(html, /function printSpread/);
+  assert.match(css, /@media print/);
+
+  // Smart Journal prompt replies & reflection-to-task
+  assert.match(html, /reflectJournalWithFriday/);
+  assert.match(html, /turnJournalIntoTask/);
+
+  // Optional start times & Calendar timeline + subtasks inside planner tasks
+  assert.match(html, /function fmtTime/);
+  assert.match(html, /timeline-group/);
+  assert.match(html, /subtask-list/);
+  assert.match(html, /function toggleSubtask/);
+  assert.match(html, /function addSubtaskFromModal/);
+  assert.match(html, /function deleteSubtask/);
+  assert.match(weekly, /const fmtT\s*=/);
+
+  // Custom keepsake cover & draggable Home stickers
+  assert.match(html, /id="keepsakeModal"/);
+  assert.match(html, /diary75_keepsake/);
+  assert.match(html, /compressImageFile/);
+  assert.match(html, /id="stickerTrayBtn"/);
+  assert.match(html, /id="stickerTray"/);
+  assert.match(html, /id="homeStickersLayer"/);
+  assert.match(html, /diary75_stickers/);
+
+  // One-tap mobile quick-add menu
+  assert.match(html, /id="quickAddFab"/);
+  assert.match(html, /id="quickAddMenu"/);
+
+  // Smarter FRIDAY (high thinking, followUps, rich safe markdown, save to journal)
+  assert.match(srv, /thinking_level:\s*['"]high['"]/);
+  assert.match(srv, /followUps/);
+  assert.match(srv, /32000/);
+  assert.match(friday, /function renderFridayMarkdown/);
+  assert.match(friday, /function saveFridayReplyToJournal/);
+  assert.match(friday, /function renderFollowUps/);
+  assert.match(css, /\.friday-followups/);
+  assert.match(css, /\.friday-msg-actions/);
+});
