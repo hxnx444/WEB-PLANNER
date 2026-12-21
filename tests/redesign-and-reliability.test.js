@@ -84,7 +84,7 @@ test("mobile drawer exposes Workouts, Resources and Settings on small screens", 
 
 test("upcoming deadlines on Home exclude completed assessments and service worker cache is bumped", () => {
   assert.match(html, /data\.assessments\.filter\(a=>!a\.done\)/);
-  assert.match(sw, /diary75-shell-v18/);
+  assert.match(sw, /diary75-shell-v20/);
   assert.match(sw, /request\.mode === "navigate"/);
   assert.ok(sw.includes("./assets/pink-porsche.jpg"), "Service worker missing pink-porsche.jpg");
   for (const asset of ["./stationery.css", "./weekly-planner.js", "./firebase-client.js", "./friday-client.js"]) {
@@ -323,3 +323,99 @@ test("full backup extras, print spreads, Journal reflect/to-task, subtasks, time
   assert.match(css, /\.friday-followups/);
   assert.match(css, /\.friday-msg-actions/);
 });
+
+test("FRIDAY unified memory, saved threads, voice, analytics, Polaroid journal, Year-in-Pixels, PIN lock, carry-over, Sunday Reset, ambient sounds and Firebase extras sync are wired", () => {
+  const srv = fs.readFileSync(path.join(root, "server.js"), "utf8");
+  const friday = fs.readFileSync(path.join(root, "friday-client.js"), "utf8");
+  const fb = fs.readFileSync(path.join(root, "firebase-client.js"), "utf8");
+  const rules = fs.readFileSync(path.join(root, "firestore.rules"), "utf8");
+
+  // FRIDAY unified memory, saved threads, voice, decision modes & analytics
+  assert.match(srv, /memoryUpdates/);
+  assert.match(srv, /decisionMode/);
+  assert.match(srv, /Analytics digest/);
+  assert.match(friday, /function readMemory/);
+  assert.match(friday, /function applyMemoryUpdates/);
+  assert.match(friday, /function readThreads/);
+  assert.match(friday, /function computeFridayAnalytics/);
+  assert.match(friday, /attachVoiceDictation/);
+  assert.match(html, /id="fridayThreadList"/);
+  assert.match(html, /id="fridayMemoryList"/);
+  assert.match(html, /id="fridayAnalytics"/);
+  assert.match(html, /id="fridayVoiceBtn"/);
+  assert.match(html, /data-friday-mode="coach"/);
+
+  // Carry over, Polaroid journal frames/tapes, Year-in-Pixels & PIN lock
+  assert.match(html, /function carryOverTodayTasks/);
+  assert.match(html, /id="journalFrameSelect"/);
+  assert.match(html, /id="journalTapeSelect"/);
+  assert.match(html, /id="moodPixelsGrid"/);
+  assert.match(html, /id="journalLockScreen"/);
+  assert.match(html, /function setupJournalPin/);
+  assert.match(css, /\.polaroid\.frame-lavender/);
+  assert.match(css, /\.polaroid-tape\.tape-leopard/);
+
+  // Sunday Reset & Ambient focus sounds
+  assert.match(html, /id="sundayResetModal"/);
+  assert.match(html, /function openSundayReset/);
+  assert.match(html, /data-ambient="rain"/);
+  assert.match(html, /function startAmbientSound/);
+
+  // Firebase extras sync & Firestore rules
+  assert.match(rules, /'extras'/);
+  assert.match(fb, /async function pushExtras/);
+  assert.match(fb, /async function pullExtras/);
+  assert.match(fb, /diary75:extras-changed/);
+  assert.match(html, /window\.DIARY75Extras/);
+});
+
+test("Pass 5: FRIDAY syllabus/photo upload, Uni timetable & subject folders, Goals Vision Board, Home briefing, Wellness check-in, Home card layout & browser reminders are wired", () => {
+  const srv = fs.readFileSync(path.join(root, "server.js"), "utf8");
+  const friday = fs.readFileSync(path.join(root, "friday-client.js"), "utf8");
+  const actions = require("../friday-actions.js");
+
+  // FRIDAY multimodal syllabus/notes upload & weight/time validation
+  assert.match(srv, /body\.attachments/);
+  assert.match(srv, /application\/pdf/);
+  assert.match(friday, /fridayFileInput/);
+  assert.match(friday, /renderAttachmentChip/);
+  assert.match(html, /id="fridayFileInput"/);
+  assert.match(html, /id="fridayAttachmentChip"/);
+  const res = actions.applyPlannerActions(
+    { tasks: [], events: [], assessments: [], journal: [], goals: [], workouts: [], resources: [] },
+    [{ op: "create", collection: "assessments", title: "Midterm Exam", subject: "BIO201", date: "2026-12-28", type: "Exam", weight: 30 }]
+  );
+  assert.equal(res.data.assessments[0].weight, "30");
+
+  // Uni optional tabs: Timetable & Subject Folders
+  assert.match(html, /id="uniTimetablePanel"/);
+  assert.match(html, /id="uniSubjectsPanel"/);
+  assert.match(html, /function switchUniTab/);
+  assert.match(html, /function renderUniTimetable/);
+  assert.match(html, /function renderUniSubjects/);
+
+  // Goals optional tab: Pinterest-style Vision Board
+  assert.match(html, /id="visionBoardPanel"/);
+  assert.match(html, /id="visionBoardCanvas"/);
+  assert.match(html, /function switchGoalsTab/);
+  assert.match(html, /function renderVisionBoard/);
+  assert.match(css, /\.vision-canvas/);
+  assert.match(css, /\.vision-pin/);
+
+  // Home Morning Briefing, Overloaded alert, Wellness check-in & Card Reorder/Hide
+  assert.match(html, /id="homeBriefingCard"/);
+  assert.match(html, /function renderHomeBriefing/);
+  assert.match(html, /id="wellnessCard"/);
+  assert.match(html, /function renderWellness/);
+  assert.match(html, /id="homeLayoutModal"/);
+  assert.match(html, /function moveHomeCard/);
+  assert.match(html, /function toggleHomeCardVisible/);
+
+  // Browser Push Reminders & full backup/extras coverage
+  assert.match(html, /id="remindersToggleBtn"/);
+  assert.match(html, /function checkUpcomingReminders/);
+  assert.match(html, /wellness:\s*readWellness\(\)/);
+  assert.match(html, /visionBoard:\s*readVisionBoard\(\)/);
+  assert.match(html, /homeLayout:\s*readHomeLayout\(\)/);
+});
+

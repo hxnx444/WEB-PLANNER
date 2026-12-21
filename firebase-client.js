@@ -16,6 +16,7 @@ const DATABASE_ID = 'ai-studio-android-diary75m-289cee1d-f269-46f2-af1e-5081b20c
 const RECAPTCHA_SITE_KEY = '6LcOhU0uAAAAABUL4b1NWY_6ueKihV6Sds-dG968';
 const COLLECTIONS = ['tasks','events','journal','assessments','goals','workouts','resources'];
 const FIRESTORE_COLLECTION = { journal: 'journals' };
+const EXTRAS_DOC_ID = '__diary75_extras__';
 const remoteName = name => FIRESTORE_COLLECTION[name] || name;
 const $ = id => document.getElementById(id);
 const app = initializeApp(firebaseConfig);
@@ -110,6 +111,55 @@ function applyMergedData(incoming) {
   }
   window.DIARY75.replaceData(local);
 }
+async function pushExtras(user) {
+  if (!user || !window.DIARY75Extras?.exportExtras) return;
+  const payload = { ...window.DIARY75Extras.exportExtras(), _diary75ExtrasUpdatedAt: Number(window.DIARY75Extras.getUpdatedAt?.() || Date.now()), _diary75Deleted: false };
+  // Guard Firestore 1MB doc limit cleanly by omitting oversized photo data URI if needed
+  const serialized = JSON.stringify(payload);
+  if (serialized.length > 900000 && payload.keepsake?.src?.startsWith('data:')) {
+    payload.keepsake = { ...payload.keepsake, src: './assets/pink-porsche.jpg' };
+  }
+  let batch = writeBatch(db);
+  try {
+    batch.set(doc(db, 'users', user.uid, 'extras', 'state'), payload, { merge: true });
+    await batch.commit();
+  } catch (err) {
+    if (err?.code === 'permission-denied') {
+      // Fallback inside allowed resources collection until updated firestore.rules are deployed
+      const fb = writeBatch(db);
+      fb.set(doc(db, 'users', user.uid, 'resources', EXTRAS_DOC_ID), { id: EXTRAS_DOC_ID, _diary75Kind: 'extras', payload: JSON.stringify(payload), _diary75UpdatedAt: payload._diary75ExtrasUpdatedAt, _diary75Deleted: false }, { merge: true });
+      await fb.commit();
+    } else {
+      throw err;
+    }
+  }
+}
+async function pullExtras(user) {
+  if (!user || !window.DIARY75Extras?.mergeExtras) return false;
+  let remote = null;
+  try {
+    const snap = await getDoc(doc(db, 'users', user.uid, 'extras', 'state'));
+    if (snap.exists()) remote = normalizeFirestoreData(snap.data());
+  } catch (err) {
+    if (err?.code !== 'permission-denied') return false;
+  }
+  if (!remote) {
+    try {
+      const snap = await getDoc(doc(db, 'users', user.uid, 'resources', EXTRAS_DOC_ID));
+      if (snap.exists()) {
+        const d = normalizeFirestoreData(snap.data());
+        if (typeof d.payload === 'string') remote = JSON.parse(d.payload);
+      }
+    } catch {
+      return false;
+    }
+  }
+  if (remote && typeof remote === 'object') {
+    window.DIARY75Extras.mergeExtras(remote);
+    return true;
+  }
+  return false;
+}
 async function pushCloud() {
   const user = auth.currentUser;
   if (!user) throw new Error('Sign in before backing up.');
@@ -120,6 +170,7 @@ async function pushCloud() {
     const remote = await getDocs(collection(db, 'users', user.uid, remoteName(name)));
     const cloudById = new Map(remote.docs.map(d => [d.id, d.data()]));
     for (const item of data[name]) {
+      if (name === 'resources' && item.id === EXTRAS_DOC_ID) continue;
       const cloud = cloudById.get(item.id);
       const deletedAt = tombstones[`${remoteName(name)}:${item.id}`] || 0;
       if (deletedAt) continue;
@@ -134,6 +185,7 @@ async function pushCloud() {
   for (const [key, deletedAt] of Object.entries(tombstones)) {
     const split = key.indexOf(':'); const collectionName = key.slice(0, split), id = key.slice(split + 1);
     if (!COLLECTIONS.some(name => remoteName(name) === collectionName)) continue;
+    if (collectionName === 'resources' && id === EXTRAS_DOC_ID) continue;
     const existing = await getDoc(doc(db, 'users', user.uid, collectionName, id));
     const cloudEntry = existing.exists() ? existing.data() : null;
     if (cloudEntry && Number(cloudEntry._diary75UpdatedAt || 0) > Number(deletedAt || 0)) { skipped++; continue; }
@@ -141,7 +193,8 @@ async function pushCloud() {
     writes++; if (writes % 450 === 0) { await batch.commit(); batch = writeBatch(db); }
   }
   if (writes % 450) await batch.commit();
-  status(`Sync complete. ${writes} cloud changes uploaded; ${skipped} newer cloud entries preserved.`);
+  await pushExtras(user);
+  status(`Sync complete. ${writes} cloud changes uploaded (plus personal extras); ${skipped} newer cloud entries preserved.`);
 }
 async function pullCloud() {
   const user = auth.currentUser;
@@ -151,8 +204,10 @@ async function pullCloud() {
   let checked = 0;
   for (const name of COLLECTIONS) {
     const snap = await getDocs(collection(db, 'users', user.uid, remoteName(name)));
-    const cloudRows = snap.docs.map(d => {
-    const value = normalizeFirestoreData(d.data());
+    const cloudRows = snap.docs
+      .filter(d => !(name === 'resources' && d.id === EXTRAS_DOC_ID))
+      .map(d => {
+      const value = normalizeFirestoreData(d.data());
       if (value._diary75Deleted) return { id: d.id, _deleted: true, updatedAt: Number(value._diary75UpdatedAt || 0) };
       const updatedAt = Number(value._diary75UpdatedAt || value.updatedAt || 0);
       delete value._diary75UpdatedAt;
@@ -168,7 +223,8 @@ async function pullCloud() {
   }
   writeTombstones(tombstones, user.uid);
   window.DIARY75.replaceData(localData);
-  status(`Cloud merge complete. ${checked} records checked. Newer edits and deletion markers were reconciled.`);
+  const extrasMerged = await pullExtras(user);
+  status(`Cloud merge complete. ${checked} records checked${extrasMerged ? ' (plus personal extras)' : ''}. Newer edits and deletion markers were reconciled.`);
 }
 
 $('signInBtn')?.addEventListener('click', async e => {
@@ -400,6 +456,7 @@ $('autoSyncToggle')?.addEventListener('change', event => {
 window.addEventListener('diary75:item-deleted', event => { const detail=event.detail||{}; if(detail.collection && detail.id) markDeleted(detail.collection, detail.id); queueAutomaticSync(); });
 window.addEventListener('diary75:item-restored', event => { const detail=event.detail||{}; if(detail.collection && detail.id) forgetRestored(detail.collection, detail.id); queueAutomaticSync(); });
 window.addEventListener('diary75:data-changed', queueAutomaticSync);
+window.addEventListener('diary75:extras-changed', queueAutomaticSync);
 window.addEventListener('online', () => { if (activeUid && localStorage.getItem(`diary75_sync_pending_${activeUid}`) === 'true') queueAutomaticSync(); });
 $('pushCloudBtn')?.addEventListener('click', async e => {
   const button=e.currentTarget; if (!confirm('Back up the entries on this device to your DIARY75 cloud account? This adds or updates matching IDs and does not delete cloud-only entries.')) return;

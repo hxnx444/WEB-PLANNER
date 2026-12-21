@@ -211,6 +211,7 @@ button{cursor:pointer;min-height:44px}
         <button type="button" class="shelf-tab tab-sage" onclick="go('uni')">Uni desk</button>
         <button type="button" class="shelf-tab tab-cream" onclick="go('goals')">Dreams &amp; goals</button>
         <button type="button" class="shelf-tab shelf-accent" onclick="go('friday')">Ask FRIDAY ✧</button>
+        <button type="button" class="shelf-tab no-print" id="customizeHomeBtn" onclick="openHomeLayoutModal()" aria-label="Customize Home cards">⚙ Home cards</button>
       </nav>
 
       <div class="home-spread">
@@ -232,6 +233,7 @@ button{cursor:pointer;min-height:44px}
             </svg>
           </div>
           <p class="cover-summary" id="homeSummaryLine"></p>
+          <div class="home-briefing" id="homeBriefingCard" data-home-section="briefing" hidden></div>
 
           <div class="intention-block">
             <div class="intention-label-row">
@@ -252,7 +254,10 @@ button{cursor:pointer;min-height:44px}
 
           <div class="cardhead" style="margin-bottom:6px">
             <h3>Today's priorities</h3>
-            <button class="btn small" type="button" onclick="openModal('task', today())">＋ New task</button>
+            <div class="toolbar" style="gap:6px">
+              <button class="btn small soft no-print" type="button" onclick="carryOverTodayTasks()" title="Move unfinished tasks to tomorrow">↪ Carry over</button>
+              <button class="btn small" type="button" onclick="openModal('task', today())">＋ New task</button>
+            </div>
           </div>
           <div class="priorities-list" id="todayTasks"></div>
           <div class="cover-foot-sign">
@@ -282,8 +287,8 @@ button{cursor:pointer;min-height:44px}
           <div class="home-stickers-layer" id="homeStickersLayer" aria-label="Placed stickers"></div>
         </article>
 
-        <div class="home-aside">
-          <article class="card quick-capture-card">
+        <div class="home-aside" id="homeAside">
+          <article class="card quick-capture-card" data-home-card="quick">
             <div class="washi-tape washi-tape-sage washi-tape-mini" aria-hidden="true"></div>
             <div class="cardhead" style="margin-bottom:8px">
               <h3>Quick capture</h3>
@@ -300,7 +305,7 @@ button{cursor:pointer;min-height:44px}
             </div>
           </article>
 
-          <article class="card habits-card">
+          <article class="card habits-card" data-home-card="habits">
             <div class="cardhead" style="margin-bottom:4px">
               <h3>Daily habits <span class="sticker-star" aria-hidden="true">♡</span></h3>
               <span class="handwritten-note">gentle rhythm</span>
@@ -313,7 +318,34 @@ button{cursor:pointer;min-height:44px}
             </form>
           </article>
 
-          <article class="card upcoming-card">
+          <article class="card wellness-card" id="wellnessCard" data-home-card="wellness">
+            <div class="cardhead" style="margin-bottom:6px">
+              <h3>Gentle check-in <span class="sticker-star" aria-hidden="true">✿</span></h3>
+              <span class="handwritten-note" id="wellnessWaterLabel">0 / 8 cups</span>
+            </div>
+            <div class="water-cups" id="wellnessWaterCups" role="group" aria-label="Daily water intake"></div>
+            <div class="wellness-row">
+              <span class="wellness-label">Sleep:</span>
+              <div class="wellness-pills" id="wellnessSleepPills" role="group" aria-label="Sleep hours">
+                <button type="button" class="chip-btn mini-chip" data-sleep="<6h">&lt;6h</button>
+                <button type="button" class="chip-btn mini-chip" data-sleep="6-7h">6–7h</button>
+                <button type="button" class="chip-btn mini-chip" data-sleep="7-8h">7–8h</button>
+                <button type="button" class="chip-btn mini-chip" data-sleep="8h+">8h+</button>
+              </div>
+            </div>
+            <div class="wellness-row">
+              <span class="wellness-label">Rhythm:</span>
+              <div class="wellness-pills" id="wellnessCyclePills" role="group" aria-label="Cycle or energy phase">
+                <button type="button" class="chip-btn mini-chip" data-cycle="Rested">Rested</button>
+                <button type="button" class="chip-btn mini-chip" data-cycle="Follicular">Follicular</button>
+                <button type="button" class="chip-btn mini-chip" data-cycle="Ovulation">Ovulation</button>
+                <button type="button" class="chip-btn mini-chip" data-cycle="Luteal">Luteal</button>
+                <button type="button" class="chip-btn mini-chip" data-cycle="Menstrual">Menstrual</button>
+              </div>
+            </div>
+          </article>
+
+          <article class="card upcoming-card" data-home-card="upcoming">
             <div class="cardhead" style="margin-bottom:8px">
               <h3>Upcoming deadlines</h3>
               <button class="textaction" type="button" onclick="go('calendar')">Calendar →</button>
@@ -321,7 +353,7 @@ button{cursor:pointer;min-height:44px}
             <div id="upcoming"></div>
           </article>
 
-          <article class="card memo-note">
+          <article class="card memo-note" data-home-card="memo">
             <div class="memo-tape" aria-hidden="true"></div>
             <div class="cardhead" style="margin-bottom:6px">
               <h3>Desk memo</h3>
@@ -330,7 +362,7 @@ button{cursor:pointer;min-height:44px}
             <textarea class="memo-textarea" id="scratchpadInput" dir="auto" rows="3" maxlength="1000" placeholder="Errands, thoughts, links to remember…"></textarea>
           </article>
 
-          <figure class="card keepsake-card keepsake-compact">
+          <figure class="card keepsake-card keepsake-compact" data-home-card="keepsake">
             <div class="washi-tape washi-tape-leopard" aria-hidden="true"></div>
             <div class="keepsake-frame">
               <img id="keepsakeImg" src="./assets/pink-porsche.jpg" alt="Pastel blush pink Porsche coupe illustration beside cherry blossoms on warm cream paper" loading="lazy">
@@ -346,7 +378,7 @@ button{cursor:pointer;min-height:44px}
         </div>
       </div>
 
-      <section class="home-week-section" aria-label="This week overview">
+      <section class="home-week-section" id="homeWeekSection" data-home-section="week" aria-label="This week overview">
         <div class="section-inline-head">
           <div>
             <div class="eyebrow">This week at a glance</div>
@@ -372,6 +404,8 @@ button{cursor:pointer;min-height:44px}
           <strong id="weekLabel"></strong>
           <button class="iconbtn" type="button" onclick="shiftWeek(1)" aria-label="Next week">›</button>
           <button class="btn small" type="button" onclick="weekOffset=0;renderWeek()">Today</button>
+          <button class="btn small soft no-print" type="button" onclick="openSundayReset()">Sunday Reset</button>
+          <button class="btn small soft no-print" type="button" onclick="carryOverTodayTasks()">↪ Carry over</button>
           <button class="btn small soft no-print" type="button" onclick="printSpread()">Print</button>
         </div>
       </div>
@@ -418,57 +452,103 @@ button{cursor:pointer;min-height:44px}
           <p>Keep the thoughts, moods and tiny memories you want to come back to.</p>
         </div>
         <div class="toolbar no-print">
+          <button class="btn soft" type="button" id="journalLockBtn" onclick="handleJournalLockClick()" hidden>Lock</button>
+          <button class="btn soft" type="button" onclick="openSundayReset()">Sunday Reset</button>
           <button class="btn soft" type="button" onclick="printSpread()">Print spread</button>
           <button class="btn primary" type="button" onclick="openModal('journal')">＋ New entry</button>
         </div>
       </div>
-      <div class="grid cols2">
-        <div class="card journal-sheet">
-          <div class="washi-tape washi-tape-lav" aria-hidden="true"></div>
-          <div class="binder-holes" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
-          <div class="cardhead">
-            <h3>New journal entry</h3>
-            <span class="handwritten-note">little reflections ♥</span>
-          </div>
-          <div class="prompt-chips" role="group" aria-label="Journal prompt templates">
-            <button type="button" class="chip-btn" onclick="applyJournalTemplate('morning')">Morning pages</button>
-            <button type="button" class="chip-btn" onclick="applyJournalTemplate('evening')">Evening reflection</button>
-            <button type="button" class="chip-btn" onclick="applyJournalTemplate('gratitude')">Gratitude list</button>
-            <button type="button" class="chip-btn" onclick="applyJournalTemplate('dump')">Brain dump</button>
-          </div>
-          <form id="journalForm">
-            <input class="field" id="journalTitle" dir="auto" placeholder="Give this page a title…" required style="margin-bottom:10px">
-            <div class="journal-meta-row">
-              <div class="journal-mood-picker" role="group" aria-label="Entry mood">
-                <button type="button" class="chip-btn mood-chip" data-jmood="Calm">Calm</button>
-                <button type="button" class="chip-btn mood-chip" data-jmood="Soft">Soft</button>
-                <button type="button" class="chip-btn mood-chip" data-jmood="Happy">Happy</button>
-                <button type="button" class="chip-btn mood-chip" data-jmood="Focused">Focused</button>
-                <button type="button" class="chip-btn mood-chip" data-jmood="Reflective">Reflective</button>
-              </div>
-              <input class="field journal-tags-input" id="journalTags" dir="auto" maxlength="100" placeholder="Tags (e.g. uni, gratitude)">
+      <div class="card journal-lock-screen" id="journalLockScreen" hidden>
+        <div class="lock-icon" aria-hidden="true">♡</div>
+        <h3>Private diary locked</h3>
+        <p class="sub">Enter your PIN to read and write your personal pages.</p>
+        <form id="journalUnlockForm" class="lock-form">
+          <input class="field lock-pin-input" id="journalUnlockPin" type="password" inputmode="numeric" pattern="[0-9]{4,6}" maxlength="6" placeholder="••••" aria-label="Journal PIN" required>
+          <button class="btn primary" type="submit">Unlock</button>
+        </form>
+        <div class="taskmeta" id="journalUnlockError" aria-live="polite"></div>
+      </div>
+      <div id="journalUnlockedArea">
+        <div class="grid cols2">
+          <div class="card journal-sheet">
+            <div class="washi-tape washi-tape-lav" aria-hidden="true"></div>
+            <div class="binder-holes" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+            <div class="cardhead">
+              <h3>New journal entry</h3>
+              <span class="handwritten-note">little reflections ♥</span>
             </div>
-            <textarea class="field fieldarea ruled-paper" id="journalBody" dir="auto" placeholder="What's on your mind?"></textarea>
-            <div class="journal-form-foot">
-              <span class="meta-text" id="journalWordCount">0 words</span>
-              <div class="toolbar">
-                <button class="btn soft" type="button" onclick="reflectJournalWithFriday()">✧ Reflect with FRIDAY</button>
-                <button class="btn primary" type="submit">Save entry</button>
-              </div>
+            <div class="prompt-chips" role="group" aria-label="Journal prompt templates">
+              <button type="button" class="chip-btn" onclick="applyJournalTemplate('morning')">Morning pages</button>
+              <button type="button" class="chip-btn" onclick="applyJournalTemplate('evening')">Evening reflection</button>
+              <button type="button" class="chip-btn" onclick="applyJournalTemplate('gratitude')">Gratitude list</button>
+              <button type="button" class="chip-btn" onclick="applyJournalTemplate('dump')">Brain dump</button>
             </div>
-          </form>
-        </div>
-        <div class="card journal-index-card">
-          <div class="cardhead">
-            <h3>Your pages</h3>
-            <span class="meta-text" id="journalCount">0 entries</span>
+            <form id="journalForm">
+              <input class="field" id="journalTitle" dir="auto" placeholder="Give this page a title…" required style="margin-bottom:10px">
+              <div class="journal-meta-row">
+                <div class="journal-mood-picker" role="group" aria-label="Entry mood">
+                  <button type="button" class="chip-btn mood-chip" data-jmood="Calm">Calm</button>
+                  <button type="button" class="chip-btn mood-chip" data-jmood="Soft">Soft</button>
+                  <button type="button" class="chip-btn mood-chip" data-jmood="Happy">Happy</button>
+                  <button type="button" class="chip-btn mood-chip" data-jmood="Focused">Focused</button>
+                  <button type="button" class="chip-btn mood-chip" data-jmood="Reflective">Reflective</button>
+                </div>
+                <input class="field journal-tags-input" id="journalTags" dir="auto" maxlength="100" placeholder="Tags (e.g. uni, gratitude)">
+              </div>
+              <textarea class="field fieldarea ruled-paper" id="journalBody" dir="auto" placeholder="What's on your mind?"></textarea>
+              <div class="polaroid-composer no-print">
+                <label class="chip-btn polaroid-upload-btn" for="journalPhotoInput">＋ Polaroid photo</label>
+                <input id="journalPhotoInput" type="file" accept="image/*" hidden>
+                <select class="field polaroid-select" id="journalFrameSelect" aria-label="Polaroid frame style">
+                  <option value="classic">Cream frame</option>
+                  <option value="blush">Blush frame</option>
+                  <option value="lavender">Lavender frame</option>
+                  <option value="film">Vintage film</option>
+                </select>
+                <select class="field polaroid-select" id="journalTapeSelect" aria-label="Polaroid tape style">
+                  <option value="pink">Pink tape</option>
+                  <option value="gingham">Gingham tape</option>
+                  <option value="sage">Sage tape</option>
+                  <option value="leopard">Leopard tape</option>
+                  <option value="none">No tape</option>
+                </select>
+                <button type="button" class="textaction" id="journalPhotoClear" hidden onclick="clearJournalPhoto()">Remove photo</button>
+              </div>
+              <div id="journalPhotoPreview" class="polaroid-preview-wrap" hidden></div>
+              <div class="journal-form-foot">
+                <span class="meta-text" id="journalWordCount">0 words</span>
+                <div class="toolbar">
+                  <button class="btn soft" type="button" onclick="reflectJournalWithFriday()">✧ Reflect with FRIDAY</button>
+                  <button class="btn primary" type="submit">Save entry</button>
+                </div>
+              </div>
+            </form>
           </div>
-          <div class="filter-bar">
-            <input class="field search-field" id="journalSearch" type="search" placeholder="Search entries…" aria-label="Search journal entries">
+          <div class="card journal-index-card">
+            <div class="cardhead">
+              <h3>Your pages</h3>
+              <span class="meta-text" id="journalCount">0 entries</span>
+            </div>
+            <div class="filter-bar">
+              <input class="field search-field" id="journalSearch" type="search" placeholder="Search entries…" aria-label="Search journal entries">
+            </div>
+            <div class="tag-filter-row" id="journalTagFilters"></div>
+            <div id="journalList"></div>
           </div>
-          <div class="tag-filter-row" id="journalTagFilters"></div>
-          <div id="journalList"></div>
         </div>
+        <article class="card mood-pixels-card" id="moodPixelsCard" style="margin-top:16px">
+          <div class="cardhead" style="margin-bottom:8px">
+            <div>
+              <h3>Year in Pixels <em class="script-inline">mood calendar</em></h3>
+              <div class="taskmeta">Combines your Journal moods &amp; Home daily check-ins</div>
+            </div>
+            <span class="handwritten-note" id="moodPixelsYear"></span>
+          </div>
+          <div class="mood-legend" id="moodPixelsLegend"></div>
+          <div class="mood-pixels-scroll">
+            <div class="mood-pixels-grid" id="moodPixelsGrid" aria-label="Year in Pixels mood grid"></div>
+          </div>
+        </article>
       </div>
     </section>
 
@@ -477,30 +557,70 @@ button{cursor:pointer;min-height:44px}
         <div>
           <div class="eyebrow">Lectures, deadlines &amp; exams</div>
           <h2>Uni planner <em class="script-inline">study desk</em></h2>
-          <p>Keep academic dates, countdowns and assessments together by subject.</p>
+          <p>Keep academic dates, class timetable and subject folders together calmly.</p>
         </div>
         <button class="btn primary" type="button" onclick="openModal('assessment')">＋ Add assessment</button>
       </div>
-      <div id="uniCountdown"></div>
-      <div class="grid cols3" id="uniStats"></div>
-      <div id="uniGradeSummary"></div>
-      <div class="card" style="margin-top:16px">
-        <div class="cardhead">
-          <h3>Assessments &amp; deadlines</h3>
-          <div class="segmented" role="group" aria-label="Group assessments">
-            <button type="button" class="seg-btn active" data-uni-view="date">By date</button>
-            <button type="button" class="seg-btn" data-uni-view="subject">By subject</button>
+      <div class="uni-tabs no-print" role="tablist" aria-label="Uni workspace tabs">
+        <button type="button" class="chip-btn active" role="tab" aria-selected="true" data-uni-tab="assessments" onclick="switchUniTab('assessments')">Assessments</button>
+        <button type="button" class="chip-btn" role="tab" aria-selected="false" data-uni-tab="timetable" onclick="switchUniTab('timetable')">Class timetable</button>
+        <button type="button" class="chip-btn" role="tab" aria-selected="false" data-uni-tab="subjects" onclick="switchUniTab('subjects')">Subject folders</button>
+      </div>
+      <div id="uniAssessmentsPanel">
+        <div id="uniCountdown"></div>
+        <div class="grid cols3" id="uniStats"></div>
+        <div id="uniGradeSummary"></div>
+        <div class="card" style="margin-top:16px">
+          <div class="cardhead">
+            <h3>Assessments &amp; deadlines</h3>
+            <div class="segmented" role="group" aria-label="Group assessments">
+              <button type="button" class="seg-btn active" data-uni-view="date">By date</button>
+              <button type="button" class="seg-btn" data-uni-view="subject">By subject</button>
+            </div>
           </div>
-        </div>
-        <div class="filter-bar">
-          <input class="field search-field" id="uniSearch" type="search" placeholder="Search module or assessment…" aria-label="Search assessments">
-          <div class="segmented" role="group" aria-label="Filter assessments">
-            <button type="button" class="seg-btn active" data-uni-filter="all">All</button>
-            <button type="button" class="seg-btn" data-uni-filter="open">Upcoming</button>
-            <button type="button" class="seg-btn" data-uni-filter="done">Done</button>
+          <div class="filter-bar">
+            <input class="field search-field" id="uniSearch" type="search" placeholder="Search module or assessment…" aria-label="Search assessments">
+            <div class="segmented" role="group" aria-label="Filter assessments">
+              <button type="button" class="seg-btn active" data-uni-filter="all">All</button>
+              <button type="button" class="seg-btn" data-uni-filter="open">Upcoming</button>
+              <button type="button" class="seg-btn" data-uni-filter="done">Done</button>
+            </div>
           </div>
+          <div id="assessmentList"></div>
         </div>
-        <div id="assessmentList"></div>
+      </div>
+      <div id="uniTimetablePanel" hidden>
+        <div class="card" style="margin-bottom:16px">
+          <div class="cardhead">
+            <h3>Add weekly class</h3>
+            <span class="handwritten-note">lectures &amp; labs</span>
+          </div>
+          <form id="timetableForm" class="timetable-form">
+            <input class="field" id="ttSubject" dir="auto" maxlength="60" placeholder="Subject (e.g. CS201 Lecture)" required>
+            <select class="field" id="ttDay" aria-label="Day of week">
+              <option value="Mon">Monday</option>
+              <option value="Tue">Tuesday</option>
+              <option value="Wed">Wednesday</option>
+              <option value="Thu">Thursday</option>
+              <option value="Fri">Friday</option>
+              <option value="Sat">Saturday</option>
+              <option value="Sun">Sunday</option>
+            </select>
+            <input class="field" id="ttTime" type="time" aria-label="Class start time" required>
+            <input class="field" id="ttRoom" dir="auto" maxlength="50" placeholder="Room / Zoom link">
+            <select class="field" id="ttColor" aria-label="Class tag color">
+              <option value="pink">Rose</option>
+              <option value="lav">Lavender</option>
+              <option value="sage">Matcha</option>
+              <option value="cream">Cream</option>
+            </select>
+            <button class="btn primary" type="submit">＋ Add class</button>
+          </form>
+        </div>
+        <div class="timetable-grid" id="uniTimetableGrid"></div>
+      </div>
+      <div id="uniSubjectsPanel" hidden>
+        <div class="subject-folders" id="uniSubjectsFolders"></div>
       </div>
     </section>
 
@@ -509,11 +629,41 @@ button{cursor:pointer;min-height:44px}
         <div>
           <div class="eyebrow">Small steps add up</div>
           <h2>Goals &amp; projects <em class="script-inline">in progress</em></h2>
-          <p>Break big dreams into tiny milestones and send steps straight to your week.</p>
+          <p>Break big dreams into tiny milestones, or curate a soft collage on your vision board.</p>
         </div>
         <button class="btn primary" type="button" onclick="openModal('goal')">＋ New goal</button>
       </div>
-      <div class="grid cols2" id="goalGrid"></div>
+      <div class="uni-tabs no-print" role="tablist" aria-label="Goals workspace tabs">
+        <button type="button" class="chip-btn active" role="tab" aria-selected="true" data-goals-tab="goals" onclick="switchGoalsTab('goals')">Goals &amp; milestones</button>
+        <button type="button" class="chip-btn" role="tab" aria-selected="false" data-goals-tab="vision" onclick="switchGoalsTab('vision')">Vision board</button>
+      </div>
+      <div id="goalsMainPanel">
+        <div class="grid cols2" id="goalGrid"></div>
+      </div>
+      <div id="visionBoardPanel" hidden>
+        <div class="card vision-toolbar-card" style="margin-bottom:16px">
+          <div class="vision-toolbar">
+            <label class="btn soft" for="visionPhotoInput" style="cursor:pointer">＋ Pin photo</label>
+            <input id="visionPhotoInput" type="file" accept="image/*" hidden>
+            <input class="field" id="visionQuoteInput" dir="auto" maxlength="160" placeholder="Add an affirmation, dream or quote pin…">
+            <select class="field vision-select" id="visionCardTone" aria-label="Note tone">
+              <option value="pink">Blush card</option>
+              <option value="cream">Cream paper</option>
+              <option value="lav">Lavender</option>
+              <option value="sage">Matcha</option>
+            </select>
+            <select class="field vision-select" id="visionTapeStyle" aria-label="Washi tape style">
+              <option value="pink">Pink tape</option>
+              <option value="gingham">Gingham tape</option>
+              <option value="sage">Sage tape</option>
+              <option value="leopard">Leopard tape</option>
+            </select>
+            <button type="button" class="btn primary" onclick="addVisionTextPin()">＋ Pin note</button>
+          </div>
+          <div class="taskmeta" style="margin-top:8px">Drag any pin around your collage board. Double-tap or click × to remove.</div>
+        </div>
+        <div class="vision-canvas" id="visionBoardCanvas" aria-label="Pinterest-style drag and drop vision board"></div>
+      </div>
     </section>
 
     <section class="page" id="page-workouts">
@@ -599,15 +749,31 @@ button{cursor:pointer;min-height:44px}
             <span class="friday-mode-text" id="fridayModeStatus">Local planner helper active</span>
             <button class="textaction" type="button" onclick="go('settings')">Connection</button>
           </div>
+          <div class="friday-threads-bar" aria-label="Saved chat threads">
+            <button type="button" class="btn small soft" id="fridayNewThreadBtn">＋ New chat</button>
+            <div class="friday-thread-list" id="fridayThreadList"></div>
+          </div>
+          <div class="friday-persona-row" role="group" aria-label="FRIDAY decision style">
+            <button type="button" class="chip-btn active" data-friday-mode="balanced">Balanced</button>
+            <button type="button" class="chip-btn" data-friday-mode="coach">Study Coach</button>
+            <button type="button" class="chip-btn" data-friday-mode="gentle">Gentle</button>
+            <button type="button" class="chip-btn" data-friday-mode="direct">Direct</button>
+          </div>
           <div id="fridayMessages" class="friday-messages" aria-live="polite">
             <div class="friday-msg friday-msg-assistant">
               <strong>FRIDAY</strong>
               <p>I'm here. Tell me what you're planning, what feels tangled, or what you'd like me to add. I will show you proposed planner changes before applying them.</p>
             </div>
           </div>
+          <div id="fridayAttachmentChip" class="friday-attachment-chip" hidden></div>
           <form id="fridayForm" class="quickform friday-composer">
-            <textarea class="field" id="fridayPrompt" dir="auto" rows="2" maxlength="4000" placeholder="Ask naturally, e.g. 'I have a quiz next Monday, remind me to revise two days before'…" required></textarea>
-            <button class="btn primary" id="fridaySend" type="submit">Send</button>
+            <textarea class="field" id="fridayPrompt" dir="auto" rows="2" maxlength="4000" placeholder="Ask naturally, upload a syllabus PDF / photo of notes, or use voice…"></textarea>
+            <div class="friday-composer-btns">
+              <label class="btn soft" for="fridayFileInput" title="Upload syllabus PDF or study notes photo">＋ File</label>
+              <input id="fridayFileInput" type="file" accept="application/pdf,image/*,.txt,.md" hidden>
+              <button class="btn soft voice-btn" id="fridayVoiceBtn" type="button" aria-label="Voice dictation" aria-pressed="false" title="Speak your message">◉ Mic</button>
+              <button class="btn primary" id="fridaySend" type="submit">Send</button>
+            </div>
           </form>
           <div id="fridayProposal" hidden class="proposal-box">
             <div class="cardhead" style="margin-bottom:6px">
@@ -625,9 +791,9 @@ button{cursor:pointer;min-height:44px}
           </div>
           <div class="toolbar" style="margin-top:14px">
             <button class="btn soft" id="fridayUndo" type="button" disabled>↶ Undo last FRIDAY change</button>
-            <button class="btn soft" id="fridayClear" type="button">Clear conversation</button>
+            <button class="btn soft" id="fridayClear" type="button">Clear thread</button>
           </div>
-          <p class="sub" style="margin-top:10px">Conversation history stays on this device per account. Planner changes always require your approval.</p>
+          <p class="sub" style="margin-top:10px">Threads &amp; unified memory sync with your cloud account when signed in. Planner changes always require your approval.</p>
         </article>
 
         <aside class="friday-side">
@@ -640,16 +806,38 @@ button{cursor:pointer;min-height:44px}
             <div id="fridayContext"></div>
           </article>
 
+          <article class="card friday-analytics-card">
+            <div class="cardhead" style="margin-bottom:8px">
+              <h3>Smarter insights</h3>
+              <span class="handwritten-note">live metrics</span>
+            </div>
+            <div id="fridayAnalytics"></div>
+          </article>
+
+          <article class="card friday-memory-card">
+            <div class="cardhead" style="margin-bottom:8px">
+              <h3>Unified memory</h3>
+              <span class="handwritten-note">every chat</span>
+            </div>
+            <div class="friday-memory-list" id="fridayMemoryList"></div>
+            <form id="fridayMemoryForm" class="quickform" style="margin-top:8px">
+              <input class="field" id="fridayMemoryInput" dir="auto" maxlength="200" placeholder="Remember a fact or preference…">
+              <button class="btn small soft" type="submit">＋</button>
+            </form>
+          </article>
+
           <article class="card friday-prompts-card">
             <div class="cardhead" style="margin-bottom:8px">
               <h3>Quick asks</h3>
               <span class="sub" style="margin:0">Tap to ask</span>
             </div>
             <div class="friday-prompt-list">
+              <button type="button" class="friday-prompt-btn" data-friday-prompt="Extract all dated Uni exams, assignments and deadlines with weights from my uploaded syllabus PDF or photo">Extract syllabus deadlines</button>
+              <button type="button" class="friday-prompt-btn" data-friday-prompt="Quiz me with 5 study questions and answers based on my uploaded notes">Quiz me on uploaded notes</button>
               <button type="button" class="friday-prompt-btn" data-friday-prompt="Help me organise my week and spot overloaded days">Organise my week</button>
+              <button type="button" class="friday-prompt-btn" data-friday-prompt="Analyse my 7-day completion, mood, focus and Uni deadlines — what's my smartest move right now?">Smart decision check-in</button>
               <button type="button" class="friday-prompt-btn" data-friday-prompt="I have assignments due. Help me decide what to work on first">Prioritise my deadlines</button>
               <button type="button" class="friday-prompt-btn" data-friday-prompt="I haven't made progress on my goals. Help me get back on track">Break down a goal into steps</button>
-              <button type="button" class="friday-prompt-btn" data-friday-prompt="What do I have planned tomorrow?">What's on tomorrow?</button>
               <button type="button" class="friday-prompt-btn" data-friday-prompt="Help me reflect on my week gently">Reflect on my week</button>
               <button type="button" class="friday-prompt-btn" data-friday-prompt="Tidy my overdue tasks to today">Move overdue tasks to today</button>
             </div>
@@ -718,6 +906,23 @@ button{cursor:pointer;min-height:44px}
             <button class="btn primary" type="button" onclick="exportData()">↓ Export backup</button>
             <label class="btn soft" for="importFile" style="cursor:pointer;min-height:44px">↑ Import backup</label>
             <input type="file" id="importFile" accept="application/json" hidden>
+          </div>
+          <div class="pin-settings-box">
+            <strong>Journal PIN lock</strong>
+            <div class="sub" id="journalPinStatus">No PIN set — Journal opens immediately.</div>
+            <div class="toolbar" style="margin-top:8px">
+              <input class="field lock-pin-input" id="newJournalPin" type="password" inputmode="numeric" pattern="[0-9]{4,6}" maxlength="6" placeholder="4–6 digits" aria-label="New Journal PIN">
+              <button class="btn small soft" id="setJournalPinBtn" type="button" onclick="setupJournalPin()">Set PIN</button>
+              <button class="btn small soft" id="removeJournalPinBtn" type="button" hidden onclick="removeJournalPin()">Remove</button>
+            </div>
+          </div>
+          <div class="pin-settings-box">
+            <strong>Browser deadline &amp; event reminders</strong>
+            <div class="sub" id="remindersStatus">Off — turn on gentle browser notifications 15 min before timed events and on Uni deadline days.</div>
+            <div class="toolbar" style="margin-top:8px">
+              <button class="btn small soft" id="remindersToggleBtn" type="button" onclick="toggleBrowserReminders()">Enable reminders</button>
+              <button class="btn small soft" type="button" onclick="testReminderNotification()">Send test alert</button>
+            </div>
           </div>
           <button class="btn soft" type="button" style="margin-top:12px" onclick="resetData()">Reset all planner data</button>
         </div>
@@ -814,6 +1019,7 @@ button{cursor:pointer;min-height:44px}
   </div>
   <form id="fridayQuickForm" class="quickform friday-quick-form">
     <input class="field" id="fridayQuickPrompt" dir="auto" maxlength="4000" placeholder="Ask FRIDAY to add a task, goal, habit, workout…" required>
+    <button class="btn small soft voice-btn" id="fridayQuickVoiceBtn" type="button" aria-label="Voice input" aria-pressed="false">◉</button>
     <button class="btn small primary" id="fridayQuickSend" type="submit">Send</button>
   </form>
 </aside>
@@ -847,7 +1053,49 @@ button{cursor:pointer;min-height:44px}
       <button type="button" class="btn soft" id="focusResetBtn">Reset</button>
       <button type="button" class="btn soft" id="focusDoneBtn" hidden>Mark linked done</button>
     </div>
+    <div class="ambient-box">
+      <div class="taskmeta" style="margin-bottom:6px">Ambient focus sound</div>
+      <div class="segmented" role="group" aria-label="Ambient focus sounds">
+        <button type="button" class="seg-btn active" data-ambient="off">Off</button>
+        <button type="button" class="seg-btn" data-ambient="rain">Rain</button>
+        <button type="button" class="seg-btn" data-ambient="brown">Noise</button>
+        <button type="button" class="seg-btn" data-ambient="hum">Warm hum</button>
+      </div>
+      <input class="paper-slider" id="ambientVolume" type="range" min="0" max="100" value="35" aria-label="Ambient sound volume" style="margin-top:8px;width:100%">
+    </div>
     <div class="taskmeta focus-sessions" id="focusSessionsCount">0 focus sessions completed today</div>
+  </div>
+</div>
+
+<div class="modalback" id="sundayResetModal" onclick="if(event.target===this)closeSundayReset()">
+  <div class="modal sunday-modal" role="dialog" aria-modal="true" aria-labelledby="sundayResetTitle">
+    <div class="cardhead" style="margin-bottom:10px">
+      <div>
+        <h3 id="sundayResetTitle">Sunday Reset <em class="script-inline">gentle review</em></h3>
+        <div class="taskmeta" id="sundayResetRange"></div>
+      </div>
+      <button class="iconbtn" type="button" onclick="closeSundayReset()" aria-label="Close Sunday Reset">✕</button>
+    </div>
+    <div class="sunday-stats" id="sundayResetStats"></div>
+    <div class="sunday-overdue" id="sundayResetOverdue" hidden></div>
+    <form id="sundayResetForm" style="display:grid;gap:10px;margin-top:10px">
+      <label class="sub" style="display:grid;gap:4px">Wins I want to remember from this week
+        <textarea class="field" id="sundayWins" dir="auto" rows="2" placeholder="Big or tiny moments worth celebrating…"></textarea>
+      </label>
+      <label class="sub" style="display:grid;gap:4px">What I'm gently letting go of
+        <textarea class="field" id="sundayLetGo" dir="auto" rows="2" placeholder="Stress, perfectionism, tasks that no longer matter…"></textarea>
+      </label>
+      <label class="sub" style="display:grid;gap:4px">Top 3 intentions for the week ahead
+        <textarea class="field" id="sundayNext" dir="auto" rows="2" placeholder="1. &#10;2. &#10;3. "></textarea>
+      </label>
+      <div class="modalactions" style="justify-content:space-between;flex-wrap:wrap">
+        <button type="button" class="btn soft" onclick="askFridaySundayBriefing()">✧ FRIDAY briefing</button>
+        <div class="toolbar">
+          <button type="button" class="btn soft" onclick="closeSundayReset()">Close</button>
+          <button type="submit" class="btn primary">Save to Journal</button>
+        </div>
+      </div>
+    </form>
   </div>
 </div>
 
@@ -889,6 +1137,23 @@ button{cursor:pointer;min-height:44px}
   </div>
 </div>
 
+<div class="modalback" id="homeLayoutModal" onclick="if(event.target===this)closeHomeLayoutModal()">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="homeLayoutModalTitle">
+    <div class="cardhead" style="margin-bottom:10px">
+      <div>
+        <h3 id="homeLayoutModalTitle">Customize Home cards</h3>
+        <div class="taskmeta">Hide cards to keep Home minimal, or reorder your desk sidebar.</div>
+      </div>
+      <button class="iconbtn" type="button" onclick="closeHomeLayoutModal()" aria-label="Close Home customizer">✕</button>
+    </div>
+    <div id="homeLayoutList" class="home-layout-list"></div>
+    <div class="modalactions" style="justify-content:space-between">
+      <button type="button" class="btn soft" onclick="resetHomeLayout()">Reset default</button>
+      <button type="button" class="btn primary" onclick="closeHomeLayoutModal()">Done</button>
+    </div>
+  </div>
+</div>
+
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script src="./planner-core.js"></script>
@@ -917,6 +1182,10 @@ function load(){try{return DIARY75Core.validateBackup(JSON.parse(localStorage.ge
 let lastSavedSnapshot=JSON.parse(JSON.stringify(data));
 
 function readIntentions(){try{const v=JSON.parse(localStorage.getItem(INTENTIONS_KEY)||'{}');return v&&typeof v==='object'&&!Array.isArray(v)?v:{}}catch{return {}}}
+function markExtrasDirty(){
+  try{localStorage.setItem('diary75_extras_updated_at',String(Date.now()));}catch{}
+  window.dispatchEvent(new CustomEvent('diary75:extras-changed'));
+}
 function saveDailyIntention(patch){
   const all=readIntentions();
   const key=today();
@@ -925,6 +1194,8 @@ function saveDailyIntention(patch){
     localStorage.setItem(INTENTIONS_KEY,JSON.stringify(all));
     const s=$('intentionStatus');
     if(s)s.textContent='Saved';
+    markExtrasDirty();
+    renderMoodPixels();
   }catch{
     const s=$('intentionStatus');
     if(s)s.textContent='Could not save (storage full)';
@@ -1097,6 +1368,7 @@ function renderHome(){
     ];
     $('homeSummaryLine').textContent=parts.join(' · ');
   }
+  renderHomeBriefing();
   renderDailyIntention();
 
   if($('todayTasks')){
@@ -1151,7 +1423,7 @@ function shiftWeek(n){window.weekOffset+=n;renderWeek()}
 let uniView='date',journalTagFilter='all',selectedJournalMood='',resourceStatusFilter='all';
 const HABITS_KEY='diary75_habits';
 function readHabits(){try{const v=JSON.parse(localStorage.getItem(HABITS_KEY)||'[]');return Array.isArray(v)?v:[]}catch{return []}}
-function saveHabits(list){try{localStorage.setItem(HABITS_KEY,JSON.stringify(list))}catch{toast('Storage is full on this device.')}}
+function saveHabits(list,silent=false){try{localStorage.setItem(HABITS_KEY,JSON.stringify(list));if(!silent)markExtrasDirty();}catch{toast('Storage is full on this device.')}}
 function habitStreak(h){
   const days=h?.days||{};
   let streak=0;
@@ -1289,6 +1561,125 @@ function applyJournalTemplate(kind){
 
 function setJournalTagFilter(tag){journalTagFilter=tag;renderJournal();}
 
+/* ===== One-Tap Carry Over Unfinished Tasks to Tomorrow ===== */
+function carryOverTodayTasks(){
+  const tKey=today();
+  const tom=addDays(tKey,1);
+  const open=data.tasks.filter(t=>!t.done&&t.date&&t.date<=tKey);
+  if(!open.length){toast('Nothing unfinished to carry over. ♡');return;}
+  if(!confirm(`Move ${open.length} unfinished task${open.length===1?'':'s'} to tomorrow (${fmt(tom)})?`))return;
+  const stamp=Date.now();
+  for(const t of open){t.date=tom;t.updatedAt=stamp;}
+  save();
+  toast(`Moved ${open.length} task${open.length===1?'':'s'} to tomorrow. ♡`);
+}
+
+/* ===== Journal Polaroid Photo Attachments ===== */
+let selectedPolaroidSrc='';
+function updatePolaroidPreview(){
+  const prev=$('journalPhotoPreview'),clr=$('journalPhotoClear');
+  if(!prev)return;
+  if(!selectedPolaroidSrc){prev.hidden=true;prev.innerHTML='';if(clr)clr.hidden=true;return;}
+  const frame=$('journalFrameSelect')?.value||'classic';
+  const tape=$('journalTapeSelect')?.value||'pink';
+  prev.hidden=false;
+  if(clr)clr.hidden=false;
+  prev.innerHTML=`<figure class="polaroid frame-${esc(frame)}">${tape!=='none'?`<span class="polaroid-tape tape-${esc(tape)}" aria-hidden="true"></span>`:''}<img src="${esc(selectedPolaroidSrc)}" alt="Attached Polaroid preview"><figcaption class="handwritten-note">attached memory ♡</figcaption></figure>`;
+}
+function clearJournalPhoto(){selectedPolaroidSrc='';if($('journalPhotoInput'))$('journalPhotoInput').value='';updatePolaroidPreview();}
+$('journalPhotoInput')?.addEventListener('change',async e=>{
+  const f=e.target.files?.[0];if(!f)return;
+  try{selectedPolaroidSrc=await compressImageFile(f);updatePolaroidPreview();}
+  catch(err){toast(err.message||'Could not load image.');}
+});
+$('journalFrameSelect')?.addEventListener('change',updatePolaroidPreview);
+$('journalTapeSelect')?.addEventListener('change',updatePolaroidPreview);
+
+/* ===== Year in Pixels Mood Calendar ===== */
+const MOOD_COLORS={Calm:'#cfe6d8',Soft:'#ffe0ec',Happy:'#ffe9b8',Focused:'#dccaff',Reflective:'#dce6f7',Energised:'#ffb5d0'};
+function renderMoodPixels(){
+  const grid=$('moodPixelsGrid'),leg=$('moodPixelsLegend'),yrEl=$('moodPixelsYear');
+  if(!grid)return;
+  const now=new Date(),year=now.getFullYear();
+  if(yrEl)yrEl.textContent=String(year);
+  if(leg)leg.innerHTML=Object.entries(MOOD_COLORS).map(([m,c])=>`<span class="mood-leg-item"><i style="background:${c}"></i>${esc(m)}</span>`).join('');
+  const byDate={};
+  for(const [d,entry] of Object.entries(readIntentions())){if(d.startsWith(`${year}-`)&&entry?.mood)byDate[d]=entry.mood;}
+  for(const j of (data.journal||[])){if(j.date&&j.date.startsWith(`${year}-`)&&j.mood)byDate[j.date]=j.mood;}
+  const months=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  const header=`<div class="mp-row mp-head"><span></span>${Array.from({length:31},(_,i)=>`<span>${i+1}</span>`).join('')}</div>`;
+  const rows=months.map((mn,mi)=>{
+    const daysInMonth=new Date(year,mi+1,0).getDate();
+    const cells=Array.from({length:31},(_,di)=>{
+      const day=di+1;
+      if(day>daysInMonth)return '<span class="mp-cell mp-empty"></span>';
+      const iso=`${year}-${String(mi+1).padStart(2,'0')}-${String(day).padStart(2,'0')}`;
+      const mood=byDate[iso]||'';
+      const bg=mood&&MOOD_COLORS[mood]?` style="background:${MOOD_COLORS[mood]}"`:'';
+      return `<span class="mp-cell${mood?' is-filled':''}${iso===today()?' is-today':''}"${bg} title="${iso}${mood?` · ${mood}`:' · no mood logged'}"></span>`;
+    }).join('');
+    return `<div class="mp-row"><span class="mp-month">${mn}</span>${cells}</div>`;
+  }).join('');
+  grid.innerHTML=header+rows;
+}
+
+/* ===== Optional Journal PIN Privacy Lock (salted SHA-256) ===== */
+const JOURNAL_PIN_KEY='diary75_journal_pin';
+let journalSessionUnlocked=false;
+async function hashPin(pin,salt){
+  if(!window.crypto?.subtle)return `${salt}:${pin}`;
+  const buf=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(`${salt}:${pin}`));
+  return [...new Uint8Array(buf)].map(b=>b.toString(16).padStart(2,'0')).join('');
+}
+function readPinConfig(){try{const v=JSON.parse(localStorage.getItem(JOURNAL_PIN_KEY)||'null');return v&&v.hash&&v.salt?v:null}catch{return null}}
+function applyJournalLockUI(){
+  const cfg=readPinConfig();
+  const locked=Boolean(cfg&&!journalSessionUnlocked);
+  if($('journalLockScreen'))$('journalLockScreen').hidden=!locked;
+  if($('journalUnlockedArea'))$('journalUnlockedArea').hidden=locked;
+  if($('journalLockBtn')){$('journalLockBtn').hidden=!cfg;$('journalLockBtn').textContent=locked?'Locked':'Lock diary';}
+  if($('journalPinStatus'))$('journalPinStatus').textContent=cfg?'PIN lock enabled — your personal Journal stays hidden until unlocked.':'No PIN set — Journal opens immediately.';
+  if($('removeJournalPinBtn'))$('removeJournalPinBtn').hidden=!cfg;
+}
+function handleJournalLockClick(){
+  const cfg=readPinConfig();if(!cfg)return;
+  journalSessionUnlocked=false;
+  applyJournalLockUI();
+  toast('Journal locked.');
+}
+async function setupJournalPin(){
+  const pin=($('newJournalPin')?.value||'').trim();
+  if(!/^\d{4,6}$/.test(pin)){toast('Enter a 4 to 6 digit PIN.');return;}
+  const salt=uid();
+  const hash=await hashPin(pin,salt);
+  try{localStorage.setItem(JOURNAL_PIN_KEY,JSON.stringify({salt,hash}));}catch{}
+  journalSessionUnlocked=true;
+  if($('newJournalPin'))$('newJournalPin').value='';
+  applyJournalLockUI();
+  toast('Journal PIN saved. ♡');
+}
+function removeJournalPin(){
+  if(!confirm('Remove the PIN lock from your Journal?'))return;
+  localStorage.removeItem(JOURNAL_PIN_KEY);
+  journalSessionUnlocked=true;
+  applyJournalLockUI();
+  toast('Journal PIN removed.');
+}
+$('journalUnlockForm')?.addEventListener('submit',async e=>{
+  e.preventDefault();
+  const cfg=readPinConfig();if(!cfg)return;
+  const pin=($('journalUnlockPin')?.value||'').trim();
+  const check=await hashPin(pin,cfg.salt);
+  if(check===cfg.hash){
+    journalSessionUnlocked=true;
+    if($('journalUnlockPin'))$('journalUnlockPin').value='';
+    if($('journalUnlockError'))$('journalUnlockError').textContent='';
+    applyJournalLockUI();
+  }else{
+    if($('journalUnlockError'))$('journalUnlockError').textContent='That PIN does not match. Please try again.';
+  }
+});
+
 function renderJournal(){
   const q=($('journalSearch')?.value||'').trim().toLowerCase();
   const sorted=[...data.journal].sort((a,b)=>String(b.created||b.date||'').localeCompare(String(a.created||a.date||'')));
@@ -1311,6 +1702,11 @@ function renderJournal(){
   if($('journalList'))$('journalList').innerHTML=visible.map(j=>{
     const id=safeId(j.id),body=String(j.body||'');
     const tags=Array.isArray(j.tags)?j.tags:String(j.tags||'').split(',').map(x=>x.trim()).filter(Boolean);
+    const frame=['classic','blush','lavender','film'].includes(j.photoFrame)?j.photoFrame:'classic';
+    const tape=['pink','gingham','sage','leopard','none'].includes(j.photoTape)?j.photoTape:'pink';
+    const photoHTML=j.photo&&String(j.photo).startsWith('data:image/')
+      ? `<figure class="polaroid polaroid-entry frame-${frame}">${tape!=='none'?`<span class="polaroid-tape tape-${tape}" aria-hidden="true"></span>`:''}<img src="${esc(j.photo)}" alt="Journal Polaroid memory"><figcaption class="handwritten-note">${j.date?fmt(j.date):''}</figcaption></figure>`
+      : '';
     return `<div class="journalentry">
       <div class="journal-entry-meta">
         <span class="taskmeta">${j.date?fmt(j.date):''}</span>
@@ -1318,6 +1714,7 @@ function renderJournal(){
         ${tags.map(tg=>`<span class="tag-pill">#${esc(tg)}</span>`).join('')}
       </div>
       <strong>${esc(j.title)}</strong>
+      ${photoHTML}
       <p>${esc(body).slice(0,260)}${body.length>260?'…':''}</p>
       <div class="toolbar no-print">
         <button class="btn small soft" type="button" onclick="turnJournalIntoTask('${id}')">→ Task</button>
@@ -1326,6 +1723,8 @@ function renderJournal(){
       </div>
     </div>`;
   }).join('')||`<div class="empty">${q||journalTagFilter!=='all'?'No journal entries match this filter.':'Your first page is waiting.'}</div>`;
+  renderMoodPixels();
+  applyJournalLockUI();
 }
 function turnJournalIntoTask(journalId){
   const j=data.journal.find(x=>x.id===journalId);if(!j)return;
@@ -1644,7 +2043,7 @@ function renderResources(){
   }).join('')||`<div class="empty">${q||cat!=='all'||subj!=='all'||resourceStatusFilter!=='all'?'No resources match this filter.':'Save a useful link, article, or lecture note here.'}</div>`;
 }
 
-function renderAll(){renderHome();renderHabits();renderWeek();renderCalendar();renderJournal();renderUni();renderGoals();renderWorkouts();renderResources()}
+function renderAll(){renderHome();renderHabits();renderWellness();renderWeek();renderCalendar();renderJournal();renderUni();renderUniTimetable();renderUniSubjects();renderGoals();renderVisionBoard();renderWorkouts();renderResources()}
 
 function toggleTask(id){
   const t=data.tasks.find(x=>x.id===id);
@@ -1782,8 +2181,15 @@ $('journalForm')?.addEventListener('submit',e=>{
   const title=jt?jt.value.trim():'';
   if(!title)return;
   const tags=jtags?jtags.value.split(',').map(x=>x.trim().replace(/^#/,'')).filter(Boolean).slice(0,8):[];
-  data.journal.push({id:uid(),title,body:jb?jb.value:'',mood:selectedJournalMood||'',tags,date:today(),created:new Date().toISOString()});
+  const entry={id:uid(),title,body:jb?jb.value:'',mood:selectedJournalMood||'',tags,date:today(),created:new Date().toISOString()};
+  if(selectedPolaroidSrc){
+    entry.photo=selectedPolaroidSrc;
+    entry.photoFrame=$('journalFrameSelect')?.value||'classic';
+    entry.photoTape=$('journalTapeSelect')?.value||'pink';
+  }
+  data.journal.push(entry);
   selectedJournalMood='';
+  clearJournalPhoto();
   document.querySelectorAll('.mood-chip').forEach(b=>b.classList.remove('active'));
   e.target.reset();save();toast('Entry saved. ♡');
 });
@@ -1811,7 +2217,7 @@ const SCRATCHPAD_KEY='diary75_scratchpad';
 const scratchpadEl=$('scratchpadInput');
 if(scratchpadEl){
   try{scratchpadEl.value=localStorage.getItem(SCRATCHPAD_KEY)||''}catch{}
-  scratchpadEl.addEventListener('input',e=>{try{localStorage.setItem(SCRATCHPAD_KEY,e.target.value)}catch{}});
+  scratchpadEl.addEventListener('input',e=>{try{localStorage.setItem(SCRATCHPAD_KEY,e.target.value);markExtrasDirty();}catch{}});
 }
 const journalBodyEl=$('journalBody'),journalWordCountEl=$('journalWordCount');
 function updateJournalWordCount(){
@@ -1922,9 +2328,108 @@ function readFocusStats(){try{const v=JSON.parse(localStorage.getItem(FOCUS_KEY)
 function bumpFocusSession(){
   const s=readFocusStats();const k=today();
   s[k]=(Number(s[k])||0)+1;
-  try{localStorage.setItem(FOCUS_KEY,JSON.stringify(s))}catch{}
+  try{localStorage.setItem(FOCUS_KEY,JSON.stringify(s));markExtrasDirty();}catch{}
   renderFocusUI();
 }
+/* ===== Soft Ambient Focus Sounds (Web Audio API) ===== */
+let ambientCtx=null,ambientNode=null,ambientGain=null,ambientMode='off';
+function stopAmbientSound(){
+  try{if(ambientNode){ambientNode.stop?.();ambientNode.disconnect?.();ambientNode=null;}}catch{}
+}
+function startAmbientSound(mode){
+  stopAmbientSound();
+  ambientMode=mode||'off';
+  document.querySelectorAll('[data-ambient]').forEach(b=>b.classList.toggle('active',b.dataset.ambient===ambientMode));
+  if(ambientMode==='off')return;
+  try{
+    const Ctx=window.AudioContext||window.webkitAudioContext;if(!Ctx)return;
+    if(!ambientCtx)ambientCtx=new Ctx();
+    if(ambientCtx.state==='suspended')ambientCtx.resume();
+    const gain=ambientCtx.createGain();
+    const vol=(Number($('ambientVolume')?.value)||35)/100;
+    gain.gain.setValueAtTime(vol*0.22,ambientCtx.currentTime);
+    gain.connect(ambientCtx.destination);
+    ambientGain=gain;
+    if(ambientMode==='hum'){
+      const osc=ambientCtx.createOscillator();
+      osc.type='sine';osc.frequency.setValueAtTime(174,ambientCtx.currentTime);
+      const filter=ambientCtx.createBiquadFilter();filter.type='lowpass';filter.frequency.setValueAtTime(360,ambientCtx.currentTime);
+      osc.connect(filter);filter.connect(gain);osc.start();ambientNode=osc;
+    }else{
+      const bufSize=ambientCtx.sampleRate*2,buf=ambientCtx.createBuffer(1,bufSize,ambientCtx.sampleRate),out=buf.getChannelData(0);
+      let last=0;
+      for(let i=0;i<bufSize;i++){
+        const white=Math.random()*2-1;
+        if(ambientMode==='brown'){out[i]=(last+(0.02*white))/1.02;last=out[i];out[i]*=3.2;}
+        else{out[i]=white*0.55;}
+      }
+      const src=ambientCtx.createBufferSource();src.buffer=buf;src.loop=true;
+      const filter=ambientCtx.createBiquadFilter();
+      filter.type='lowpass';
+      filter.frequency.setValueAtTime(ambientMode==='rain'?1400:480,ambientCtx.currentTime);
+      src.connect(filter);filter.connect(gain);src.start();ambientNode=src;
+    }
+  }catch{}
+}
+document.querySelectorAll('[data-ambient]').forEach(btn=>btn.addEventListener('click',()=>startAmbientSound(btn.dataset.ambient)));
+$('ambientVolume')?.addEventListener('input',e=>{
+  if(ambientGain&&ambientCtx){
+    ambientGain.gain.setValueAtTime((Number(e.target.value)/100)*0.22,ambientCtx.currentTime);
+  }
+});
+
+/* ===== Guided Sunday Reset Weekly Review Flow ===== */
+let lastSundaySummary='';
+function openSundayReset(){
+  const tKey=today(),ws=startWeek(tKey),we=addDays(ws,6);
+  if($('sundayResetRange'))$('sundayResetRange').textContent=`${fmt(ws)} – ${fmt(we)}`;
+  const weekTasks=data.tasks.filter(t=>t.date>=ws&&t.date<=we);
+  const doneTasks=weekTasks.filter(t=>t.done).length;
+  const doneUni=data.assessments.filter(a=>a.done&&a.date>=ws&&a.date<=we).length;
+  const workouts=(data.workouts||[]).filter(w=>w.date>=ws&&w.date<=we).length;
+  const focusMap=readFocusStats();
+  let focusWeek=0;for(let i=0;i<7;i++)focusWeek+=Number(focusMap[addDays(ws,i)])||0;
+  const moods={};
+  for(const j of (data.journal||[]).filter(x=>x.date>=ws&&x.date<=we)){if(j.mood)moods[j.mood]=(moods[j.mood]||0)+1;}
+  for(const [d,entry] of Object.entries(readIntentions())){if(d>=ws&&d<=we&&entry?.mood)moods[entry.mood]=(moods[entry.mood]||0)+1;}
+  const topMood=Object.entries(moods).sort((a,b)=>b[1]-a[1])[0]?.[0]||'Quiet';
+  const overdue=data.tasks.filter(t=>!t.done&&t.date&&t.date<=tKey);
+  if($('sundayResetStats')){
+    $('sundayResetStats').innerHTML=[
+      ['Tasks done',`${doneTasks}/${weekTasks.length}`],
+      ['Uni completed',doneUni],
+      ['Workouts',workouts],
+      ['Focus mins',focusWeek*25],
+      ['Top mood',topMood]
+    ].map(([l,v])=>`<div class="sunday-stat"><strong>${esc(v)}</strong><span>${esc(l)}</span></div>`).join('');
+  }
+  const ov=$('sundayResetOverdue');
+  if(ov){
+    if(overdue.length){
+      ov.hidden=false;
+      ov.innerHTML=`<span>${overdue.length} unfinished task${overdue.length===1?'':'s'} waiting</span><button type="button" class="btn small soft" onclick="carryOverTodayTasks();openSundayReset()">↪ Move all to tomorrow</button>`;
+    }else{ov.hidden=true;}
+  }
+  lastSundaySummary=`Week ${ws} to ${we}: ${doneTasks}/${weekTasks.length} tasks done, ${doneUni} Uni completed, ${workouts} workouts, ${focusWeek*25} focus minutes, top mood: ${topMood}, ${overdue.length} unfinished task(s).`;
+  $('sundayResetModal')?.classList.add('show');
+}
+function closeSundayReset(){$('sundayResetModal')?.classList.remove('show');}
+function askFridaySundayBriefing(){
+  const wins=($('sundayWins')?.value||'').trim();
+  const next=($('sundayNext')?.value||'').trim();
+  const text=`${lastSundaySummary}${wins?`\nWins: ${wins}`:''}${next?`\nNext week intentions: ${next}`:''}`;
+  closeSundayReset();
+  if(window.DIARY75Friday?.askSundayBriefing)window.DIARY75Friday.askSundayBriefing(text);
+}
+$('sundayResetForm')?.addEventListener('submit',e=>{
+  e.preventDefault();
+  const wins=($('sundayWins')?.value||'').trim();
+  const letGo=($('sundayLetGo')?.value||'').trim();
+  const next=($('sundayNext')?.value||'').trim();
+  const body=`${lastSundaySummary}\n\nWins:\n${wins||'—'}\n\nLetting go of:\n${letGo||'—'}\n\nTop 3 for next week:\n${next||'—'}`;
+  data.journal.push({id:uid(),title:`Sunday Reset · ${fmt(today())}`,body,mood:'Reflective',tags:['sunday-reset','weekly-review'],date:today(),created:new Date().toISOString()});
+  e.target.reset();closeSundayReset();save();toast('Sunday Reset saved to your Journal. ♡');
+});
 function playGentleChime(){
   try{
     const Ctx=window.AudioContext||window.webkitAudioContext;if(!Ctx)return;
@@ -2061,17 +2566,17 @@ function openKeepsakeModal(){
   $('keepsakeModal')?.classList.add('show');
 }
 function closeKeepsakeModal(){$('keepsakeModal')?.classList.remove('show');}
-function resetKeepsake(){localStorage.removeItem(KEEPSAKE_KEY);renderKeepsake();closeKeepsakeModal();toast('Keepsake reset to default postcard.');}
-function compressImageFile(file){
+function resetKeepsake(){localStorage.removeItem(KEEPSAKE_KEY);markExtrasDirty();renderKeepsake();closeKeepsakeModal();toast('Keepsake reset to default postcard.');}
+function compressImageFile(file,maxW=720,quality=0.78){
   return new Promise((resolve,reject)=>{
     const reader=new FileReader();
     reader.onload=ev=>{
       const img=new Image();
       img.onload=()=>{
-        const maxW=720,scale=Math.min(1,maxW/Math.max(img.width,1));
+        const scale=Math.min(1,maxW/Math.max(img.width,1));
         const c=document.createElement('canvas');c.width=Math.round(img.width*scale);c.height=Math.round(img.height*scale);
         c.getContext('2d').drawImage(img,0,0,c.width,c.height);
-        resolve(c.toDataURL('image/jpeg',0.78));
+        resolve(c.toDataURL('image/jpeg',quality));
       };
       img.onerror=()=>reject(new Error('Could not read that image.'));
       img.src=ev.target.result;
@@ -2088,14 +2593,14 @@ $('keepsakeForm')?.addEventListener('submit',async e=>{
   if(file){
     try{next.src=await compressImageFile(file);}catch(err){toast(err.message||'Image error.');return;}
   }
-  try{localStorage.setItem(KEEPSAKE_KEY,JSON.stringify(next));renderKeepsake();closeKeepsakeModal();toast('Cover keepsake updated. ♡');}
+  try{localStorage.setItem(KEEPSAKE_KEY,JSON.stringify(next));markExtrasDirty();renderKeepsake();closeKeepsakeModal();toast('Cover keepsake updated. ♡');}
   catch{toast('Image is too large for browser storage.');}
 });
 
 /* ===== Cute Pickable & Draggable Stationery Stickers on Home ===== */
 const STICKERS_KEY='diary75_stickers';
 function readStickers(){try{const v=JSON.parse(localStorage.getItem(STICKERS_KEY)||'[]');return Array.isArray(v)?v.slice(0,12):[]}catch{return []}}
-function saveStickers(list){try{localStorage.setItem(STICKERS_KEY,JSON.stringify(list.slice(0,12)))}catch{}}
+function saveStickers(list,silent=false){try{localStorage.setItem(STICKERS_KEY,JSON.stringify(list.slice(0,12)));if(!silent)markExtrasDirty();}catch{}}
 function toggleStickerTray(){
   const tray=$('stickerTray'),btn=$('stickerTrayBtn');
   if(!tray)return;
@@ -2168,6 +2673,424 @@ function quickAddAction(kind){
 }
 $('quickAddFab')?.addEventListener('click',()=>toggleQuickAdd());
 
+/* ===== Morning Briefing & Overloaded-Day Alert on Home ===== */
+function renderHomeBriefing(){
+  const box=$('homeBriefingCard');if(!box)return;
+  const h=new Date().getHours();
+  const part=h<12?'Morning briefing':h<17?'Afternoon check-in':'Evening wrap-up';
+  const tKey=today();
+  const todOpen=data.tasks.filter(t=>t.date===tKey&&!t.done);
+  const dueTodayUni=data.assessments.filter(a=>!a.done&&a.date===tKey);
+  const eventsToday=data.events.filter(e=>e.date===tKey);
+  let overloadedDay=null,overloadedCount=0;
+  for(let i=0;i<5;i++){
+    const d=addDays(tKey,i);
+    const c=data.tasks.filter(t=>t.date===d&&!t.done).length+data.events.filter(e=>e.date===d).length+data.assessments.filter(a=>a.date===d&&!a.done).length;
+    if(c>=4&&c>overloadedCount){overloadedCount=c;overloadedDay=d;}
+  }
+  const focusTop=dueTodayUni[0]?.title||todOpen[0]?.title||eventsToday[0]?.title||'Keep today light and unhurried';
+  const lead=overloadedDay
+    ? `Heads up: ${overloadedDay===tKey?'today':`${dayName(overloadedDay).slice(0,3)} ${fmt(overloadedDay)}`} looks heavy with ${overloadedCount} items.`
+    : `${todOpen.length} open task${todOpen.length===1?'':'s'} today · First focus: ${focusTop}`;
+  box.hidden=false;
+  box.classList.toggle('is-overloaded',Boolean(overloadedDay));
+  box.innerHTML=`<div class="briefing-main">
+      <div class="briefing-kicker">${overloadedDay?'✧ Gentle pace alert':'✧ '+part}</div>
+      <div class="briefing-text">${esc(lead)}</div>
+    </div>
+    ${overloadedDay?`<button type="button" class="btn small soft" onclick="askFridayRebalance('${overloadedDay}')">Rebalance with FRIDAY</button>`:''}`;
+  applyHomeLayout();
+}
+function askFridayRebalance(dayStr){
+  toggleFridayDrawer(true);
+  const full=$('fridayPrompt'),form=$('fridayForm');
+  if(full&&form){
+    full.value=`${dayStr===today()?'Today':fmt(dayStr)} looks overloaded. Please suggest which lower-priority tasks to move to lighter days this week so I can breathe.`;
+    form.requestSubmit();
+  }
+}
+
+/* ===== Gentle Water, Sleep & Cycle Wellness Check-in ===== */
+const WELLNESS_KEY='diary75_wellness';
+function readWellness(){try{const v=JSON.parse(localStorage.getItem(WELLNESS_KEY)||'{}');return v&&typeof v==='object'&&!Array.isArray(v)?v:{}}catch{return {}}}
+function saveWellnessToday(patch){
+  const all=readWellness(),k=today();
+  all[k]={...(all[k]||{}),...patch,updatedAt:Date.now()};
+  try{localStorage.setItem(WELLNESS_KEY,JSON.stringify(all));markExtrasDirty();}catch{}
+  renderWellness();
+}
+function toggleWaterCup(n){
+  const cur=Number((readWellness()[today()]||{}).water)||0;
+  saveWellnessToday({water:cur===n?n-1:n});
+}
+function renderWellness(){
+  const cupsBox=$('wellnessWaterCups'),lbl=$('wellnessWaterLabel');
+  const entry=readWellness()[today()]||{};
+  const water=Math.max(0,Math.min(8,Number(entry.water)||0));
+  if(lbl)lbl.textContent=`${water} / 8 cups`;
+  if(cupsBox){
+    cupsBox.innerHTML=Array.from({length:8},(_,i)=>{
+      const n=i+1,filled=n<=water;
+      return `<button type="button" class="water-cup${filled?' active':''}" onclick="toggleWaterCup(${n})" aria-label="Log ${n} cups of water" aria-pressed="${filled?'true':'false'}">💧</button>`;
+    }).join('');
+  }
+  document.querySelectorAll('[data-sleep]').forEach(b=>{
+    const active=b.dataset.sleep===(entry.sleep||'');
+    b.classList.toggle('active',active);
+    b.setAttribute('aria-pressed',active?'true':'false');
+  });
+  document.querySelectorAll('[data-cycle]').forEach(b=>{
+    const active=b.dataset.cycle===(entry.cycle||'');
+    b.classList.toggle('active',active);
+    b.setAttribute('aria-pressed',active?'true':'false');
+  });
+}
+document.querySelectorAll('[data-sleep]').forEach(b=>b.addEventListener('click',()=>{
+  const cur=(readWellness()[today()]||{}).sleep||'';
+  saveWellnessToday({sleep:cur===b.dataset.sleep?'':b.dataset.sleep});
+}));
+document.querySelectorAll('[data-cycle]').forEach(b=>b.addEventListener('click',()=>{
+  const cur=(readWellness()[today()]||{}).cycle||'';
+  saveWellnessToday({cycle:cur===b.dataset.cycle?'':b.dataset.cycle});
+}));
+
+/* ===== Home Card Reorder & Hide Customizer ===== */
+const HOME_LAYOUT_KEY='diary75_home_layout';
+const DEFAULT_HOME_LAYOUT={
+  order:['quick','habits','wellness','upcoming','memo','keepsake'],
+  hidden:[]
+};
+const HOME_CARD_LABELS={
+  briefing:'Morning briefing banner',
+  quick:'Quick capture',
+  habits:'Daily habits',
+  wellness:'Water, sleep & rhythm check-in',
+  upcoming:'Upcoming deadlines',
+  memo:'Desk memo',
+  keepsake:'Cover keepsake postcard',
+  week:'Weekly spread preview'
+};
+function readHomeLayout(){
+  try{
+    const parsed=JSON.parse(localStorage.getItem(HOME_LAYOUT_KEY)||'{}');
+    const validOrder=['quick','habits','wellness','upcoming','memo','keepsake'];
+    const order=Array.isArray(parsed.order)?parsed.order.filter(x=>validOrder.includes(x)):[];
+    for(const k of validOrder){if(!order.includes(k))order.push(k);}
+    const hidden=Array.isArray(parsed.hidden)?parsed.hidden.filter(x=>HOME_CARD_LABELS[x]):[];
+    return {order,hidden};
+  }catch{return {order:[...DEFAULT_HOME_LAYOUT.order],hidden:[]};}
+}
+function saveHomeLayout(layout,silent=false){
+  try{localStorage.setItem(HOME_LAYOUT_KEY,JSON.stringify(layout));if(!silent)markExtrasDirty();}catch{}
+  applyHomeLayout();
+}
+function applyHomeLayout(){
+  const layout=readHomeLayout();
+  const aside=$('homeAside');
+  if(aside){
+    for(const key of layout.order){
+      const el=aside.querySelector(`[data-home-card="${key}"]`);
+      if(el){
+        aside.appendChild(el);
+        el.hidden=layout.hidden.includes(key);
+      }
+    }
+  }
+  const briefing=$('homeBriefingCard');
+  if(briefing&&layout.hidden.includes('briefing'))briefing.hidden=true;
+  const weekSec=$('homeWeekSection');
+  if(weekSec)weekSec.hidden=layout.hidden.includes('week');
+}
+function renderHomeLayoutModal(){
+  const list=$('homeLayoutList');if(!list)return;
+  const layout=readHomeLayout();
+  const rows=[
+    ...['briefing'],
+    ...layout.order,
+    ...['week']
+  ];
+  list.innerHTML=rows.map(key=>{
+    const isAside=layout.order.includes(key);
+    const idx=layout.order.indexOf(key);
+    const visible=!layout.hidden.includes(key);
+    return `<div class="home-layout-row">
+      <label class="home-layout-check">
+        <input type="checkbox" ${visible?'checked':''} onchange="toggleHomeCardVisible('${key}',this.checked)">
+        <span>${esc(HOME_CARD_LABELS[key]||key)}</span>
+      </label>
+      ${isAside?`<div class="row-actions">
+        <button type="button" class="iconbtn" ${idx<=0?'disabled':''} onclick="moveHomeCard('${key}',-1)" aria-label="Move up">↑</button>
+        <button type="button" class="iconbtn" ${idx>=layout.order.length-1?'disabled':''} onclick="moveHomeCard('${key}',1)" aria-label="Move down">↓</button>
+      </div>`:'<span class="taskmeta">Main page</span>'}
+    </div>`;
+  }).join('');
+}
+function toggleHomeCardVisible(key,show){
+  const layout=readHomeLayout();
+  layout.hidden=show?layout.hidden.filter(x=>x!==key):[...new Set([...layout.hidden,key])];
+  saveHomeLayout(layout);renderHomeBriefing();
+}
+function moveHomeCard(key,dir){
+  const layout=readHomeLayout();
+  const i=layout.order.indexOf(key),j=i+dir;
+  if(i<0||j<0||j>=layout.order.length)return;
+  [layout.order[i],layout.order[j]]=[layout.order[j],layout.order[i]];
+  saveHomeLayout(layout);renderHomeLayoutModal();
+}
+function resetHomeLayout(){
+  saveHomeLayout({order:[...DEFAULT_HOME_LAYOUT.order],hidden:[]});
+  renderHomeBriefing();renderHomeLayoutModal();toast('Home layout reset.');
+}
+function openHomeLayoutModal(){renderHomeLayoutModal();$('homeLayoutModal')?.classList.add('show');}
+function closeHomeLayoutModal(){$('homeLayoutModal')?.classList.remove('show');}
+
+/* ===== Uni Weekly Class Timetable & Subject Folders (optional tabs) ===== */
+const TIMETABLE_KEY='diary75_timetable';
+const SUBJECT_NOTES_KEY='diary75_subject_notes';
+function readTimetable(){try{const v=JSON.parse(localStorage.getItem(TIMETABLE_KEY)||'[]');return Array.isArray(v)?v:[]}catch{return []}}
+function saveTimetable(list,silent=false){try{localStorage.setItem(TIMETABLE_KEY,JSON.stringify(list));if(!silent)markExtrasDirty();}catch{}}
+function readSubjectNotes(){try{const v=JSON.parse(localStorage.getItem(SUBJECT_NOTES_KEY)||'{}');return v&&typeof v==='object'&&!Array.isArray(v)?v:{}}catch{return {}}}
+function saveSubjectNote(subj,note){
+  const all=readSubjectNotes();all[subj]=String(note||'').slice(0,1200);
+  try{localStorage.setItem(SUBJECT_NOTES_KEY,JSON.stringify(all));markExtrasDirty();}catch{}
+}
+function switchUniTab(tab){
+  const t=['assessments','timetable','subjects'].includes(tab)?tab:'assessments';
+  document.querySelectorAll('[data-uni-tab]').forEach(b=>{
+    const on=b.dataset.uniTab===t;b.classList.toggle('active',on);b.setAttribute('aria-selected',on?'true':'false');
+  });
+  if($('uniAssessmentsPanel'))$('uniAssessmentsPanel').hidden=t!=='assessments';
+  if($('uniTimetablePanel'))$('uniTimetablePanel').hidden=t!=='timetable';
+  if($('uniSubjectsPanel'))$('uniSubjectsPanel').hidden=t!=='subjects';
+  if(t==='timetable')renderUniTimetable();
+  if(t==='subjects')renderUniSubjects();
+}
+function deleteTimetableClass(id){
+  saveTimetable(readTimetable().filter(x=>x.id!==id));
+  renderUniTimetable();renderUniSubjects();
+}
+function renderUniTimetable(){
+  const grid=$('uniTimetableGrid');if(!grid)return;
+  const list=readTimetable();
+  const days=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+  const fullNames={Mon:'Monday',Tue:'Tuesday',Wed:'Wednesday',Thu:'Thursday',Fri:'Friday',Sat:'Saturday',Sun:'Sunday'};
+  grid.innerHTML=days.map(d=>{
+    const items=list.filter(x=>x.day===d).sort((a,b)=>String(a.time||'').localeCompare(String(b.time||'')));
+    return `<article class="card timetable-day">
+      <div class="cardhead" style="margin-bottom:8px"><h3>${fullNames[d]}</h3><span class="meta-text">${items.length}</span></div>
+      ${items.map(c=>`<div class="tt-slot tone-${esc(c.color||'pink')}">
+        <div class="tt-slot-main">
+          <strong>${esc(c.subject)}</strong>
+          <div class="taskmeta">${esc(fmtTime(c.time)||c.time)}${c.room?' · '+esc(c.room):''}</div>
+        </div>
+        <button type="button" class="iconbtn" onclick="deleteTimetableClass('${safeId(c.id)}')" aria-label="Remove ${esc(c.subject)}">×</button>
+      </div>`).join('')||'<div class="taskmeta">No classes</div>'}
+    </article>`;
+  }).join('');
+}
+$('timetableForm')?.addEventListener('submit',e=>{
+  e.preventDefault();
+  const subj=($('ttSubject')?.value||'').trim(),day=$('ttDay')?.value||'Mon',time=$('ttTime')?.value||'09:00',room=($('ttRoom')?.value||'').trim(),color=$('ttColor')?.value||'pink';
+  if(!subj)return;
+  const list=readTimetable();
+  list.push({id:uid(),subject:subj,day,time,room,color});
+  saveTimetable(list);
+  e.target.reset();
+  renderUniTimetable();renderUniSubjects();
+  toast('Class added to timetable. ♡');
+});
+function renderUniSubjects(){
+  const box=$('uniSubjectsFolders');if(!box)return;
+  const names=new Set();
+  for(const a of data.assessments){if(a.subject?.trim())names.add(a.subject.trim());}
+  for(const r of data.resources){if(r.subject?.trim())names.add(r.subject.trim());}
+  for(const c of readTimetable()){if(c.subject?.trim())names.add(c.subject.trim());}
+  const notes=readSubjectNotes();
+  for(const k of Object.keys(notes)){if(notes[k]?.trim())names.add(k);}
+  const subjects=[...names].sort((a,b)=>a.localeCompare(b));
+  if(!subjects.length){
+    box.innerHTML='<div class="card empty">Add a Subject name on any Uni assessment, class or Resource to organise folders automatically.</div>';
+    return;
+  }
+  box.innerHTML=subjects.map(subj=>{
+    const items=data.assessments.filter(a=>(a.subject||'').trim()===subj);
+    const openCount=items.filter(a=>!a.done).length;
+    const classes=readTimetable().filter(c=>(c.subject||'').trim()===subj);
+    const res=data.resources.filter(r=>(r.subject||'').trim()===subj);
+    const graded=items.filter(a=>Number(a.weight)>0&&a.score!==''&&a.score!==undefined&&Number.isFinite(Number(a.score)));
+    const wSum=graded.reduce((n,a)=>n+Number(a.weight),0);
+    const avg=wSum>0?(graded.reduce((n,a)=>n+Number(a.weight)*Number(a.score),0)/wSum).toFixed(1)+'%':'';
+    return `<article class="card subject-folder">
+      <div class="cardhead" style="margin-bottom:6px">
+        <h3>⌑ ${esc(subj)}</h3>
+        ${avg?`<span class="tag-pill">${avg} avg</span>`:`<span class="meta-text">${openCount} open</span>`}
+      </div>
+      <div class="taskmeta">${items.length} assessment${items.length===1?'':'s'} · ${classes.length} class${classes.length===1?'':'es'} · ${res.length} resource${res.length===1?'':'s'}</div>
+      ${items.slice(0,3).map(a=>`<div class="folder-item">${a.done?'✓':'·'} ${esc(a.title)} <span class="meta-text">${fmt(a.date)}</span></div>`).join('')}
+      ${res.slice(0,2).map(r=>`<div class="folder-item">⌁ ${esc(r.title)}</div>`).join('')}
+      <textarea class="field folder-note" dir="auto" rows="2" placeholder="Subject notes, professor office hours, syllabus link…" oninput="saveSubjectNote('${esc(subj)}',this.value)">${esc(notes[subj]||'')}</textarea>
+    </article>`;
+  }).join('');
+}
+
+/* ===== Pinterest-style Drag-and-Drop Vision Board Collage ===== */
+const VISION_KEY='diary75_vision_board';
+function readVisionBoard(){try{const v=JSON.parse(localStorage.getItem(VISION_KEY)||'[]');return Array.isArray(v)?v.slice(0,24):[]}catch{return []}}
+function saveVisionBoard(list,silent=false){try{localStorage.setItem(VISION_KEY,JSON.stringify(list.slice(0,24)));if(!silent)markExtrasDirty();}catch{toast('Vision board storage is nearly full.')}}
+function switchGoalsTab(tab){
+  const t=tab==='vision'?'vision':'goals';
+  document.querySelectorAll('[data-goals-tab]').forEach(b=>{
+    const on=b.dataset.goalsTab===t;b.classList.toggle('active',on);b.setAttribute('aria-selected',on?'true':'false');
+  });
+  if($('goalsMainPanel'))$('goalsMainPanel').hidden=t!=='goals';
+  if($('visionBoardPanel'))$('visionBoardPanel').hidden=t!=='vision';
+  if(t==='vision')renderVisionBoard();
+}
+function addVisionTextPin(){
+  const inp=$('visionQuoteInput'),text=(inp?.value||'').trim();
+  if(!text){toast('Write an affirmation or dream first.');return;}
+  const list=readVisionBoard();
+  if(list.length>=24){toast('Remove a pin first (max 24).');return;}
+  list.push({
+    id:uid(),kind:'note',text,
+    tone:$('visionCardTone')?.value||'pink',
+    tape:$('visionTapeStyle')?.value||'pink',
+    x:Math.round(8+Math.random()*62),y:Math.round(8+Math.random()*58),
+    rot:Math.round((Math.random()*6-3)*10)/10
+  });
+  saveVisionBoard(list);
+  if(inp)inp.value='';
+  renderVisionBoard();
+}
+function deleteVisionPin(id){saveVisionBoard(readVisionBoard().filter(p=>p.id!==id));renderVisionBoard();}
+function renderVisionBoard(){
+  const canvas=$('visionBoardCanvas');if(!canvas)return;
+  const pins=readVisionBoard();
+  if(!pins.length){
+    canvas.innerHTML='<div class="vision-empty">Pin dreamy photos, quotes or soft reminders above, then drag them anywhere on your collage board. ✧</div>';
+    return;
+  }
+  canvas.innerHTML=pins.map(p=>{
+    const id=safeId(p.id),x=Math.max(2,Math.min(78,Number(p.x)||12)),y=Math.max(2,Math.min(76,Number(p.y)||12));
+    const tape=esc(p.tape||'pink'),tone=esc(p.tone||'pink'),rot=Number(p.rot)||0;
+    return `<article class="vision-pin tone-${tone}" data-pin-id="${id}" style="left:${x}%;top:${y}%;transform:rotate(${rot}deg)">
+      <span class="polaroid-tape tape-${tape}" aria-hidden="true"></span>
+      <button type="button" class="vision-pin-del" onclick="deleteVisionPin('${id}')" aria-label="Remove pin">×</button>
+      ${p.kind==='photo'&&p.src?`<img src="${esc(p.src)}" alt="${esc(p.caption||'Vision board photo')}" draggable="false">`:''}
+      ${p.text?`<p class="vision-pin-text" dir="auto">${esc(p.text)}</p>`:''}
+    </article>`;
+  }).join('');
+  canvas.querySelectorAll('.vision-pin').forEach(el=>{
+    let dragging=false,sx=0,sy=0,ox=0,oy=0,moved=false;
+    el.addEventListener('pointerdown',e=>{
+      if(e.target.closest('button'))return;
+      dragging=true;moved=false;sx=e.clientX;sy=e.clientY;
+      ox=parseFloat(el.style.left)||10;oy=parseFloat(el.style.top)||10;
+      el.setPointerCapture?.(e.pointerId);
+    });
+    el.addEventListener('pointermove',e=>{
+      if(!dragging)return;
+      const rect=canvas.getBoundingClientRect();
+      if(!rect.width||!rect.height)return;
+      const dx=((e.clientX-sx)/rect.width)*100,dy=((e.clientY-sy)/rect.height)*100;
+      if(Math.abs(e.clientX-sx)>3||Math.abs(e.clientY-sy)>3)moved=true;
+      const nx=Math.max(2,Math.min(78,ox+dx)),ny=Math.max(2,Math.min(76,oy+dy));
+      el.style.left=`${nx.toFixed(1)}%`;el.style.top=`${ny.toFixed(1)}%`;
+    });
+    el.addEventListener('pointerup',()=>{
+      if(!dragging)return;dragging=false;
+      if(!moved)return;
+      const listNow=readVisionBoard();
+      const target=listNow.find(p=>p.id===el.dataset.pinId);
+      if(target){target.x=parseFloat(el.style.left)||10;target.y=parseFloat(el.style.top)||10;saveVisionBoard(listNow);}
+    });
+  });
+}
+$('visionPhotoInput')?.addEventListener('change',async e=>{
+  const f=e.target.files?.[0];if(!f)return;
+  e.target.value='';
+  try{
+    const list=readVisionBoard();
+    if(list.length>=24){toast('Remove a pin first (max 24).');return;}
+    const src=await compressImageFile(f,520,0.72);
+    list.push({
+      id:uid(),kind:'photo',src,text:($('visionQuoteInput')?.value||'').trim(),
+      tone:$('visionCardTone')?.value||'cream',
+      tape:$('visionTapeStyle')?.value||'pink',
+      x:Math.round(8+Math.random()*60),y:Math.round(8+Math.random()*54),
+      rot:Math.round((Math.random()*6-3)*10)/10
+    });
+    saveVisionBoard(list);
+    if($('visionQuoteInput'))$('visionQuoteInput').value='';
+    renderVisionBoard();toast('Photo pinned to Vision Board. ♡');
+  }catch(err){toast(err.message||'Could not load image.');}
+});
+
+/* ===== Browser Push Reminders for Timed Events & Uni Deadlines ===== */
+const REMINDERS_KEY='diary75_reminders';
+const NOTIFIED_KEY='diary75_notified_ids';
+function readReminderPrefs(){try{const v=JSON.parse(localStorage.getItem(REMINDERS_KEY)||'{}');return {enabled:Boolean(v.enabled)}}catch{return {enabled:false}}}
+function updateRemindersUI(){
+  const prefs=readReminderPrefs();
+  const supported='Notification' in window;
+  const perm=supported?Notification.permission:'unsupported';
+  const active=prefs.enabled&&perm==='granted';
+  if($('remindersToggleBtn'))$('remindersToggleBtn').textContent=active?'Disable reminders':'Enable reminders';
+  if($('remindersStatus'))$('remindersStatus').textContent=!supported
+    ? 'Browser notifications are not supported in this browser.'
+    : active
+      ? 'Active — you will receive a gentle heads-up 15 min before timed events and on Uni deadline days.'
+      : perm==='denied'
+        ? 'Blocked in browser site settings — allow notifications for this site to turn them on.'
+        : 'Off — turn on gentle browser notifications 15 min before timed events and on Uni deadline days.';
+}
+async function toggleBrowserReminders(){
+  if(!('Notification' in window)){toast('Notifications are not supported in this browser.');return;}
+  const prefs=readReminderPrefs();
+  if(prefs.enabled&&Notification.permission==='granted'){
+    try{localStorage.setItem(REMINDERS_KEY,JSON.stringify({enabled:false}));markExtrasDirty();}catch{}
+    updateRemindersUI();toast('Browser reminders paused.');return;
+  }
+  const perm=await Notification.requestPermission();
+  if(perm==='granted'){
+    try{localStorage.setItem(REMINDERS_KEY,JSON.stringify({enabled:true}));markExtrasDirty();}catch{}
+    updateRemindersUI();toast('Browser reminders enabled. ♡');checkUpcomingReminders();
+  }else{
+    updateRemindersUI();toast('Please allow notifications in your browser settings.');
+  }
+}
+function testReminderNotification(){
+  if(!('Notification' in window)||Notification.permission!=='granted'){
+    toggleBrowserReminders();return;
+  }
+  new Notification('DIARY75 · Gentle reminder ♡',{body:'Your reminders are ready for timed events and Uni deadlines.'});
+}
+function checkUpcomingReminders(){
+  if(!('Notification' in window)||Notification.permission!=='granted'||!readReminderPrefs().enabled)return;
+  let sent={};
+  try{sent=JSON.parse(localStorage.getItem(NOTIFIED_KEY)||'{}');}catch{sent={};}
+  const now=new Date(),tKey=today(),nowMin=now.getHours()*60+now.getMinutes();
+  const fire=(key,title,body)=>{
+    if(sent[key])return;
+    sent[key]=tKey;
+    try{localStorage.setItem(NOTIFIED_KEY,JSON.stringify(sent));}catch{}
+    try{new Notification(title,{body});}catch{}
+  };
+  for(const item of [...data.events.map(e=>({...e,kind:'Event'})),...data.tasks.filter(t=>!t.done).map(t=>({...t,kind:'Task'}))]){
+    if(item.date===tKey&&item.time&&/^\d{2}:\d{2}$/.test(item.time)){
+      const [hh,mm]=item.time.split(':').map(Number);
+      const diff=(hh*60+mm)-nowMin;
+      if(diff>=0&&diff<=15)fire(`${item.kind}_${item.id}_${tKey}`,`DIARY75 · ${item.kind} soon`, `${item.title} at ${fmtTime(item.time)}`);
+    }
+  }
+  if(now.getHours()>=8){
+    for(const a of data.assessments.filter(x=>!x.done&&x.date===tKey)){
+      fire(`uni_${a.id}_${tKey}`,'DIARY75 · Uni deadline today',`${a.title}${a.subject?' ('+a.subject+')':''} is due today.`);
+    }
+  }
+}
+setInterval(checkUpcomingReminders,45000);
+
 /* ===== Full Backup Export & Restore (including habits, intentions, scratchpad, focus, keepsake & stickers) ===== */
 function exportData(){
   const extras={
@@ -2177,6 +3100,12 @@ function exportData(){
     focus:readFocusStats(),
     keepsake:readKeepsake(),
     stickers:readStickers(),
+    wellness:readWellness(),
+    timetable:readTimetable(),
+    subjectNotes:readSubjectNotes(),
+    visionBoard:readVisionBoard(),
+    homeLayout:readHomeLayout(),
+    reminders:readReminderPrefs(),
     theme:localStorage.getItem('diary75_theme')||'pink',
     paper:readPaperPrefs()
   };
@@ -2206,10 +3135,16 @@ $('importFile')?.addEventListener('change',async e=>{
         if(ex.focus&&typeof ex.focus==='object')try{localStorage.setItem(FOCUS_KEY,JSON.stringify(ex.focus))}catch{}
         if(ex.keepsake&&typeof ex.keepsake==='object')try{localStorage.setItem(KEEPSAKE_KEY,JSON.stringify(ex.keepsake))}catch{}
         if(Array.isArray(ex.stickers))saveStickers(ex.stickers);
+        if(ex.wellness&&typeof ex.wellness==='object')try{localStorage.setItem(WELLNESS_KEY,JSON.stringify(ex.wellness))}catch{}
+        if(Array.isArray(ex.timetable))saveTimetable(ex.timetable,true);
+        if(ex.subjectNotes&&typeof ex.subjectNotes==='object')try{localStorage.setItem(SUBJECT_NOTES_KEY,JSON.stringify(ex.subjectNotes))}catch{}
+        if(Array.isArray(ex.visionBoard))saveVisionBoard(ex.visionBoard,true);
+        if(ex.homeLayout&&typeof ex.homeLayout==='object')saveHomeLayout(ex.homeLayout,true);
+        if(ex.reminders&&typeof ex.reminders==='object')try{localStorage.setItem(REMINDERS_KEY,JSON.stringify(ex.reminders))}catch{}
         if(typeof ex.theme==='string')applyTheme(ex.theme,true);
         if(ex.paper&&typeof ex.paper==='object')applyPaperPrefs(ex.paper);
       }
-      save();renderKeepsake();renderHomeStickers();renderFocusUI();toast('Full backup restored. ♡');
+      save();renderKeepsake();renderHomeStickers();renderFocusUI();applyHomeLayout();updateRemindersUI();toast('Full backup restored. ♡');
     }
   }catch(err){alert(err.message||'That file is not a valid DIARY75 backup.')}
   e.target.value='';
@@ -2279,10 +3214,108 @@ const savedTheme=localStorage.getItem(THEME_KEY)||'pink';
 applyTheme(savedTheme,false);
 const ac=localStorage.getItem('diary75_accent');if(ac)setAccent(ac);
 if($('todaylabel'))$('todaylabel').textContent=new Date().toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric',year:'numeric'});
+/* ===== Cross-device Extras Sync Bridge for Firebase ===== */
+window.DIARY75Extras={
+  getUpdatedAt:()=>Number(localStorage.getItem('diary75_extras_updated_at')||0),
+  exportExtras:()=>({
+    habits:readHabits(),
+    intentions:readIntentions(),
+    scratchpad:(()=>{try{return localStorage.getItem(SCRATCHPAD_KEY)||''}catch{return ''}})(),
+    focus:readFocusStats(),
+    keepsake:readKeepsake(),
+    stickers:readStickers(),
+    wellness:readWellness(),
+    timetable:readTimetable(),
+    subjectNotes:readSubjectNotes(),
+    visionBoard:readVisionBoard(),
+    homeLayout:readHomeLayout(),
+    reminders:readReminderPrefs(),
+    fridayMemory:window.DIARY75Friday?.getMemory?.()||[],
+    fridayThreads:window.DIARY75Friday?.getThreads?.()||[],
+    theme:localStorage.getItem('diary75_theme')||'pink',
+    paper:readPaperPrefs()
+  }),
+  mergeExtras:remote=>{
+    if(!remote||typeof remote!=='object')return;
+    const remoteTs=Number(remote._diary75ExtrasUpdatedAt||0);
+    const localTs=Number(localStorage.getItem('diary75_extras_updated_at')||0);
+    // Always union FRIDAY memories safely across devices
+    if(Array.isArray(remote.fridayMemory)&&window.DIARY75Friday?.setMemory){
+      const cur=window.DIARY75Friday.getMemory();
+      const merged=[...new Set([...cur,...remote.fridayMemory.filter(x=>typeof x==='string'&&x.trim())])].slice(0,40);
+      window.DIARY75Friday.setMemory(merged);
+    }
+    // Always merge FRIDAY threads by newest updatedAt per id
+    if(Array.isArray(remote.fridayThreads)&&window.DIARY75Friday?.setThreads){
+      const byId=new Map();
+      for(const t of [...window.DIARY75Friday.getThreads(),...remote.fridayThreads]){
+        if(!t||!t.id)continue;
+        const prev=byId.get(t.id);
+        if(!prev||Number(t.updatedAt||0)>=Number(prev.updatedAt||0))byId.set(t.id,t);
+      }
+      window.DIARY75Friday.setThreads([...byId.values()].sort((a,b)=>Number(b.updatedAt||0)-Number(a.updatedAt||0)).slice(0,25));
+    }
+    // Merge intentions per date key by newest updatedAt
+    if(remote.intentions&&typeof remote.intentions==='object'){
+      const cur=readIntentions();
+      for(const [d,v] of Object.entries(remote.intentions)){
+        if(!cur[d]||Number(v?.updatedAt||0)>=Number(cur[d]?.updatedAt||0))cur[d]=v;
+      }
+      try{localStorage.setItem(INTENTIONS_KEY,JSON.stringify(cur));}catch{}
+      renderDailyIntention();renderMoodPixels();
+    }
+    // Merge wellness check-ins per date key by newest updatedAt
+    if(remote.wellness&&typeof remote.wellness==='object'){
+      const cur=readWellness();
+      for(const [d,v] of Object.entries(remote.wellness)){
+        if(!cur[d]||Number(v?.updatedAt||0)>=Number(cur[d]?.updatedAt||0))cur[d]=v;
+      }
+      try{localStorage.setItem(WELLNESS_KEY,JSON.stringify(cur));}catch{}
+      renderWellness();
+    }
+    // Merge habits by id unioning completed days
+    if(Array.isArray(remote.habits)){
+      const byId=new Map();
+      for(const h of [...readHabits(),...remote.habits]){
+        if(!h||!h.id)continue;
+        const prev=byId.get(h.id);
+        if(!prev)byId.set(h.id,{...h,days:{...(h.days||{})}});
+        else byId.set(h.id,{...prev,title:h.title||prev.title,days:{...(prev.days||{}),...(h.days||{})}});
+      }
+      saveHabits([...byId.values()],true);renderHabits();
+    }
+    // Merge focus stats taking max count per date
+    if(remote.focus&&typeof remote.focus==='object'){
+      const cur=readFocusStats();
+      for(const [d,c] of Object.entries(remote.focus))cur[d]=Math.max(Number(cur[d])||0,Number(c)||0);
+      try{localStorage.setItem(FOCUS_KEY,JSON.stringify(cur));}catch{}
+      renderFocusUI();
+    }
+    // Last-write-wins for scratchpad, keepsake, stickers, timetable, subjectNotes, visionBoard, homeLayout, theme, paper
+    if(remoteTs>=localTs){
+      if(typeof remote.scratchpad==='string')try{localStorage.setItem(SCRATCHPAD_KEY,remote.scratchpad);if(scratchpadEl)scratchpadEl.value=remote.scratchpad;}catch{}
+      if(remote.keepsake&&typeof remote.keepsake==='object')try{localStorage.setItem(KEEPSAKE_KEY,JSON.stringify(remote.keepsake));renderKeepsake();}catch{}
+      if(Array.isArray(remote.stickers)){saveStickers(remote.stickers,true);renderHomeStickers();}
+      if(Array.isArray(remote.timetable)){saveTimetable(remote.timetable,true);renderUniTimetable();}
+      if(remote.subjectNotes&&typeof remote.subjectNotes==='object')try{localStorage.setItem(SUBJECT_NOTES_KEY,JSON.stringify(remote.subjectNotes));renderUniSubjects();}catch{}
+      if(Array.isArray(remote.visionBoard)){saveVisionBoard(remote.visionBoard,true);renderVisionBoard();}
+      if(remote.homeLayout&&typeof remote.homeLayout==='object')saveHomeLayout(remote.homeLayout,true);
+      if(typeof remote.theme==='string')applyTheme(remote.theme,true);
+      if(remote.paper&&typeof remote.paper==='object')applyPaperPrefs(remote.paper);
+      try{localStorage.setItem('diary75_extras_updated_at',String(remoteTs));}catch{}
+    }
+  }
+};
+
 renderAll();
 renderFocusUI();
 renderKeepsake();
 renderHomeStickers();
+renderMoodPixels();
+applyHomeLayout();
+applyJournalLockUI();
+updateRemindersUI();
+checkUpcomingReminders();
 if('serviceWorker' in navigator && location.protocol!=='file:'){window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));}
 </script>
 <script src="./weekly-planner.js"></script>

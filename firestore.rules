@@ -12,7 +12,8 @@ service cloud.firestore {
           'assessments',
           'goals',
           'workouts',
-          'resources'
+          'resources',
+          'extras'
         ];
     }
   }
