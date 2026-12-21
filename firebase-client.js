@@ -152,7 +152,7 @@ async function pullCloud() {
   for (const name of COLLECTIONS) {
     const snap = await getDocs(collection(db, 'users', user.uid, remoteName(name)));
     const cloudRows = snap.docs.map(d => {
-      const value = d.data();
+    const value = normalizeFirestoreData(d.data());
       if (value._diary75Deleted) return { id: d.id, _deleted: true, updatedAt: Number(value._diary75UpdatedAt || 0) };
       const updatedAt = Number(value._diary75UpdatedAt || value.updatedAt || 0);
       delete value._diary75UpdatedAt;
