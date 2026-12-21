@@ -84,7 +84,7 @@ test("mobile drawer exposes Workouts, Resources and Settings on small screens", 
 
 test("upcoming deadlines on Home exclude completed assessments and service worker cache is bumped", () => {
   assert.match(html, /data\.assessments\.filter\(a=>!a\.done\)/);
-  assert.match(sw, /diary75-shell-v24/);
+  assert.match(sw, /diary75-shell-v25/);
   assert.match(sw, /request\.mode === "navigate"/);
   assert.ok(sw.includes("./assets/pink-porsche.jpg"), "Service worker missing pink-porsche.jpg");
   for (const asset of ["./stationery.css", "./weekly-planner.js", "./firebase-client.js", "./friday-client.js"]) {
@@ -315,7 +315,7 @@ test("full backup extras, print spreads, Journal reflect/to-task, subtasks, time
 
   // Smarter FRIDAY (adaptive fast thinking_level, followUps, rich safe markdown, save to journal)
   assert.match(srv, /thinking_level:\s*thinkingLevel/);
-  assert.match(srv, /thinkingLevel\s*=\s*needsDeeperThinking\s*\?\s*['"]low['"]\s*:\s*['"]minimal['"]/);
+  assert.match(srv, /thinkingLevel\s*=.*['"]minimal['"]/);
   assert.match(srv, /followUps/);
   assert.match(srv, /18000/);
   assert.match(friday, /function renderFridayMarkdown/);
@@ -468,5 +468,34 @@ test("Pass 6: FRIDAY access lock, Firebase ID token verification, cross-device l
   assert.match(friday, /diary75_friday_memory_\$\{/);
   assert.match(friday, /DIARY75Sync\?\.pushExtrasNow/);
   assert.match(friday, /speechSynthesis/);
+});
+
+test("Pass 7: Gemini AI voice (/api/friday/speak), Hey FRIDAY wake word, Talk mode, cross-device voice prefs, and sharper helium routing", () => {
+  const srv = fs.readFileSync(path.join(root, "server.js"), "utf8");
+  const friday = fs.readFileSync(path.join(root, "friday-client.js"), "utf8");
+
+  assert.match(srv, /\/api\/friday\/speak/);
+  assert.match(srv, /gemini-3\.8-flash-lite-tts/);
+  assert.match(srv, /apiVersion:\s*'v1beta'/);
+  assert.match(srv, /gemini-helium/);
+  assert.match(srv, /localHour/);
+  assert.match(srv, /voiceMode/);
+  assert.match(srv, /SPOKEN VOICE MODE IS ACTIVE/);
+
+  assert.match(html, /id="fridayVoiceSelect"/);
+  assert.match(html, /id="fridayWakeToggle"/);
+  assert.match(html, /id="fridayVoiceLoopBtn"/);
+  assert.match(html, /id="fridayQuickTalkBtn"/);
+  assert.match(html, /id="fridayWakeArmBtn"/);
+  assert.match(html, /fridayVoicePrefs/);
+
+  assert.match(friday, /\/api\/friday\/speak/);
+  assert.match(friday, /function parseWakeTranscript/);
+  assert.match(friday, /function startTalkTurn/);
+  assert.match(friday, /function startWakeRecognition/);
+  assert.match(friday, /function playWakeChime/);
+  assert.match(friday, /▶ Listen/);
+  assert.match(friday, /getVoicePrefs/);
+  assert.match(friday, /snippets:/);
 });
 

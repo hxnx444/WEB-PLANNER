@@ -778,6 +778,19 @@ button{cursor:pointer;min-height:44px}
             <button type="button" class="chip-btn" data-friday-mode="gentle">Soft &amp; cozy</button>
             <button type="button" class="chip-btn" data-friday-mode="direct">Real talk</button>
           </div>
+          <div class="friday-voice-bar" aria-label="FRIDAY voice and wake word">
+            <select class="field friday-voice-select" id="fridayVoiceSelect" aria-label="FRIDAY voice">
+              <option value="Kore">Kore · Warm bestie</option>
+              <option value="Zephyr">Zephyr · Soft &amp; airy</option>
+              <option value="Puck">Puck · Upbeat &amp; playful</option>
+              <option value="Charon">Charon · Calm &amp; grounded</option>
+              <option value="Fenrir">Fenrir · Bold &amp; direct</option>
+            </select>
+            <button type="button" class="btn small soft friday-wake-btn" id="fridayWakeToggle" aria-pressed="false" title="Listen for &quot;Hey FRIDAY&quot; or &quot;Hey FRIDAY, wake up&quot;">🎙️ Hey FRIDAY</button>
+            <button type="button" class="btn small soft friday-talk-btn" id="fridayVoiceLoopBtn" aria-pressed="false" title="Have a continuous spoken conversation with FRIDAY">💬 Talk to me</button>
+            <button type="button" class="btn small primary" id="fridayWakeArmBtn" hidden>Tap to arm mic</button>
+            <span class="friday-wake-status" id="fridayWakeStatus">Say “Hey FRIDAY” or “Hey FRIDAY, wake up” when armed</span>
+          </div>
           <div id="fridayMessages" class="friday-messages" aria-live="polite">
             <div class="friday-msg friday-msg-assistant">
               <strong>FRIDAY</strong>
@@ -1020,6 +1033,7 @@ button{cursor:pointer;min-height:44px}
       <div class="taskmeta" id="fridayQuickStatus">Ready to help across your planner</div>
     </div>
     <div class="row-actions">
+      <button type="button" class="btn small soft friday-talk-btn" id="fridayQuickTalkBtn" aria-pressed="false" title="Talk hands-free with FRIDAY">💬 Talk</button>
       <button type="button" class="textaction" onclick="toggleFridayDrawer(false);go('friday')">Full desk</button>
       <button type="button" class="iconbtn" id="fridayQuickClose" aria-label="Close FRIDAY drawer">✕</button>
     </div>
@@ -3258,6 +3272,7 @@ window.DIARY75Extras={
     fridayMemoryMeta:window.DIARY75Friday?.getMemoryMeta?.()||{},
     fridayThreads:window.DIARY75Friday?.getThreads?.()||[],
     fridayDeletedThreads:window.DIARY75Friday?.getDeletedThreads?.()||{},
+    fridayVoicePrefs:window.DIARY75Friday?.getVoicePrefs?.()||{},
     theme:localStorage.getItem('diary75_theme')||'pink',
     paper:readPaperPrefs()
   }),
@@ -3305,6 +3320,9 @@ window.DIARY75Extras={
         if(!prev||Number(t.updatedAt||0)>=Number(prev.updatedAt||0))byId.set(t.id,t);
       }
       window.DIARY75Friday.setThreads([...byId.values()].sort((a,b)=>Number(b.updatedAt||0)-Number(a.updatedAt||0)).slice(0,25),true);
+    }
+    if(remote.fridayVoicePrefs&&typeof remote.fridayVoicePrefs==='object'&&window.DIARY75Friday?.setVoicePrefs){
+      window.DIARY75Friday.setVoicePrefs(remote.fridayVoicePrefs,true);
     }
     // Merge intentions per date key by newest updatedAt
     if(remote.intentions&&typeof remote.intentions==='object'){

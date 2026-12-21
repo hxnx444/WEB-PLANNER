@@ -553,26 +553,37 @@ function buildMsgEl(who, text, time = nowTime()) {
     body.setAttribute('dir', 'auto');
     body.innerHTML = renderFridayMarkdown(text);
     el.append(body);
-    if (text && text.length > 20) {
+    if (text && text.trim()) {
       const actions = document.createElement('div');
       actions.className = 'friday-msg-actions';
-      const copyBtn = document.createElement('button');
-      copyBtn.type = 'button';
-      copyBtn.className = 'friday-mini-act';
-      copyBtn.textContent = 'Copy';
-      copyBtn.addEventListener('click', () => {
-        navigator.clipboard?.writeText(text).then(() => { copyBtn.textContent = 'Copied!'; setTimeout(() => { copyBtn.textContent = 'Copy'; }, 1400); }).catch(() => {});
+      const listenBtn = document.createElement('button');
+      listenBtn.type = 'button';
+      listenBtn.className = 'friday-mini-act';
+      listenBtn.textContent = '▶ Listen';
+      listenBtn.addEventListener('click', () => {
+        unlockAudioPlayer();
+        speakFridayReply(text, true, listenBtn);
       });
-      const jBtn = document.createElement('button');
-      jBtn.type = 'button';
-      jBtn.className = 'friday-mini-act';
-      jBtn.textContent = '＋ Save to Journal';
-      jBtn.addEventListener('click', () => {
-        saveFridayReplyToJournal(text);
-        jBtn.textContent = 'Saved ✓';
-        jBtn.disabled = true;
-      });
-      actions.append(copyBtn, jBtn);
+      actions.append(listenBtn);
+      if (text.length > 20) {
+        const copyBtn = document.createElement('button');
+        copyBtn.type = 'button';
+        copyBtn.className = 'friday-mini-act';
+        copyBtn.textContent = 'Copy';
+        copyBtn.addEventListener('click', () => {
+          navigator.clipboard?.writeText(text).then(() => { copyBtn.textContent = 'Copied!'; setTimeout(() => { copyBtn.textContent = 'Copy'; }, 1400); }).catch(() => {});
+        });
+        const jBtn = document.createElement('button');
+        jBtn.type = 'button';
+        jBtn.className = 'friday-mini-act';
+        jBtn.textContent = '＋ Save to Journal';
+        jBtn.addEventListener('click', () => {
+          saveFridayReplyToJournal(text);
+          jBtn.textContent = 'Saved ✓';
+          jBtn.disabled = true;
+        });
+        actions.append(copyBtn, jBtn);
+      }
       el.append(actions);
     }
   }
@@ -666,9 +677,10 @@ function syncAuthGate() {
     if ($f('fridayMemoryList')) $f('fridayMemoryList').innerHTML = '';
     if ($f('fridayContext')) $f('fridayContext').innerHTML = '';
     if ($f('fridayAnalytics')) $f('fridayAnalytics').innerHTML = '';
-    try { window.speechSynthesis?.cancel?.(); } catch {}
+    stopAllVoiceEngines();
   }
   syncSpeakButtonUI();
+  syncVoiceControlsUI();
   updateFridayStatus();
 }
 
@@ -1485,8 +1497,93 @@ $f('fridayClear')?.addEventListener('click', () => {
   restoreHistory();
 });
 
+const voicePrefsKey = () => `diary75_friday_voice_prefs_${window.DIARY75?.getUid?.() || 'signed-out'}`;
+const VALID_VOICES = ['Kore', 'Zephyr', 'Puck', 'Charon', 'Fenrir'];
+const fridayAudio = typeof Audio !== 'undefined' ? new Audio() : null;
+let sharedAudioCtx = null;
+let activeSpeakAbort = null;
+let isFridaySpeaking = false;
+let wakeRecognition = null;
+let wakeRuntimeArmed = false;
+let talkRecognition = null;
+let talkLoopActive = false;
+let nextVoiceTurnFlag = false;
+
+function readVoicePrefs() {
+  const fallback = { voice: 'Kore', speakReplies: false, wakeWordEnabled: false, updatedAt: 0 };
+  if (!isSignedIn()) return fallback;
+  try {
+    const v = JSON.parse(localStorage.getItem(voicePrefsKey()) || '{}');
+    const legacySpeak = localStorage.getItem(speakKey()) === 'true';
+    return {
+      voice: VALID_VOICES.includes(v.voice) ? v.voice : 'Kore',
+      speakReplies: typeof v.speakReplies === 'boolean' ? v.speakReplies : legacySpeak,
+      wakeWordEnabled: Boolean(v.wakeWordEnabled),
+      updatedAt: Number(v.updatedAt) || 0
+    };
+  } catch {
+    return fallback;
+  }
+}
+function saveVoicePrefs(patch, silent = false) {
+  if (!isSignedIn()) return readVoicePrefs();
+  const cur = readVoicePrefs();
+  const next = {
+    voice: VALID_VOICES.includes(patch?.voice) ? patch.voice : cur.voice,
+    speakReplies: typeof patch?.speakReplies === 'boolean' ? patch.speakReplies : cur.speakReplies,
+    wakeWordEnabled: typeof patch?.wakeWordEnabled === 'boolean' ? patch.wakeWordEnabled : cur.wakeWordEnabled,
+    updatedAt: patch?.updatedAt !== undefined ? Number(patch.updatedAt) : Date.now()
+  };
+  try {
+    localStorage.setItem(voicePrefsKey(), JSON.stringify(next));
+    localStorage.setItem(speakKey(), next.speakReplies ? 'true' : 'false');
+  } catch {}
+  syncSpeakButtonUI();
+  syncVoiceControlsUI();
+  if (!silent) {
+    window.dispatchEvent(new CustomEvent('diary75:extras-changed'));
+    window.DIARY75Sync?.pushExtrasNow?.();
+  }
+  return next;
+}
+
+function unlockAudioPlayer() {
+  try {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (AC) {
+      if (!sharedAudioCtx) sharedAudioCtx = new AC();
+      if (sharedAudioCtx.state === 'suspended') sharedAudioCtx.resume().catch(() => {});
+    }
+  } catch {}
+}
+
+function playWakeChime() {
+  try {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    if (!sharedAudioCtx) sharedAudioCtx = new AC();
+    if (sharedAudioCtx.state === 'suspended') sharedAudioCtx.resume().catch(() => {});
+    const now = sharedAudioCtx.currentTime;
+    const playTone = (freq, start, dur) => {
+      const osc = sharedAudioCtx.createOscillator();
+      const gain = sharedAudioCtx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, now + start);
+      gain.gain.setValueAtTime(0.0001, now + start);
+      gain.gain.exponentialRampToValueAtTime(0.11, now + start + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + start + dur);
+      osc.connect(gain);
+      gain.connect(sharedAudioCtx.destination);
+      osc.start(now + start);
+      osc.stop(now + start + dur + 0.02);
+    };
+    playTone(784, 0, 0.14);
+    playTone(1046.5, 0.11, 0.2);
+  } catch {}
+}
+
 function isSpeakEnabled() {
-  return isSignedIn() && localStorage.getItem(speakKey()) === 'true';
+  return isSignedIn() && readVoicePrefs().speakReplies;
 }
 function syncSpeakButtonUI() {
   const btn = $f('fridaySpeakToggle');
@@ -1496,31 +1593,401 @@ function syncSpeakButtonUI() {
   btn.setAttribute('aria-pressed', on ? 'true' : 'false');
   btn.textContent = on ? '🔊 Speaking' : '🔈 Speak';
 }
-function speakFridayReply(text) {
-  if (!isSpeakEnabled() || typeof window.speechSynthesis === 'undefined') return;
+
+function syncVoiceControlsUI() {
+  const prefs = readVoicePrefs();
+  const signedIn = isSignedIn();
+  const sel = $f('fridayVoiceSelect');
+  if (sel) sel.value = prefs.voice;
+  const wakeBtn = $f('fridayWakeToggle');
+  const armBtn = $f('fridayWakeArmBtn');
+  const wakeStatus = $f('fridayWakeStatus');
+  const fab = $f('fridayFab');
+  const SR = typeof window !== 'undefined' && (window.SpeechRecognition || window.webkitSpeechRecognition);
+
+  if (wakeBtn) {
+    const active = signedIn && prefs.wakeWordEnabled && wakeRuntimeArmed;
+    wakeBtn.classList.toggle('is-armed', active);
+    wakeBtn.setAttribute('aria-pressed', prefs.wakeWordEnabled ? 'true' : 'false');
+    wakeBtn.textContent = active ? '🎙️ Listening: "Hey FRIDAY"' : prefs.wakeWordEnabled ? '🎙️ Hey FRIDAY (On)' : '🎙️ Hey FRIDAY';
+  }
+  if (armBtn) {
+    armBtn.hidden = !(signedIn && prefs.wakeWordEnabled && !wakeRuntimeArmed && SR);
+  }
+  if (fab) {
+    fab.classList.toggle('is-wake-listening', signedIn && (wakeRuntimeArmed || talkLoopActive));
+  }
+  if (wakeStatus) {
+    if (!SR) wakeStatus.textContent = 'Voice wake requires Chrome/Edge/Safari Speech API';
+    else if (talkLoopActive) wakeStatus.textContent = isFridaySpeaking ? 'FRIDAY is speaking…' : 'Listening to you — speak naturally';
+    else if (prefs.wakeWordEnabled && wakeRuntimeArmed) wakeStatus.textContent = 'Armed · say “Hey FRIDAY” or “Hey FRIDAY, wake up”';
+    else if (prefs.wakeWordEnabled) wakeStatus.textContent = 'Synced on · tap “Tap to arm mic” on this device';
+    else wakeStatus.textContent = 'Say “Hey FRIDAY” or “Hey FRIDAY, wake up” when armed';
+  }
+  ['fridayVoiceLoopBtn', 'fridayQuickTalkBtn'].forEach(id => {
+    const b = $f(id);
+    if (!b) return;
+    b.classList.toggle('is-talking', signedIn && talkLoopActive);
+    b.setAttribute('aria-pressed', talkLoopActive ? 'true' : 'false');
+    if (id === 'fridayVoiceLoopBtn') b.textContent = talkLoopActive ? '■ Stop talking' : '💬 Talk to me';
+    else b.textContent = talkLoopActive ? '■ Stop' : '💬 Talk';
+  });
+}
+
+function stopFridayVoice() {
+  if (activeSpeakAbort) { try { activeSpeakAbort.abort(); } catch {} activeSpeakAbort = null; }
+  if (fridayAudio) {
+    try { fridayAudio.pause(); fridayAudio.currentTime = 0; } catch {}
+  }
+  try { window.speechSynthesis?.cancel?.(); } catch {}
+  isFridaySpeaking = false;
+}
+
+function pauseWakeRecognition() {
+  if (wakeRecognition) {
+    try { wakeRecognition.onend = null; wakeRecognition.onerror = null; wakeRecognition.abort(); } catch {}
+    wakeRecognition = null;
+  }
+}
+
+function stopAllVoiceEngines() {
+  talkLoopActive = false;
+  wakeRuntimeArmed = false;
+  pauseWakeRecognition();
+  if (talkRecognition) {
+    try { talkRecognition.onend = null; talkRecognition.onerror = null; talkRecognition.abort(); } catch {}
+    talkRecognition = null;
+  }
+  stopFridayVoice();
+}
+
+function cleanSpeechText(raw) {
+  return String(raw || '')
+    .replace(/\n*_Memory synced:[\s\S]*$/i, '')
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+    .replace(/[*_`#>]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 950);
+}
+
+function resumeListeningAfterSpeech() {
+  isFridaySpeaking = false;
+  syncVoiceControlsUI();
+  if (!isSignedIn()) return;
+  if (talkLoopActive) {
+    setTimeout(() => { if (talkLoopActive && !isFridaySpeaking && !isSending) startTalkTurn(); }, 320);
+  } else if (readVoicePrefs().wakeWordEnabled && wakeRuntimeArmed) {
+    setTimeout(() => { if (readVoicePrefs().wakeWordEnabled && wakeRuntimeArmed && !isFridaySpeaking && !talkLoopActive) startWakeRecognition(); }, 350);
+  }
+}
+
+async function speakFridayReply(text, forceSpeak = false, triggerBtn = null) {
+  if (!isSignedIn()) return;
+  if (!forceSpeak && !isSpeakEnabled() && !talkLoopActive) return;
+  const clean = cleanSpeechText(text);
+  if (!clean) { resumeListeningAfterSpeech(); return; }
+
+  stopFridayVoice();
+  pauseWakeRecognition();
+  isFridaySpeaking = true;
+  syncVoiceControlsUI();
+
+  const origLabel = triggerBtn?.textContent;
+  if (triggerBtn) { triggerBtn.disabled = true; triggerBtn.textContent = '🔊…'; }
+
+  const finish = () => {
+    if (triggerBtn) { triggerBtn.disabled = false; triggerBtn.textContent = origLabel || '▶ Listen'; }
+    resumeListeningAfterSpeech();
+  };
+
+  // Prefer natural Gemini TTS audio across all devices
+  if (builtInAiReady && navigator.onLine !== false && window.DIARY75?.getIdToken && fridayAudio) {
+    try {
+      activeSpeakAbort = new AbortController();
+      const token = await window.DIARY75.getIdToken();
+      const prefs = readVoicePrefs();
+      const resp = await fetch('/api/friday/speak', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization:`Bearer ${token}` },
+        body: JSON.stringify({ text: clean, voice: prefs.voice, decisionMode: readDecisionMode() }),
+        signal: activeSpeakAbort.signal
+      });
+      if (resp.ok) {
+        const data = await resp.json();
+        if (data?.audioBase64) {
+          fridayAudio.src = `data:${data.mimeType || 'audio/wav'};base64,${data.audioBase64}`;
+          fridayAudio.onended = finish;
+          fridayAudio.onerror = () => speakBrowserFallback(clean, finish);
+          await fridayAudio.play();
+          return;
+        }
+      }
+    } catch (err) {
+      if (err?.name === 'AbortError') {
+        if (triggerBtn) { triggerBtn.disabled = false; triggerBtn.textContent = origLabel || '▶ Listen'; }
+        isFridaySpeaking = false;
+        syncVoiceControlsUI();
+        return;
+      }
+    } finally {
+      activeSpeakAbort = null;
+    }
+  }
+  speakBrowserFallback(clean, finish);
+}
+
+function speakBrowserFallback(clean, onDone) {
+  if (typeof window.speechSynthesis === 'undefined') { onDone?.(); return; }
   try {
-    const clean = String(text || '')
-      .replace(/\n*_Memory synced:[\s\S]*$/i, '')
-      .replace(/```[\s\S]*?```/g, ' ')
-      .replace(/[*_`#>]/g, ' ')
-      .replace(/\s+/g, ' ')
-      .trim()
-      .slice(0, 600);
-    if (!clean) return;
     window.speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(clean);
-    u.rate = 1.03;
+    u.rate = 1.02;
+    u.onend = () => onDone?.();
+    u.onerror = () => onDone?.();
     window.speechSynthesis.speak(u);
-  } catch {}
+  } catch {
+    onDone?.();
+  }
+}
+
+function parseWakeTranscript(rawText) {
+  const t = String(rawText || '').trim();
+  if (!t) return null;
+  const m1 = t.match(/(?:^|\b)(?:hey|hi|ok(?:ay)?|yo)\s+friday(?:\s*,?\s*(?:please\s+)?wake\s+up)?\b[,\s:.!?-]*(.*)$/i);
+  if (m1) return { remainder: (m1[1] || '').trim() };
+  const m2 = t.match(/(?:^|\b)(?:friday\s*,?\s*wake\s+up|wake\s+up\s*,?\s*friday)\b[,\s:.!?-]*(.*)$/i);
+  if (m2) return { remainder: (m2[1] || '').trim() };
+  return null;
+}
+
+function ensureFridayVisibleForVoice() {
+  const fridayPage = $f('page-friday');
+  const onFullPage = fridayPage && fridayPage.classList.contains('active');
+  if (!onFullPage && typeof window.toggleFridayDrawer === 'function') {
+    window.toggleFridayDrawer(true);
+  }
+}
+
+function isStopVoicePhrase(text) {
+  return /\b(stop listening|go to sleep|bye friday|goodbye friday|stop talking|that'?s all friday)\b/i.test(String(text || '').trim());
+}
+
+function submitVoicePromptToFriday(spokenText) {
+  const text = String(spokenText || '').trim();
+  if (!text) return;
+  if (isStopVoicePhrase(text)) {
+    talkLoopActive = false;
+    syncVoiceControlsUI();
+    speakFridayReply("Okay, resting until you say Hey FRIDAY!", true);
+    return;
+  }
+  const full = $f('fridayPrompt');
+  const form = $f('fridayForm');
+  if (full && form) {
+    nextVoiceTurnFlag = true;
+    full.value = text;
+    form.requestSubmit();
+  }
+}
+
+function startTalkTurn() {
+  if (!isSignedIn() || !talkLoopActive || isFridaySpeaking || isSending) return;
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) {
+    talkLoopActive = false;
+    syncVoiceControlsUI();
+    if (typeof window.toast === 'function') window.toast('Speech recognition is not supported in this browser.');
+    return;
+  }
+  pauseWakeRecognition();
+  if (talkRecognition) {
+    try { talkRecognition.onend = null; talkRecognition.abort(); } catch {}
+    talkRecognition = null;
+  }
+  const rec = new SR();
+  talkRecognition = rec;
+  rec.lang = navigator.language || 'en-US';
+  rec.interimResults = true;
+  rec.continuous = false;
+  let captured = '';
+  let sent = false;
+
+  rec.onresult = ev => {
+    let txt = '';
+    for (let i = 0; i < ev.results.length; i++) txt += ev.results[i][0].transcript + ' ';
+    captured = txt.trim();
+    const q = $f('fridayQuickPrompt'), f = $f('fridayPrompt');
+    if (q) q.value = captured;
+    if (f) f.value = captured;
+    if (ev.results[ev.results.length - 1]?.isFinal && captured && !sent) {
+      sent = true;
+      try { rec.stop(); } catch {}
+      if (q) q.value = '';
+      submitVoicePromptToFriday(captured);
+    }
+  };
+  rec.onerror = ev => {
+    talkRecognition = null;
+    if (ev?.error === 'not-allowed' || ev?.error === 'service-not-allowed') {
+      talkLoopActive = false;
+      syncVoiceControlsUI();
+      if (typeof window.toast === 'function') window.toast('Allow microphone access to talk with FRIDAY.');
+    }
+  };
+  rec.onend = () => {
+    talkRecognition = null;
+    if (!sent && captured && talkLoopActive) {
+      sent = true;
+      const q = $f('fridayQuickPrompt');
+      if (q) q.value = '';
+      submitVoicePromptToFriday(captured);
+      return;
+    }
+    if (!sent && talkLoopActive && !isFridaySpeaking && !isSending) {
+      setTimeout(() => { if (talkLoopActive && !isFridaySpeaking && !isSending) startTalkTurn(); }, 450);
+    } else if (!talkLoopActive && readVoicePrefs().wakeWordEnabled && wakeRuntimeArmed) {
+      startWakeRecognition();
+    }
+  };
+  try {
+    syncVoiceControlsUI();
+    rec.start();
+  } catch {
+    talkRecognition = null;
+  }
+}
+
+function startWakeRecognition() {
+  if (!isSignedIn() || !readVoicePrefs().wakeWordEnabled || !wakeRuntimeArmed || isFridaySpeaking || talkLoopActive) return;
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) return;
+  pauseWakeRecognition();
+  const rec = new SR();
+  wakeRecognition = rec;
+  rec.lang = navigator.language || 'en-US';
+  rec.interimResults = true;
+  rec.continuous = true;
+  let triggered = false;
+
+  rec.onresult = ev => {
+    if (triggered || isFridaySpeaking || talkLoopActive) return;
+    for (let i = ev.resultIndex; i < ev.results.length; i++) {
+      const seg = ev.results[i][0]?.transcript || '';
+      const hit = parseWakeTranscript(seg);
+      if (hit) {
+        triggered = true;
+        try { rec.onend = null; rec.abort(); } catch {}
+        wakeRecognition = null;
+        playWakeChime();
+        ensureFridayVisibleForVoice();
+        if (hit.remainder && hit.remainder.length > 2 && !/^(wake up|please)$/i.test(hit.remainder)) {
+          talkLoopActive = true;
+          syncVoiceControlsUI();
+          submitVoicePromptToFriday(hit.remainder);
+        } else {
+          talkLoopActive = true;
+          syncVoiceControlsUI();
+          speakFridayReply("Hey, I'm up! Talk to me—what's going on?", true);
+        }
+        break;
+      }
+    }
+  };
+  rec.onerror = ev => {
+    wakeRecognition = null;
+    if (ev?.error === 'not-allowed' || ev?.error === 'service-not-allowed') {
+      wakeRuntimeArmed = false;
+      saveVoicePrefs({ wakeWordEnabled: false }, false);
+      if (typeof window.toast === 'function') window.toast('Allow microphone permission to use "Hey FRIDAY".');
+    }
+  };
+  rec.onend = () => {
+    wakeRecognition = null;
+    if (!triggered && isSignedIn() && readVoicePrefs().wakeWordEnabled && wakeRuntimeArmed && !isFridaySpeaking && !talkLoopActive) {
+      setTimeout(startWakeRecognition, 450);
+    }
+  };
+  try {
+    rec.start();
+    syncVoiceControlsUI();
+  } catch {
+    wakeRecognition = null;
+    wakeRuntimeArmed = false;
+    syncVoiceControlsUI();
+  }
 }
 
 $f('fridaySpeakToggle')?.addEventListener('click', () => {
   if (!isSignedIn()) return;
+  unlockAudioPlayer();
   const next = !isSpeakEnabled();
-  try { localStorage.setItem(speakKey(), next ? 'true' : 'false'); } catch {}
-  if (!next) { try { window.speechSynthesis?.cancel?.(); } catch {} }
-  syncSpeakButtonUI();
+  saveVoicePrefs({ speakReplies: next });
+  if (!next) stopFridayVoice();
 });
+
+$f('fridayVoiceSelect')?.addEventListener('change', e => {
+  if (!isSignedIn()) return;
+  unlockAudioPlayer();
+  saveVoicePrefs({ voice: e.target.value });
+  speakFridayReply("Hey! This is my voice now—how do I sound?", true);
+});
+
+$f('fridayWakeToggle')?.addEventListener('click', () => {
+  if (!isSignedIn()) return;
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) {
+    if (typeof window.toast === 'function') window.toast('Wake-word listening requires Speech Recognition support in this browser.');
+    return;
+  }
+  unlockAudioPlayer();
+  const cur = readVoicePrefs().wakeWordEnabled;
+  if (cur && wakeRuntimeArmed) {
+    wakeRuntimeArmed = false;
+    pauseWakeRecognition();
+    saveVoicePrefs({ wakeWordEnabled: false });
+  } else {
+    wakeRuntimeArmed = true;
+    saveVoicePrefs({ wakeWordEnabled: true });
+    playWakeChime();
+    startWakeRecognition();
+  }
+});
+
+$f('fridayWakeArmBtn')?.addEventListener('click', () => {
+  if (!isSignedIn()) return;
+  unlockAudioPlayer();
+  wakeRuntimeArmed = true;
+  playWakeChime();
+  startWakeRecognition();
+  syncVoiceControlsUI();
+});
+
+function handleTalkToggle() {
+  if (!isSignedIn()) return;
+  unlockAudioPlayer();
+  if (talkLoopActive) {
+    talkLoopActive = false;
+    if (talkRecognition) { try { talkRecognition.onend = null; talkRecognition.abort(); } catch {} talkRecognition = null; }
+    stopFridayVoice();
+    syncVoiceControlsUI();
+    if (readVoicePrefs().wakeWordEnabled && wakeRuntimeArmed) startWakeRecognition();
+  } else {
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) {
+      if (typeof window.toast === 'function') window.toast('Voice conversation is not supported in this browser.');
+      return;
+    }
+    talkLoopActive = true;
+    playWakeChime();
+    ensureFridayVisibleForVoice();
+    syncVoiceControlsUI();
+    startTalkTurn();
+  }
+}
+$f('fridayVoiceLoopBtn')?.addEventListener('click', handleTalkToggle);
+$f('fridayQuickTalkBtn')?.addEventListener('click', handleTalkToggle);
 
 $f('fridaySyncNowBtn')?.addEventListener('click', async e => {
   const btn = e.currentTarget;
@@ -1630,6 +2097,14 @@ window.DIARY75Friday = {
   setThreads: (list, silent = true) => { const s = saveThreads(list, silent); renderThreadsBar(); restoreHistory(); return s; },
   getDeletedThreads: () => readDeletedThreads(),
   setDeletedThreads: map => saveDeletedThreads(map),
+  getVoicePrefs: () => readVoicePrefs(),
+  setVoicePrefs: (prefs, silent = true) => {
+    const local = readVoicePrefs();
+    if (Number(prefs?.updatedAt || 0) >= Number(local.updatedAt || 0)) {
+      return saveVoicePrefs(prefs, silent);
+    }
+    return local;
+  },
   computeAnalytics: () => computeFridayAnalytics(),
   askSundayBriefing: summaryText => {
     if (!isSignedIn()) {
@@ -1861,10 +2336,7 @@ function buildCrossThreadContext(activeId) {
     .slice(0, 3)
     .map(t => ({
       title: String(t.title || 'Chat').slice(0, 50),
-      recent: t.messages.slice(-4).map(m => ({
-        role: m.role,
-        text: String(m.text || '').slice(0, 320)
-      }))
+      snippets: t.messages.slice(-4).map(m => `${String(m.role || 'user').toUpperCase()}: ${String(m.text || '').slice(0, 260)}`)
     }));
 }
 
@@ -1878,6 +2350,9 @@ $f('fridayForm')?.addEventListener('submit', async e => {
     $f('fridayLockGoogleBtn')?.focus?.();
     return;
   }
+  unlockAudioPlayer();
+  const isVoiceTurn = nextVoiceTurnFlag || talkLoopActive;
+  nextVoiceTurnFlag = false;
   const rawMessage = $f('fridayPrompt').value.trim();
   const attached = pendingAttachments.slice();
   if (!rawMessage && !attached.length) return;
@@ -1940,6 +2415,8 @@ $f('fridayForm')?.addEventListener('submit', async e => {
           crossThreadContext: buildCrossThreadContext(activeId),
           analytics: computeFridayAnalytics(),
           decisionMode: readDecisionMode(),
+          localHour: new Date().getHours(),
+          voiceMode: isVoiceTurn,
           history:history.slice(-10),
           today: tKey
         })
@@ -1963,7 +2440,7 @@ $f('fridayForm')?.addEventListener('submit', async e => {
       ? `${result.reply}\n\n(${skippedInvalid} malformed proposed action${skippedInvalid === 1 ? ' was' : 's were'} skipped for safety.)`
       : result.reply) + memNote;
     bubble('FRIDAY', finalReply, replyTime);
-    speakFridayReply(result.reply);
+    speakFridayReply(result.reply, isVoiceTurn);
     renderFollowUps(result.followUps || []);
     history.push({ role: 'assistant', text: finalReply, time: replyTime });
     saveHistory(history);
