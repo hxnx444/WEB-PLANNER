@@ -141,3 +141,15 @@ test('FRIDAY Worker requires a configured per-user rate-limit binding', () => {
   assert.match(worker, /if\(!env\.RATE_LIMIT\)/);
   assert.match(worker, /n>=40/);
 });
+test('weekly planner loads the seven-day folio enhancement in a two-column grid', () => {
+  const weekly = fs.readFileSync(path.join(root, 'weekly-planner.js'), 'utf8');
+
+  assert.match(html, /grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
+  assert.match(html, /Array\.from\(\{length:7\}/);
+  assert.match(html, /src="\.\/weekly-planner\.js"/);
+  assert.match(weekly, /window\.renderWeek\s*=/);
+  assert.match(weekly, /\[0,1,2,3,4,5,6\]\.map\(dayCard\)\.join\(""\)\s*\+\s*summary/);
+  assert.match(weekly, /Weekly summary/);
+  assert.match(weekly, /data\.events\.filter/);
+  assert.match(weekly, /data\.assessments\.filter/);
+});
