@@ -1,0 +1,126 @@
+@import url("https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap");
+/* DIARY75 stationery layer: add after the existing inline styles. */
+:root {
+  --pink: #ff83b7;
+  --pink2: #ffe0ec;
+  --pink3: #fff0f6;
+  --rose: #da4f88;
+  --ink: #342b34;
+  --muted: #8f818b;
+  --line: #f0e3ea;
+  --paper: #fffdfd;
+  --lav: #dccaff;
+  --shadow: 0 15px 42px rgba(123, 65, 91, .065);
+  --radius: 17px;
+}
+body {
+  background-color: #fff9fc;
+  background-image:
+    radial-gradient(circle at 12px 12px, rgba(218,79,136,.035) 1px, transparent 1.2px);
+  background-size: 24px 24px;
+  font-family: "Plus Jakarta Sans", "DM Sans", sans-serif;
+}
+.sidebar {
+  background: rgba(255,255,255,.94);
+  border-right: 1px solid #f2e4eb;
+}
+.brand b { letter-spacing: .3px; }
+.brand span { letter-spacing: 1.8px; }
+.nav button { transition: background .18s ease, transform .18s ease; }
+.nav button:hover { transform: translateX(2px); }
+.nav button.active {
+  background: #fff0f6;
+  box-shadow: inset 3px 0 #ff83b7;
+}
+.main { max-width: 1680px; }
+.card {
+  position: relative;
+  background: rgba(255,255,255,.96);
+  border-color: #f1e5eb;
+  box-shadow: 0 8px 28px rgba(111,69,88,.045);
+  border-radius: 17px;
+}
+.card::before {
+  content: "";
+  position: absolute;
+  inset: 7px;
+  border: 1px solid rgba(241,224,233,.42);
+  border-radius: 12px;
+  pointer-events: none;
+}
+.card > * { position: relative; }
+.hero {
+  background:
+    linear-gradient(135deg, rgba(255,240,246,.96), rgba(255,255,255,.98) 62%, rgba(248,244,255,.95));
+}
+.hero::after { content: "✧  ♡"; letter-spacing: 8px; font-size: 38px; opacity: .48; }
+.hero::before {
+  content: "";
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 5px;
+  border-radius: 17px 17px 0 0;
+  background: repeating-linear-gradient(90deg, #ffb5d0 0 12px, #fff0f6 12px 24px);
+  border: 0;
+}
+.sectiontitle {
+  padding: 0 2px 12px;
+  border-bottom: 1px dashed #e9d6e1;
+}
+.sectiontitle h2, .card h3, .hello { color: #382d37; }
+.eyebrow { letter-spacing: 1.65px; }
+.btn, .iconbtn, .datepill {
+  transition: transform .16s ease, box-shadow .16s ease, background .16s ease;
+}
+.btn:hover, .iconbtn:hover { transform: translateY(-1px); box-shadow: 0 5px 14px rgba(177,75,124,.10); }
+.btn.primary { background: #d94f89; }
+.field { border-color: #eee1e8; background: #fffefe; }
+.field:focus { border-color: #f0a0c2; box-shadow: 0 0 0 3px rgba(255,131,183,.13); }
+.weekgrid { gap: 14px; }
+.daycard {
+  background:
+    linear-gradient(90deg, transparent 0 34px, rgba(255,131,183,.12) 34px 35px, transparent 35px),
+    repeating-linear-gradient(to bottom, #fff 0 30px, #f7edf2 30px 31px);
+  border-radius: 13px;
+  border-color: #f0e3ea;
+}
+.daycard .daytop { padding-bottom: 8px; border-bottom: 1px dashed #e9d5e0; }
+.daycard.summary {
+  background:
+    repeating-linear-gradient(45deg, rgba(220,202,255,.16) 0 8px, rgba(255,255,255,.75) 8px 16px);
+}
+.journalentry, .listitem { border-bottom-style: dashed; }
+#page-journal .fieldarea {
+  background:
+    linear-gradient(90deg, transparent 0 22px, rgba(255,131,183,.14) 22px 23px, transparent 23px),
+    repeating-linear-gradient(to bottom, #fff 0 30px, #f4eaf0 30px 31px);
+  padding-left: 32px;
+  border-radius: 8px;
+}
+#page-journal .card:first-child {
+  background: linear-gradient(145deg, #fff, #fffafd);
+}
+#page-calendar .calcell {
+  background: #fff;
+  border-color: #f1e5eb;
+  border-radius: 9px;
+}
+#page-calendar .calcell.today {
+  background: #fff2f7;
+  box-shadow: inset 0 0 0 1px #e989b2;
+}
+.tag { letter-spacing: .15px; }
+.mobilebar {
+  background: rgba(255,255,255,.94);
+  box-shadow: 0 -8px 24px rgba(99,57,77,.045);
+}
+.modal { border: 1px solid #f1e2ea; }
+.toast { background: #493541; }
+@media (max-width: 900px) {
+  .main { padding-top: 18px; }
+  .mobilebar { gap: 1px; }
+  .mobilebar button { flex: 1 1 0; min-width: 0; font-size: 9px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; }
+}
