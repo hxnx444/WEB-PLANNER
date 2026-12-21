@@ -3685,6 +3685,73 @@ html[data-theme="matcha"] body {
   }
 }
 
+.friday-desk[hidden] {
+  display: none;
+}
+.friday-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.friday-speak-btn.active {
+  background: var(--pink3);
+  border-color: var(--rose);
+  color: var(--deep-rose);
+}
+.friday-auth-gate {
+  max-width: 500px;
+  margin: 18px auto 0;
+  padding: 26px 22px;
+  text-align: center;
+  display: grid;
+  gap: 14px;
+  background: #FFFAF7;
+  box-shadow: var(--shadow-cover);
+}
+.friday-auth-gate[hidden] {
+  display: none;
+}
+.friday-auth-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin: 0 auto;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: var(--pink3);
+  border: 1px solid var(--rose-border);
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--deep-rose);
+}
+.friday-auth-fields {
+  display: grid;
+  gap: 8px;
+  text-align: left;
+}
+.friday-auth-btns {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.friday-auth-btns .btn {
+  flex: 1 1 120px;
+}
+.friday-quick-lock {
+  padding: 16px 12px;
+  border-radius: 14px;
+  border: 1px dashed var(--rose-border);
+  background: var(--paper-warm);
+  display: grid;
+  gap: 10px;
+  text-align: center;
+}
+.friday-quick-lock[hidden] {
+  display: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: .01ms !important;

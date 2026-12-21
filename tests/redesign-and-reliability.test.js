@@ -84,7 +84,7 @@ test("mobile drawer exposes Workouts, Resources and Settings on small screens", 
 
 test("upcoming deadlines on Home exclude completed assessments and service worker cache is bumped", () => {
   assert.match(html, /data\.assessments\.filter\(a=>!a\.done\)/);
-  assert.match(sw, /diary75-shell-v20/);
+  assert.match(sw, /diary75-shell-v24/);
   assert.match(sw, /request\.mode === "navigate"/);
   assert.ok(sw.includes("./assets/pink-porsche.jpg"), "Service worker missing pink-porsche.jpg");
   for (const asset of ["./stationery.css", "./weekly-planner.js", "./firebase-client.js", "./friday-client.js"]) {
@@ -313,13 +313,16 @@ test("full backup extras, print spreads, Journal reflect/to-task, subtasks, time
   assert.match(html, /id="quickAddFab"/);
   assert.match(html, /id="quickAddMenu"/);
 
-  // Smarter FRIDAY (high thinking, followUps, rich safe markdown, save to journal)
-  assert.match(srv, /thinking_level:\s*['"]high['"]/);
+  // Smarter FRIDAY (adaptive fast thinking_level, followUps, rich safe markdown, save to journal)
+  assert.match(srv, /thinking_level:\s*thinkingLevel/);
+  assert.match(srv, /thinkingLevel\s*=\s*needsDeeperThinking\s*\?\s*['"]low['"]\s*:\s*['"]minimal['"]/);
   assert.match(srv, /followUps/);
-  assert.match(srv, /32000/);
+  assert.match(srv, /18000/);
   assert.match(friday, /function renderFridayMarkdown/);
   assert.match(friday, /function saveFridayReplyToJournal/);
   assert.match(friday, /function renderFollowUps/);
+  assert.match(friday, /function fetchJsonWithTimeout/);
+  assert.match(friday, /function buildCompactPlanner/);
   assert.match(css, /\.friday-followups/);
   assert.match(css, /\.friday-msg-actions/);
 });
@@ -417,5 +420,53 @@ test("Pass 5: FRIDAY syllabus/photo upload, Uni timetable & subject folders, Goa
   assert.match(html, /wellness:\s*readWellness\(\)/);
   assert.match(html, /visionBoard:\s*readVisionBoard\(\)/);
   assert.match(html, /homeLayout:\s*readHomeLayout\(\)/);
+
+  // Human personality, opinionated voice & glow-up roadmap for FRIDAY
+  assert.match(srv, /HAVE REAL OPINIONS/);
+  assert.match(srv, /MATCH HER TEXTING ENERGY/);
+  assert.match(srv, /MEMORY HYGIENE/);
+  assert.match(srv, /oldFact/);
+  assert.match(srv, /Best Friend/);
+  assert.match(friday, /Best friend|readDecisionMode/);
+  assert.match(friday, /isCasualChatMessage/);
+  assert.match(friday, /casualSnapshot/);
+  assert.match(friday, /moodTimeline/);
+  assert.match(friday, /journalThemes/);
+  assert.match(friday, /wellnessTrend/);
+  assert.match(friday, /nudgeSignals/);
+  assert.match(friday, /u\.op === 'update'/);
+  assert.match(html, />Best friend</);
+  assert.match(html, />Real talk</);
+});
+
+test("Pass 6: FRIDAY access lock, Firebase ID token verification, cross-device live sync, UID-scoped memory and voice reply are wired", () => {
+  const srv = fs.readFileSync(path.join(root, "server.js"), "utf8");
+  const friday = fs.readFileSync(path.join(root, "friday-client.js"), "utf8");
+  const fb = fs.readFileSync(path.join(root, "firebase-client.js"), "utf8");
+  const envEx = fs.readFileSync(path.join(root, ".env.example"), "utf8");
+
+  assert.match(srv, /verifyFirebaseIdToken/);
+  assert.match(srv, /FRIDAY_OWNER_EMAIL/);
+  assert.match(srv, /crossThreadContext/);
+  assert.match(srv, /authRequired:\s*true/);
+  assert.match(envEx, /FRIDAY_OWNER_EMAIL/);
+
+  assert.match(html, /id="fridayAuthGate"/);
+  assert.match(html, /id="fridayQuickLock"/);
+  assert.match(html, /id="fridaySpeakToggle"/);
+  assert.match(html, /id="fridaySyncNowBtn"/);
+  assert.match(html, /fridayMemoryMeta/);
+  assert.match(html, /fridayDeletedThreads/);
+
+  assert.match(fb, /onSnapshot/);
+  assert.match(fb, /DIARY75Sync/);
+  assert.match(fb, /DIARY75AuthActions/);
+  assert.match(fb, /autoSyncKey\(activeUid\)\) !== 'false'/);
+
+  assert.match(friday, /function syncAuthGate/);
+  assert.match(friday, /function buildCrossThreadContext/);
+  assert.match(friday, /diary75_friday_memory_\$\{/);
+  assert.match(friday, /DIARY75Sync\?\.pushExtrasNow/);
+  assert.match(friday, /speechSynthesis/);
 });
 

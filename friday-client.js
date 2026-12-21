@@ -1,32 +1,77 @@
 const $f = id => document.getElementById(id);
 let pending = null, undoSnapshot = null, undoHabitsSnapshot = null, lastUndoLabel = '', lastMentioned = null, builtInAiReady = false;
+const isSignedIn = () => Boolean(window.DIARY75?.getUid?.());
 const historyKey = () => `diary75_friday_history_${window.DIARY75?.getUid?.() || 'signed-out'}`;
 const threadsKey = () => `diary75_friday_threads_${window.DIARY75?.getUid?.() || 'signed-out'}`;
 const activeThreadKey = () => `diary75_friday_active_thread_${window.DIARY75?.getUid?.() || 'signed-out'}`;
-const MEMORY_KEY = 'diary75_friday_memory';
+const deletedThreadsKey = () => `diary75_friday_deleted_threads_${window.DIARY75?.getUid?.() || 'signed-out'}`;
+const memoryKey = () => `diary75_friday_memory_${window.DIARY75?.getUid?.() || 'signed-out'}`;
+const memoryMetaKey = () => `diary75_friday_memory_meta_${window.DIARY75?.getUid?.() || 'signed-out'}`;
+const speakKey = () => `diary75_friday_speak_${window.DIARY75?.getUid?.() || 'signed-out'}`;
 const MODE_KEY = 'diary75_friday_mode';
 const endpointKey = 'diary75_friday_endpoint';
 const endpoint = () => localStorage.getItem(endpointKey) || '';
 
-function readMemory() {
+function migrateLegacyMemoryIfNeeded() {
+  if (!isSignedIn()) return;
   try {
-    const v = JSON.parse(localStorage.getItem(MEMORY_KEY) || '[]');
+    if (!localStorage.getItem(memoryKey()) && localStorage.getItem('diary75_friday_memory')) {
+      localStorage.setItem(memoryKey(), localStorage.getItem('diary75_friday_memory'));
+      localStorage.removeItem('diary75_friday_memory');
+    }
+  } catch {}
+}
+function readMemoryMeta() {
+  if (!isSignedIn()) return {};
+  try {
+    const v = JSON.parse(localStorage.getItem(memoryMetaKey()) || '{}');
+    return v && typeof v === 'object' && !Array.isArray(v) ? v : {};
+  } catch {
+    return {};
+  }
+}
+function saveMemoryMeta(meta) {
+  if (!isSignedIn()) return;
+  try { localStorage.setItem(memoryMetaKey(), JSON.stringify(meta || {})); } catch {}
+}
+function readDeletedThreads() {
+  if (!isSignedIn()) return {};
+  try {
+    const v = JSON.parse(localStorage.getItem(deletedThreadsKey()) || '{}');
+    return v && typeof v === 'object' && !Array.isArray(v) ? v : {};
+  } catch {
+    return {};
+  }
+}
+function saveDeletedThreads(map) {
+  if (!isSignedIn()) return;
+  try { localStorage.setItem(deletedThreadsKey(), JSON.stringify(map || {})); } catch {}
+}
+
+function readMemory() {
+  if (!isSignedIn()) return [];
+  migrateLegacyMemoryIfNeeded();
+  try {
+    const v = JSON.parse(localStorage.getItem(memoryKey()) || '[]');
     return Array.isArray(v) ? v.filter(x => typeof x === 'string' && x.trim()).slice(0, 40) : [];
   } catch {
     return [];
   }
 }
 function saveMemory(list, silent = false) {
+  if (!isSignedIn()) return [];
   const clean = [...new Set((Array.isArray(list) ? list : []).map(x => String(x || '').trim().slice(0, 220)).filter(Boolean))].slice(0, 40);
-  try { localStorage.setItem(MEMORY_KEY, JSON.stringify(clean)); } catch {}
+  try { localStorage.setItem(memoryKey(), JSON.stringify(clean)); } catch {}
   renderMemoryList();
   if (!silent) window.dispatchEvent(new CustomEvent('diary75:extras-changed'));
   return clean;
 }
 function applyMemoryUpdates(updates) {
-  if (!Array.isArray(updates) || !updates.length) return [];
+  if (!isSignedIn() || !Array.isArray(updates) || !updates.length) return [];
   let list = readMemory();
-  const added = [];
+  const meta = readMemoryMeta();
+  const now = Date.now();
+  const noted = [];
   for (const u of updates) {
     if (!u || typeof u.fact !== 'string') continue;
     const fact = u.fact.trim().slice(0, 220);
@@ -34,13 +79,37 @@ function applyMemoryUpdates(updates) {
     const lower = fact.toLowerCase();
     if (u.op === 'add' && !list.some(x => x.toLowerCase() === lower)) {
       list.push(fact);
-      added.push(fact);
+      meta[lower] = { updatedAt: now, deletedAt: 0 };
+      noted.push(fact);
+    } else if (u.op === 'update') {
+      const oldLower = String(u.oldFact || '').trim().toLowerCase();
+      const idx = oldLower
+        ? list.findIndex(x => x.toLowerCase() === oldLower || x.toLowerCase().includes(oldLower))
+        : -1;
+      if (idx >= 0) {
+        const replacedKey = list[idx].toLowerCase();
+        if (replacedKey !== lower) meta[replacedKey] = { updatedAt: Number(meta[replacedKey]?.updatedAt || 0), deletedAt: now };
+        list[idx] = fact;
+      } else if (!list.some(x => x.toLowerCase() === lower)) {
+        list.push(fact);
+      }
+      meta[lower] = { updatedAt: now, deletedAt: 0 };
+      noted.push(`Updated: ${fact}`);
     } else if (u.op === 'remove') {
-      list = list.filter(x => x.toLowerCase() !== lower);
+      const removed = list.filter(x => x.toLowerCase() === lower || x.toLowerCase().includes(lower));
+      if (removed.length) {
+        removed.forEach(r => {
+          const rk = r.toLowerCase();
+          meta[rk] = { updatedAt: Number(meta[rk]?.updatedAt || 0), deletedAt: now };
+        });
+        list = list.filter(x => x.toLowerCase() !== lower && !x.toLowerCase().includes(lower));
+        noted.push(`Forgot: ${fact}`);
+      }
     }
   }
+  saveMemoryMeta(meta);
   saveMemory(list, false);
-  return added;
+  return noted;
 }
 
 function readDecisionMode() {
@@ -58,6 +127,7 @@ function setDecisionMode(mode) {
 }
 
 function readThreads() {
+  if (!isSignedIn()) return [];
   try {
     const v = JSON.parse(localStorage.getItem(threadsKey()) || '[]');
     if (Array.isArray(v) && v.length) {
@@ -70,22 +140,24 @@ function readThreads() {
     const raw = JSON.parse(localStorage.getItem(historyKey()) || '[]');
     if (Array.isArray(raw)) legacy = raw.slice(-12);
   } catch {}
-  const first = { id: 'main', title: 'Main chat', updatedAt: Date.now(), messages: legacy };
+  const first = { id: 'main', title: 'Main chat', updatedAt: legacy.length ? Date.now() : 0, messages: legacy };
   return [first];
 }
 function saveThreads(threads, silent = false) {
+  if (!isSignedIn()) return [];
   const clean = (Array.isArray(threads) ? threads : []).slice(0, 25).map(t => ({
     id: String(t.id || 'main').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 60) || 'main',
     title: String(t.title || 'New chat').slice(0, 60),
-    updatedAt: Number(t.updatedAt) || Date.now(),
+    updatedAt: t.updatedAt === 0 ? 0 : (Number(t.updatedAt) || Date.now()),
     messages: Array.isArray(t.messages) ? t.messages.slice(-24).filter(x => x && ['user', 'assistant'].includes(x.role) && typeof x.text === 'string').map(x => ({ role: x.role, text: x.text.slice(0, 4000), time: typeof x.time === 'string' ? x.time : '' })) : []
   }));
-  if (!clean.length) clean.push({ id: 'main', title: 'Main chat', updatedAt: Date.now(), messages: [] });
+  if (!clean.length) clean.push({ id: 'main', title: 'Main chat', updatedAt: 0, messages: [] });
   try { localStorage.setItem(threadsKey(), JSON.stringify(clean)); } catch {}
   if (!silent) window.dispatchEvent(new CustomEvent('diary75:extras-changed'));
   return clean;
 }
 function getActiveThreadId(threads = readThreads()) {
+  if (!threads.length) return 'main';
   const saved = localStorage.getItem(activeThreadKey()) || '';
   if (saved && threads.some(t => t.id === saved)) return saved;
   return threads[0]?.id || 'main';
@@ -94,8 +166,11 @@ function setActiveThreadId(id) {
   try { localStorage.setItem(activeThreadKey(), id); } catch {}
 }
 function createNewThread(title = 'New chat') {
+  if (!isSignedIn()) return 'main';
   const threads = readThreads();
   const id = `th_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`;
+  const del = readDeletedThreads();
+  if (del[id]) { delete del[id]; saveDeletedThreads(del); }
   const next = [{ id, title, updatedAt: Date.now(), messages: [] }, ...threads].slice(0, 25);
   saveThreads(next);
   setActiveThreadId(id);
@@ -105,6 +180,7 @@ function createNewThread(title = 'New chat') {
   return id;
 }
 function switchThread(id) {
+  if (!isSignedIn()) return;
   const threads = readThreads();
   if (!threads.some(t => t.id === id)) return;
   setActiveThreadId(id);
@@ -113,6 +189,10 @@ function switchThread(id) {
   restoreHistory();
 }
 function deleteThread(id) {
+  if (!isSignedIn()) return;
+  const del = readDeletedThreads();
+  del[id] = Date.now();
+  saveDeletedThreads(del);
   const threads = readThreads().filter(t => t.id !== id);
   const saved = saveThreads(threads);
   if (getActiveThreadId(saved) === id || !saved.some(t => t.id === localStorage.getItem(activeThreadKey()))) {
@@ -121,11 +201,13 @@ function deleteThread(id) {
   pending = null;
   renderProposal([]);
   restoreHistory();
+  window.DIARY75Sync?.pushExtrasNow?.();
 }
 
 function renderThreadsBar() {
   const bar = $f('fridayThreadList');
   if (!bar) return;
+  if (!isSignedIn()) { bar.innerHTML = ''; return; }
   const threads = readThreads();
   const activeId = getActiveThreadId(threads);
   bar.innerHTML = threads.map(t => {
@@ -145,9 +227,10 @@ function renderThreadsBar() {
 function renderMemoryList() {
   const box = $f('fridayMemoryList');
   if (!box) return;
+  if (!isSignedIn()) { box.innerHTML = ''; return; }
   const mem = readMemory();
   if (!mem.length) {
-    box.innerHTML = '<div class="taskmeta">FRIDAY will remember key facts & preferences you share across all chats.</div>';
+    box.innerHTML = '<div class="taskmeta">FRIDAY will remember key facts & preferences you share across all your devices.</div>';
     return;
   }
   box.innerHTML = mem.map((fact, idx) => `<div class="memory-chip">
@@ -156,8 +239,17 @@ function renderMemoryList() {
   </div>`).join('');
   box.querySelectorAll('[data-mem-idx]').forEach(btn => btn.addEventListener('click', () => {
     const idx = Number(btn.dataset.memIdx);
-    const next = readMemory().filter((_, i) => i !== idx);
+    const current = readMemory();
+    const removed = current[idx];
+    if (removed) {
+      const meta = readMemoryMeta();
+      const k = removed.toLowerCase();
+      meta[k] = { updatedAt: Number(meta[k]?.updatedAt || 0), deletedAt: Date.now() };
+      saveMemoryMeta(meta);
+    }
+    const next = current.filter((_, i) => i !== idx);
     saveMemory(next);
+    window.DIARY75Sync?.pushExtrasNow?.();
   }));
 }
 
@@ -207,12 +299,55 @@ function computeFridayAnalytics() {
   const habitsTotal = habits.length;
   const habitsDoneToday = habits.filter(h => h?.days?.[today]).length;
   const moodCounts = {};
+  const moodTimeline = [];
   for (const j of (data.journal || []).filter(x => x.date >= last30)) {
-    if (j.mood) moodCounts[j.mood] = (moodCounts[j.mood] || 0) + 1;
+    if (j.mood) {
+      moodCounts[j.mood] = (moodCounts[j.mood] || 0) + 1;
+      if (j.date >= addDays(today, -13)) moodTimeline.push({ date: j.date, mood: j.mood, source: 'journal' });
+    }
   }
   for (const [d, entry] of Object.entries(intentions)) {
-    if (d >= last30 && entry?.mood) moodCounts[entry.mood] = (moodCounts[entry.mood] || 0) + 1;
+    if (d >= last30 && entry?.mood) {
+      moodCounts[entry.mood] = (moodCounts[entry.mood] || 0) + 1;
+      if (d >= addDays(today, -13)) moodTimeline.push({ date: d, mood: entry.mood, source: 'intention' });
+    }
   }
+  moodTimeline.sort((a, b) => String(a.date).localeCompare(String(b.date)));
+
+  const tagCounts = {};
+  const recentJournals = (data.journal || []).filter(x => x.date >= addDays(today, -13));
+  for (const j of recentJournals) {
+    for (const tag of (j.tags || [])) {
+      const t = String(tag || '').trim().toLowerCase();
+      if (t) tagCounts[t] = (tagCounts[t] || 0) + 1;
+    }
+  }
+  const journalThemes = Object.entries(tagCounts).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([tag, count]) => ({ tag, count }));
+
+  const wellness = (() => { try { return JSON.parse(localStorage.getItem('diary75_wellness') || '{}'); } catch { return {}; } })();
+  const recentWellness = Object.entries(wellness)
+    .filter(([d]) => d >= last7 && d <= today)
+    .map(([, w]) => w)
+    .filter(Boolean);
+  const wellnessTrend = recentWellness.length ? {
+    daysLogged7d: recentWellness.length,
+    avgWater: Math.round((recentWellness.reduce((s, w) => s + (Number(w.water) || 0), 0) / recentWellness.length) * 10) / 10,
+    avgSleep: Math.round((recentWellness.reduce((s, w) => s + (Number(w.sleep) || 0), 0) / recentWellness.length) * 10) / 10,
+    latestEnergy: recentWellness[recentWellness.length - 1]?.energy || ''
+  } : null;
+
+  const sortedWorkouts = (data.workouts || []).filter(w => w.date).sort((a, b) => String(b.date).localeCompare(String(a.date)));
+  const lastWorkoutDate = sortedWorkouts[0]?.date || null;
+  const openTasksAll = (data.tasks || []).filter(t => !t.done).length;
+  const emptyPlanner = openTasksAll === 0 && (data.events || []).length === 0 && (data.assessments || []).filter(a => !a.done).length === 0;
+  const nudgeSignals = {
+    emptyPlanner,
+    zeroWorkouts7d: workouts7d === 0,
+    zeroFocus7d: focusSessions7d === 0,
+    journalEntries14d: recentJournals.length,
+    lastWorkoutDate
+  };
+
   const topMood = Object.entries(moodCounts).sort((a, b) => b[1] - a[1])[0]?.[0] || null;
   const stalledGoals = (data.goals || []).filter(g => g.status !== 'Done' && Number(g.progress || 0) < 25).length;
 
@@ -231,6 +366,10 @@ function computeFridayAnalytics() {
     habitsTotal,
     topMood,
     moodCounts,
+    moodTimeline: moodTimeline.slice(-10),
+    journalThemes,
+    wellnessTrend,
+    nudgeSignals,
     stalledGoals,
     next7End: next7
   };
@@ -258,6 +397,7 @@ function renderFridayAnalytics() {
     `<div class="friday-next-deadline">${escapeText(callout)}</div>`;
 }
 
+let isSending = false;
 async function probeBuiltInAi() {
   try {
     const r = await fetch('/api/friday/status', { headers: { Accept: 'application/json' } });
@@ -270,8 +410,9 @@ async function probeBuiltInAi() {
     builtInAiReady = false;
   }
   updateFridayStatus();
+  return builtInAiReady;
 }
-probeBuiltInAi();
+const builtInAiProbe = probeBuiltInAi();
 
 function localToday() {
   return window.DIARY75Core?.localDateString?.() || (
@@ -482,17 +623,58 @@ function renderFollowUps(items) {
 }
 
 function showTypingBubble() {
+  const nodes = [];
+  const makeNode = () => {
+    const el = document.createElement('div');
+    el.className = 'friday-msg friday-msg-assistant';
+    el.innerHTML = `<div class="friday-msg-head"><strong>FRIDAY</strong></div><div class="friday-typing" aria-label="FRIDAY is thinking"><i></i><i></i><i></i></div>`;
+    return el;
+  };
   const box = $f('fridayMessages');
-  if (!box) return null;
-  const el = document.createElement('div');
-  el.className = 'friday-msg friday-msg-assistant';
-  el.innerHTML = `<div class="friday-msg-head"><strong>FRIDAY</strong></div><div class="friday-typing" aria-label="FRIDAY is thinking"><i></i><i></i><i></i></div>`;
-  box.append(el);
-  el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-  return el;
+  if (box) {
+    const el = makeNode();
+    box.append(el);
+    el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    nodes.push(el);
+  }
+  const qbox = $f('fridayQuickMessages');
+  if (qbox) {
+    const qel = makeNode();
+    qbox.append(qel);
+    qbox.scrollTop = qbox.scrollHeight;
+    nodes.push(qel);
+  }
+  return {
+    remove() { nodes.forEach(n => n.remove()); }
+  };
+}
+
+function syncAuthGate() {
+  const signedIn = isSignedIn();
+  if ($f('fridayAuthGate')) $f('fridayAuthGate').hidden = signedIn;
+  if ($f('fridayDeskMain')) $f('fridayDeskMain').hidden = !signedIn;
+  if ($f('fridayQuickLock')) $f('fridayQuickLock').hidden = signedIn;
+  if ($f('fridayQuickMessages')) $f('fridayQuickMessages').hidden = !signedIn;
+  if ($f('fridayQuickForm')) $f('fridayQuickForm').hidden = !signedIn;
+  if (!signedIn) {
+    pending = null;
+    if ($f('fridayMessages')) $f('fridayMessages').innerHTML = '';
+    if ($f('fridayQuickMessages')) $f('fridayQuickMessages').innerHTML = '';
+    if ($f('fridayProposal')) $f('fridayProposal').hidden = true;
+    if ($f('fridayQuickProposal')) $f('fridayQuickProposal').hidden = true;
+    if ($f('fridayThreadList')) $f('fridayThreadList').innerHTML = '';
+    if ($f('fridayMemoryList')) $f('fridayMemoryList').innerHTML = '';
+    if ($f('fridayContext')) $f('fridayContext').innerHTML = '';
+    if ($f('fridayAnalytics')) $f('fridayAnalytics').innerHTML = '';
+    try { window.speechSynthesis?.cancel?.(); } catch {}
+  }
+  syncSpeakButtonUI();
+  updateFridayStatus();
 }
 
 function restoreHistory() {
+  syncAuthGate();
+  if (!isSignedIn()) return;
   const box = $f('fridayMessages');
   const qbox = $f('fridayQuickMessages');
   if (!box) return;
@@ -500,7 +682,13 @@ function restoreHistory() {
   if (qbox) qbox.innerHTML = '';
   const history = readHistory();
   if (!history.length) {
-    bubble('FRIDAY', "I'm here and synced with your DIARY75 pages. Talk to me naturally—ask to organise your week, prioritise assignments, break down a goal, add a habit, log a workout, add a quiz with a revision reminder, or reflect on your progress. I'll always preview changes and ask before applying them.", '');
+    const a = computeFridayAnalytics();
+    const opening = a.nudgeSignals?.emptyPlanner && a.nudgeSignals?.zeroWorkouts7d && a.nudgeSignals?.zeroFocus7d
+      ? "Hey, it's me! Okay, quick affectionate call-out: your planner is completely blank, with zero workouts and zero focus sessions logged this week. Either you're deep in builder mode keeping everything in your head, or you're taking a real breather—which one is it?"
+      : a.overdueCount > 0
+        ? `Hey, it's me. Before we get rolling, you've got ${a.overdueCount} overdue task${a.overdueCount === 1 ? '' : 's'} lingering behind you${a.nextUni ? ` and **${a.nextUni.title}** due ${a.nextUni.date}` : ''}. Tell me what's actually realistic today and I'll give you my honest take.`
+        : "Hey, it's me. Tell me what's actually on your plate today—or drop in a syllabus PDF or messy brain dump—and I'll give you my honest take before we touch a single box.";
+    bubble('FRIDAY', opening, '');
   } else {
     for (const item of history) bubble(item.role === 'user' ? 'YOU' : 'FRIDAY', item.text, item.time || '');
   }
@@ -520,21 +708,30 @@ function updateFridayStatus() {
   const badge = $f('fridayModeStatus');
   const qbadge = $f('fridayQuickStatus');
   const hasEndpoint = !!endpoint();
-  const signedIn = !!window.DIARY75?.getUid?.();
-  let label = 'Smart local assistant active · live AI ready when configured on server';
+  const signedIn = isSignedIn();
+  let label = 'Private assistant · sign in to unlock FRIDAY';
   let mode = 'local';
-  if (hasEndpoint && signedIn) {
-    label = 'Connected to secure FRIDAY Worker';
+  if (!signedIn) {
+    label = 'Locked · sign in to unlock FRIDAY';
+    mode = 'local';
+  } else if (hasEndpoint) {
+    label = 'Connected to secure FRIDAY Worker · synced';
     mode = 'cloud';
   } else if (builtInAiReady) {
-    label = 'Live FRIDAY AI active (built-in server route)';
+    label = 'Live FRIDAY AI active · cross-device memory synced';
     mode = 'cloud';
-  } else if (hasEndpoint && !signedIn) {
-    label = 'Worker saved · sign in for cloud AI (smart local assistant active)';
+  } else {
+    label = 'Signed-in smart assistant · synced across your devices';
     mode = 'local';
   }
   if (badge) { badge.textContent = label; badge.dataset.mode = mode; }
-  if (qbadge) { qbadge.textContent = mode === 'cloud' ? 'Live AI ready · previews every change' : 'Local helper · previews every change'; }
+  if (qbadge) {
+    qbadge.textContent = !signedIn
+      ? 'Locked · sign in to chat'
+      : mode === 'cloud'
+        ? 'Live AI · cross-device memory active'
+        : 'Synced helper · previews every change';
+  }
 }
 
 function renderFridayContext() {
@@ -792,7 +989,47 @@ function localFridayReply(message) {
   const addDays = window.DIARY75Core?.addLocalDays || (d => d);
   const startWeek = window.DIARY75Core?.startOfLocalWeek || (d => d);
   const lower = message.toLowerCase().trim();
+  const mode = readDecisionMode();
   const actions = [];
+
+  // 0. Casual human greetings & emotional check-ins
+  if (/^(hi|hey|hello|heyy+|hii+|good\s*(morning|afternoon|evening)|how\s+are\s+you|what'?s\s+up|wyd)\b[!?. ]*$/i.test(lower)) {
+    const todOpen = data.tasks.filter(t => !t.done && t.date === today);
+    const soonUni = data.assessments.filter(a => !a.done && a.date >= today).sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')));
+    if (mode === 'direct') {
+      return {
+        reply: todOpen.length
+          ? `Hey. You've got ${todOpen.length} open task${todOpen.length === 1 ? '' : 's'} today${soonUni[0] ? ` and ${soonUni[0].title} coming up ${soonUni[0].date}` : ''}. Tell me what you actually want done first and let's cut the rest.`
+          : `Hey. Today's board is clear—rare and gorgeous. Want to get ahead on something or leave it quiet?`,
+        actions: []
+      };
+    }
+    if (mode === 'gentle') {
+      return {
+        reply: `Hey love. Glad you checked in—${todOpen.length ? `you've got ${todOpen.length} thing${todOpen.length === 1 ? '' : 's'} on today, and honestly we don't have to force all of them` : "your page is nice and calm today"}. How's your energy actually feeling?`,
+        actions: []
+      };
+    }
+    return {
+      reply: todOpen.length
+        ? `Hey! Honestly, looking at your day: you have ${todOpen.length} open task${todOpen.length === 1 ? '' : 's'}${soonUni[0] ? ` (and **${soonUni[0].title}** is creeping up on ${soonUni[0].date})` : ''}. My two cents? Pick one anchor thing first before touching little errands.`
+        : `Hey! Your day actually has breathing room right now—love to see it. Tell me what's on your mind, or we can map out the week over coffee.`,
+      actions: []
+    };
+  }
+
+  if (/\b(i'?m\s+(?:so\s+)?(?:stressed|overwhelmed|tired|exhausted|anxious|burnt\s*out|behind|unmotivated)|feeling\s+(?:lost|stuck|overwhelmed|down)|too\s+much\s+to\s+do)\b/i.test(lower)) {
+    const todOpen = data.tasks.filter(t => !t.done && t.date === today);
+    const movable = todOpen.filter(t => t.priority !== 'High').slice(0, 3);
+    const tom = addDays(today, 1);
+    const draft = movable.map(t => ({ op: 'update', collection: 'tasks', id: t.id, date: tom }));
+    return {
+      reply: mode === 'direct'
+        ? `Okay, pause. When everything feels loud, the move isn't pushing harder—it's cutting half the list. ${draft.length ? `I drafted moving ${draft.length} non-urgent task${draft.length === 1 ? '' : 's'} to tomorrow so you only carry what genuinely matters today.` : 'Pick one 15-minute task, finish it, and close the laptop after.'}`
+        : `Hey, take a breath—seriously. You don't owe anyone perfection today. ${draft.length ? `Here's my honest call: let's push ${draft.length} lower-priority task${draft.length === 1 ? '' : 's'} to tomorrow so today actually feels survivable. Approve below if you want that relief.` : "Nothing good comes from white-knuckling a huge list. Pick one tiny thing—or honestly, take water and 20 minutes off first."}`,
+      actions: draft
+    };
+  }
 
   // 0a. What haven't I finished this week?
   if (/\b(haven'?t\s+(?:i\s+)?finished|unfinished|still\s+open|left\s+to\s+do|remaining)\b/.test(lower) && /\b(week|today|tasks?)\b/.test(lower)) {
@@ -818,12 +1055,18 @@ function localFridayReply(message) {
     const overdue = data.tasks.filter(t => !t.done && t.date && t.date < today);
     const soonUni = data.assessments.filter(a => !a.done && a.date >= today && a.date <= addDays(today, 5))
       .sort((a, b) => a.date.localeCompare(b.date));
-    const lines = ["Here's a calm focus order for today:"];
-    if (soonUni.length) lines.push(`1. Uni approaching soon: ${soonUni[0].title} (due ${soonUni[0].date}).`);
-    if (todayOpen.length) lines.push(`${soonUni.length ? '2' : '1'}. Today's tasks: ${todayOpen.slice(0, 3).map(t => `${t.title}${t.priority === 'High' ? ' [High]' : ''}`).join(', ')}.`);
-    if (overdue.length) lines.push(`• Gentle reminder: ${overdue.length} overdue task${overdue.length === 1 ? '' : 's'} waiting (say "tidy overdue tasks" to move them to today).`);
+    const lines = [
+      mode === 'direct'
+        ? "My verdict for today—do these in order and ignore the noise:"
+        : mode === 'gentle'
+          ? "If you want my gentle take, don't try to conquer everything at once—just start here:"
+          : "Honestly? Here's where I'd put your energy today so you feel a real weight lift:"
+    ];
+    if (soonUni.length) lines.push(`1. **${soonUni[0].title}** (due ${soonUni[0].date}) — knocking even 25 minutes off this will pay you back most.`);
+    if (todayOpen.length) lines.push(`${soonUni.length ? '2' : '1'}. From today's list: **${todayOpen.slice(0, 3).map(t => `${t.title}${t.priority === 'High' ? ' [High]' : ''}`).join(', ')}**.`);
+    if (overdue.length) lines.push(`• Also, real talk: ${overdue.length} overdue task${overdue.length === 1 ? ' is' : 's are'} lingering behind you—say *"tidy overdue tasks"* and we'll pull them into today or cut what's stale.`);
     if (!soonUni.length && !todayOpen.length && !overdue.length) {
-      return { reply: "Today's page is wonderfully clear! Pick one small joyful step or enjoy the breathing room.", actions: [] };
+      return { reply: "Today's page is completely clear! Honestly, don't invent busywork just to feel productive—enjoy the space.", actions: [] };
     }
     return { reply: lines.join('\n'), actions: [] };
   }
@@ -1193,23 +1436,38 @@ function localFridayReply(message) {
     return { reply: `Here are your open Uni deadlines:\n${list}`, actions: [] };
   }
 
-  // 17. Calm weekly summary
+  // 17. Warm, human conversational fallback (never robotic "0 open, 0 done" readout)
   const weekStart = startWeek(today);
   const weekEnd = addDays(weekStart, 6);
   const weekTasks = data.tasks.filter(t => !t.done && t.date >= weekStart && t.date <= weekEnd);
   const doneWeek = data.tasks.filter(t => t.done && t.date >= weekStart && t.date <= weekEnd);
   const dueToday = data.tasks.filter(t => !t.done && t.date === today);
-  const weekEvents = data.events.filter(e => e.date >= weekStart && e.date <= weekEnd);
   const weekUni = data.assessments.filter(a => !a.done && a.date >= weekStart && a.date <= weekEnd);
+  const a = computeFridayAnalytics();
 
-  const lines = [
-    `This week (${weekStart} to ${weekEnd}): ${weekTasks.length} open, ${doneWeek.length} done, ${weekEvents.length} event${weekEvents.length === 1 ? '' : 's'}, and ${weekUni.length} Uni deadline${weekUni.length === 1 ? '' : 's'}.`
-  ];
-  if (dueToday.length) lines.push(`Today's focus: ${dueToday.slice(0, 3).map(t => t.title).join(', ')}.`);
-  if (weekUni.length) lines.push(`Coming up for Uni: ${weekUni[0].title} (${weekUni[0].date}).`);
-  lines.push("Ask naturally: \"organise my week\", \"what's on tomorrow?\", \"I have a quiz next Monday. Remind me to revise two days before\", \"help me get back on track on my goals\", or \"find my Uni resource\".");
+  if (a.nudgeSignals?.emptyPlanner && a.nudgeSignals?.zeroWorkouts7d && a.nudgeSignals?.zeroFocus7d) {
+    return {
+      reply: mode === 'direct'
+        ? "Your board is completely empty—no open tasks, no workouts, no focus blocks. Drop what's actually bouncing around in your head and let's put 2–3 real things on paper."
+        : "Wait—I'm peeking at your week and it's a total blank canvas right now (zero tasks, zero workouts, zero focus sessions). Either you're deep in builder mode living out of your head, or you're taking a well-earned quiet week. What's actually on your mind today?",
+      actions: []
+    };
+  }
 
-  return { reply: lines.join('\n'), actions: [] };
+  const lines = [];
+  if (dueToday.length) {
+    lines.push(`Honestly? You've got ${dueToday.length} thing${dueToday.length === 1 ? '' : 's'} on today (${dueToday.slice(0, 3).map(t => t.title).join(', ')})${doneWeek.length ? ` and you've already knocked out ${doneWeek.length} this week` : ''}.`);
+  } else if (weekTasks.length || weekUni.length) {
+    lines.push(`Today's actually open, with ${weekTasks.length} task${weekTasks.length === 1 ? '' : 's'}${weekUni.length ? ` and **${weekUni[0].title}** (${weekUni[0].date})` : ''} coming up later this week.`);
+  } else {
+    lines.push("Your page looks super calm right now—plenty of breathing room.");
+  }
+  if (a.workouts7d === 0 && a.focusSessions7d === 0) {
+    lines.push("Quick bestie nudge: zero workouts and zero focus timers logged this week—even a 20-minute walk or one Pomodoro counts.");
+  }
+  lines.push("Tell me what you want to untangle, vent about, or put on your week—I'm right here.");
+
+  return { reply: lines.join('\n\n'), actions: [] };
 }
 
 if ($f('fridayEndpoint')) $f('fridayEndpoint').value = endpoint();
@@ -1227,13 +1485,92 @@ $f('fridayClear')?.addEventListener('click', () => {
   restoreHistory();
 });
 
+function isSpeakEnabled() {
+  return isSignedIn() && localStorage.getItem(speakKey()) === 'true';
+}
+function syncSpeakButtonUI() {
+  const btn = $f('fridaySpeakToggle');
+  if (!btn) return;
+  const on = isSpeakEnabled();
+  btn.classList.toggle('active', on);
+  btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+  btn.textContent = on ? '🔊 Speaking' : '🔈 Speak';
+}
+function speakFridayReply(text) {
+  if (!isSpeakEnabled() || typeof window.speechSynthesis === 'undefined') return;
+  try {
+    const clean = String(text || '')
+      .replace(/\n*_Memory synced:[\s\S]*$/i, '')
+      .replace(/```[\s\S]*?```/g, ' ')
+      .replace(/[*_`#>]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 600);
+    if (!clean) return;
+    window.speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(clean);
+    u.rate = 1.03;
+    window.speechSynthesis.speak(u);
+  } catch {}
+}
+
+$f('fridaySpeakToggle')?.addEventListener('click', () => {
+  if (!isSignedIn()) return;
+  const next = !isSpeakEnabled();
+  try { localStorage.setItem(speakKey(), next ? 'true' : 'false'); } catch {}
+  if (!next) { try { window.speechSynthesis?.cancel?.(); } catch {} }
+  syncSpeakButtonUI();
+});
+
+$f('fridaySyncNowBtn')?.addEventListener('click', async e => {
+  const btn = e.currentTarget;
+  if (!isSignedIn() || !window.DIARY75Sync?.syncNow) return;
+  const orig = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = 'Syncing…';
+  try {
+    await window.DIARY75Sync.syncNow();
+    btn.textContent = 'Synced ✓';
+    setTimeout(() => { btn.textContent = orig; }, 1600);
+  } catch (err) {
+    btn.textContent = orig;
+    if (typeof window.toast === 'function') window.toast(err.message || 'Sync failed.');
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+async function handleGateAuth(actionFn, btn) {
+  const statusEl = $f('fridayLockStatus');
+  if (!actionFn) return;
+  if (btn) btn.disabled = true;
+  if (statusEl) { statusEl.textContent = 'Connecting your account…'; statusEl.style.color = ''; }
+  try {
+    await actionFn();
+  } catch (err) {
+    if (statusEl) { statusEl.textContent = err?.message || 'Sign-in failed. Please try again.'; statusEl.style.color = '#b42355'; }
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+$f('fridayLockGoogleBtn')?.addEventListener('click', e => handleGateAuth(() => window.DIARY75AuthActions?.signInGoogle?.(), e.currentTarget));
+$f('fridayQuickGoogleBtn')?.addEventListener('click', e => handleGateAuth(() => window.DIARY75AuthActions?.signInGoogle?.(), e.currentTarget));
+$f('fridayLockSignInBtn')?.addEventListener('click', e => handleGateAuth(() => window.DIARY75AuthActions?.signInEmail?.($f('fridayLockEmail')?.value, $f('fridayLockPass')?.value), e.currentTarget));
+$f('fridayLockCreateBtn')?.addEventListener('click', e => handleGateAuth(() => window.DIARY75AuthActions?.createAccount?.($f('fridayLockEmail')?.value, $f('fridayLockPass')?.value), e.currentTarget));
+$f('fridayLockPass')?.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $f('fridayLockSignInBtn')?.click(); } });
+
 $f('fridayNewThreadBtn')?.addEventListener('click', () => createNewThread('New chat'));
 $f('fridayMemoryForm')?.addEventListener('submit', e => {
   e.preventDefault();
+  if (!isSignedIn()) return;
   const inp = $f('fridayMemoryInput');
   const val = inp?.value.trim();
   if (!val) return;
+  const meta = readMemoryMeta();
+  meta[val.toLowerCase()] = { updatedAt: Date.now(), deletedAt: 0 };
+  saveMemoryMeta(meta);
   saveMemory([...readMemory(), val]);
+  window.DIARY75Sync?.pushExtrasNow?.();
   if (inp) inp.value = '';
 });
 document.querySelectorAll('[data-friday-mode]').forEach(btn => {
@@ -1286,11 +1623,20 @@ attachVoiceDictation('fridayQuickVoiceBtn', 'fridayQuickPrompt');
 
 window.DIARY75Friday = {
   getMemory: () => readMemory(),
-  setMemory: list => saveMemory(list, true),
+  setMemory: (list, silent = true) => saveMemory(list, silent),
+  getMemoryMeta: () => readMemoryMeta(),
+  setMemoryMeta: meta => saveMemoryMeta(meta),
   getThreads: () => readThreads(),
-  setThreads: list => { const s = saveThreads(list, true); renderThreadsBar(); restoreHistory(); return s; },
+  setThreads: (list, silent = true) => { const s = saveThreads(list, silent); renderThreadsBar(); restoreHistory(); return s; },
+  getDeletedThreads: () => readDeletedThreads(),
+  setDeletedThreads: map => saveDeletedThreads(map),
   computeAnalytics: () => computeFridayAnalytics(),
   askSundayBriefing: summaryText => {
+    if (!isSignedIn()) {
+      if (typeof window.toast === 'function') window.toast('Sign in first to unlock FRIDAY.');
+      if (typeof window.go === 'function') window.go('friday');
+      return;
+    }
     const prompt = `Here is my Sunday Reset weekly snapshot. Please give me a warm, insightful weekly briefing: celebrate what went well, spot one pattern from my week, and suggest a gentle top-3 focus for next week.\n\n${summaryText}`;
     if (typeof window.toggleFridayDrawer === 'function') window.toggleFridayDrawer(true);
     const full = $f('fridayPrompt'), form = $f('fridayForm');
@@ -1407,16 +1753,141 @@ restoreHistory();
 window.addEventListener('diary75:auth-changed', restoreHistory);
 window.addEventListener('diary75:data-changed', () => { renderFridayContext(); renderFridayAnalytics(); });
 
+function isCasualChatMessage(message, attached) {
+  if (attached && attached.length) return false;
+  const trimmed = String(message || '').trim();
+  if (!trimmed || trimmed.length > 90) return false;
+  return !/\b(task|tasks|event|events|uni|exam|quiz|assignment|deadline|syllabus|goal|goals|workout|habit|habits|resource|resources|calendar|drive|schedule|reschedule|move|delete|remove|complete|add|create|organi[sz]e|rebalance|prioriti[sz]e|overdue|tomorrow|monday|tuesday|wednesday|thursday|friday|saturday|sunday|break down)\b/i.test(trimmed);
+}
+
+function buildCompactPlanner(data, tKey, casualOnly = false) {
+  const habits = (() => { try { return JSON.parse(localStorage.getItem('diary75_habits') || '[]'); } catch { return []; } })();
+  const intentions = (() => { try { return JSON.parse(localStorage.getItem('diary75_intentions') || '{}'); } catch { return {}; } })();
+  const focusStats = (() => { try { return JSON.parse(localStorage.getItem('diary75_focus') || '{}'); } catch { return {}; } })();
+  if (casualOnly) {
+    const openToday = (data.tasks || []).filter(t => !t.done && t.date === tKey).map(t => t.title).slice(0, 6);
+    const nextUni = (data.assessments || []).filter(a => !a.done && a.date >= tKey).sort((a, b) => String(a.date).localeCompare(String(b.date)))[0];
+    return {
+      casualSnapshot: true,
+      openTasksToday: openToday,
+      openTasksTotal: (data.tasks || []).filter(t => !t.done).length,
+      nextUni: nextUni ? { title: nextUni.title, date: nextUni.date, weight: nextUni.weight || '' } : null,
+      habitsTotal: habits.length,
+      habitsDoneToday: habits.filter(h => h?.days?.[tKey]).length,
+      todayIntention: intentions[tKey] || null,
+      focusSessionsToday: Number(focusStats[tKey]) || 0
+    };
+  }
+  const addDays = window.DIARY75Core?.addLocalDays || (d => d);
+  const recentCutoff = addDays(tKey, -14);
+  const futureCutoff = addDays(tKey, 60);
+
+  const tasks = (data.tasks || [])
+    .filter(t => !t.done || (t.date && t.date >= recentCutoff))
+    .slice(0, 60)
+    .map(t => ({
+      id: t.id, title: t.title, date: t.date, time: t.time || '',
+      category: t.category, priority: t.priority, repeat: t.repeat || 'none',
+      done: Boolean(t.done),
+      subtasks: Array.isArray(t.subtasks) ? t.subtasks.slice(0, 8).map(s => ({ title: s.title, done: Boolean(s.done) })) : []
+    }));
+  const events = (data.events || [])
+    .filter(e => !e.date || (e.date >= recentCutoff && e.date <= futureCutoff))
+    .slice(0, 40)
+    .map(e => ({ id: e.id, title: e.title, date: e.date, time: e.time || '', notes: (e.notes || '').slice(0, 120) }));
+  const assessments = (data.assessments || [])
+    .filter(a => !a.done || (a.date && a.date >= recentCutoff))
+    .slice(0, 35)
+    .map(a => ({ id: a.id, title: a.title, subject: a.subject || '', date: a.date, type: a.type || '', weight: a.weight || '', score: a.score || '', done: Boolean(a.done) }));
+  const goals = (data.goals || [])
+    .slice(0, 20)
+    .map(g => ({ id: g.id, title: g.title, area: g.area || '', status: g.status || '', progress: Number(g.progress) || 0, milestones: Array.isArray(g.milestones) ? g.milestones.slice(0, 6).map(m => ({ title: m.title, done: Boolean(m.done) })) : [] }));
+
+  return {
+    tasks,
+    events,
+    assessments,
+    goals,
+    workouts: (data.workouts || []).slice(-10).map(w => ({ id: w.id, name: w.name, date: w.date, type: w.type, minutes: w.minutes })),
+    resources: (data.resources || []).slice(0, 18).map(r => ({ title: r.title, category: r.category, subject: r.subject || '', status: r.status || 'Saved', pinned: r.pinned === 'Yes', url: r.url })),
+    journal: (data.journal || []).slice(-5).map(j => ({ date: j.date, title: j.title, mood: j.mood || '', tags: j.tags || [], excerpt: String(j.body || '').slice(0, 180) })),
+    habits: habits.slice(0, 15).map(h => ({ id: h.id, title: h.title, doneToday: Boolean(h.days?.[tKey]) })),
+    todayIntention: intentions[tKey] || null,
+    focusSessionsToday: Number(focusStats[tKey]) || 0
+  };
+}
+
+async function fetchJsonWithTimeout(fetchUrl, options, timeoutMs) {
+  const attempt = async () => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(new Error('Sorry—my connection lagged for a moment. Send that again?')), timeoutMs);
+    try {
+      const response = await fetch(fetchUrl, { ...options, signal: controller.signal });
+      const raw = await response.text();
+      let parsed = null;
+      try { parsed = raw ? JSON.parse(raw) : {}; } catch { parsed = null; }
+      if (!response.ok) {
+        const fallbackMsg = response.status === 429
+          ? 'Whoa, lots of traffic on my line right now—give me a few seconds and try again.'
+          : response.status >= 500
+            ? 'Ugh, my connection hiccuped right as I was typing back. Try sending that again?'
+            : 'That message tripped me up on the line—mind sending it one more time?';
+        const err = new Error(parsed?.error || fallbackMsg);
+        err.status = response.status;
+        throw err;
+      }
+      if (!parsed || typeof parsed !== 'object') throw new Error('Got a scrambled line back—mind trying that again?');
+      return parsed;
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+  try {
+    return await attempt();
+  } catch (err) {
+    const status = Number(err?.status) || 0;
+    const retriable = status === 0 || status >= 500 || err?.name === 'AbortError';
+    if (!retriable) throw err;
+    await new Promise(r => setTimeout(r, 350));
+    return await attempt();
+  }
+}
+
+function buildCrossThreadContext(activeId) {
+  if (!isSignedIn()) return [];
+  return readThreads()
+    .filter(t => t.id !== activeId && Array.isArray(t.messages) && t.messages.length > 0)
+    .sort((a, b) => Number(b.updatedAt || 0) - Number(a.updatedAt || 0))
+    .slice(0, 3)
+    .map(t => ({
+      title: String(t.title || 'Chat').slice(0, 50),
+      recent: t.messages.slice(-4).map(m => ({
+        role: m.role,
+        text: String(m.text || '').slice(0, 320)
+      }))
+    }));
+}
+
 $f('fridayForm')?.addEventListener('submit', async e => {
   e.preventDefault();
+  if (isSending) return;
+  const signedIn = isSignedIn();
+  if (!signedIn || !window.DIARY75?.getIdToken) {
+    syncAuthGate();
+    if (typeof window.toast === 'function') window.toast('Sign in to unlock FRIDAY.');
+    $f('fridayLockGoogleBtn')?.focus?.();
+    return;
+  }
   const rawMessage = $f('fridayPrompt').value.trim();
   const attached = pendingAttachments.slice();
   if (!rawMessage && !attached.length) return;
+  isSending = true;
   const message = rawMessage || `Please read the attached ${attached.map(a => a.name).join(', ')} and extract all dated Uni exams, assignments and deadlines (with subject and weight %) into proposed assessments, plus a brief summary.`;
   const displayMessage = attached.length ? `${rawMessage || 'Uploaded file for FRIDAY'}\n[Attached: ${attached.map(a => a.name).join(', ')}]` : rawMessage;
   const button = $f('fridaySend');
-  button.disabled = true;
-  button.textContent = 'Thinking…';
+  const qbutton = $f('fridayQuickSend');
+  if (button) { button.disabled = true; button.textContent = 'Thinking…'; }
+  if (qbutton) { qbutton.disabled = true; qbutton.textContent = '…'; }
   const userTime = nowTime();
   bubble('YOU', displayMessage, userTime);
   const history = readHistory();
@@ -1431,25 +1902,15 @@ $f('fridayForm')?.addEventListener('submit', async e => {
   const typingEl = showTypingBubble();
 
   const url = endpoint();
-  const signedIn = !!window.DIARY75?.getUid?.();
 
   try {
+    await builtInAiProbe;
     let result = await handleLiveIntegrationQuery(message);
     if (!result && url && signedIn && window.DIARY75?.getIdToken) {
       const token = await window.DIARY75.getIdToken();
       const data = window.DIARY75.getData();
-      const habits = (() => { try { return JSON.parse(localStorage.getItem('diary75_habits') || '[]'); } catch { return []; } })();
-      const planner = {
-        tasks: data.tasks,
-        events: data.events,
-        assessments: data.assessments,
-        goals: data.goals,
-        workouts: (data.workouts || []).slice(-12),
-        resources: (data.resources || []).slice(0, 20).map(r => ({ title: r.title, category: r.category, url: r.url })),
-        journal: (data.journal || []).slice(-5).map(j => ({ date: j.date, title: j.title, mood: j.mood || '' })),
-        habits: habits.slice(0, 12).map(h => ({ title: h.title, doneToday: Boolean(h.days?.[localToday()]) }))
-      };
-      const response = await fetch(url, {
+      const planner = buildCompactPlanner(data, localToday(), isCasualChatMessage(message, attached));
+      result = await fetchJsonWithTimeout(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization:`Bearer ${token}` },
         body: JSON.stringify({
@@ -1458,52 +1919,34 @@ $f('fridayForm')?.addEventListener('submit', async e => {
           history:history.slice(-10),
           today: localToday()
         })
-      });
-      result = await response.json();
-      if (!response.ok) throw Error(result.error || `FRIDAY request failed (${response.status}).`);
-      if (typeof result.reply !== 'string' || !Array.isArray(result.actions)) throw Error('FRIDAY returned an invalid response.');
+      }, 36000);
+      if (typeof result.reply !== 'string' || !Array.isArray(result.actions)) throw Error('Got a scrambled reply back—mind trying that again?');
     } else if (!result && builtInAiReady) {
+      const token = await window.DIARY75.getIdToken();
       const data = window.DIARY75.getData();
-      const habits = (() => { try { return JSON.parse(localStorage.getItem('diary75_habits') || '[]'); } catch { return []; } })();
-      const intentions = (() => { try { return JSON.parse(localStorage.getItem('diary75_intentions') || '{}'); } catch { return {}; } })();
-      const focusStats = (() => { try { return JSON.parse(localStorage.getItem('diary75_focus') || '{}'); } catch { return {}; } })();
       const tKey = localToday();
-      const planner = {
-        tasks: (data.tasks || []).map(t => ({
-          id: t.id, title: t.title, date: t.date, time: t.time || '',
-          category: t.category, priority: t.priority, repeat: t.repeat || 'none',
-          done: Boolean(t.done),
-          subtasks: Array.isArray(t.subtasks) ? t.subtasks.map(s => ({ title: s.title, done: Boolean(s.done) })) : []
-        })),
-        events: (data.events || []).map(e => ({ id: e.id, title: e.title, date: e.date, time: e.time || '', notes: (e.notes || '').slice(0, 140) })),
-        assessments: (data.assessments || []).map(a => ({ id: a.id, title: a.title, subject: a.subject || '', date: a.date, type: a.type || '', weight: a.weight || '', score: a.score || '', done: Boolean(a.done) })),
-        goals: (data.goals || []).map(g => ({ id: g.id, title: g.title, area: g.area || '', status: g.status || '', progress: Number(g.progress) || 0, milestones: Array.isArray(g.milestones) ? g.milestones.map(m => ({ title: m.title, done: Boolean(m.done) })) : [] })),
-        workouts: (data.workouts || []).slice(-14).map(w => ({ id: w.id, name: w.name, date: w.date, type: w.type, minutes: w.minutes })),
-        resources: (data.resources || []).slice(0, 25).map(r => ({ title: r.title, category: r.category, subject: r.subject || '', status: r.status || 'Saved', pinned: r.pinned === 'Yes', url: r.url })),
-        journal: (data.journal || []).slice(-6).map(j => ({ date: j.date, title: j.title, mood: j.mood || '', tags: j.tags || [], excerpt: String(j.body || '').slice(0, 220) })),
-        habits: habits.slice(0, 15).map(h => ({ id: h.id, title: h.title, doneToday: Boolean(h.days?.[tKey]) })),
-        todayIntention: intentions[tKey] || null,
-        focusSessionsToday: Number(focusStats[tKey]) || 0
-      };
-      const response = await fetch('/api/friday', {
+      const casual = isCasualChatMessage(message, attached);
+      const planner = buildCompactPlanner(data, tKey, casual);
+      const activeId = getActiveThreadId();
+      const timeoutMs = attached.length ? 60000 : 36000;
+      result = await fetchJsonWithTimeout('/api/friday', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', Authorization:`Bearer ${token}` },
         body: JSON.stringify({
           message,
           planner,
           attachments: attached,
           memory: readMemory(),
+          crossThreadContext: buildCrossThreadContext(activeId),
           analytics: computeFridayAnalytics(),
           decisionMode: readDecisionMode(),
-          history: history.slice(-12),
+          history:history.slice(-10),
           today: tKey
         })
-      });
-      result = await response.json();
-      if (!response.ok) throw Error(result.error || `FRIDAY request failed (${response.status}).`);
-      if (typeof result.reply !== 'string' || !Array.isArray(result.actions)) throw Error('FRIDAY returned an invalid response.');
+      }, timeoutMs);
+      if (typeof result.reply !== 'string' || !Array.isArray(result.actions)) throw Error('Got a scrambled reply back—mind trying that again?');
     } else if (!result) {
-      await new Promise(r => setTimeout(r, 180));
+      await new Promise(r => setTimeout(r, 150));
       result = localFridayReply(message);
     }
     typingEl?.remove();
@@ -1515,27 +1958,37 @@ $f('fridayForm')?.addEventListener('submit', async e => {
       catch { skippedInvalid++; }
     }
     const remembered = applyMemoryUpdates(result.memoryUpdates || []);
-    const memNote = remembered.length ? `\n\n_Remembered across chats: ${remembered.join(' · ')}_` : '';
+    const memNote = remembered.length ? `\n\n_Memory synced: ${remembered.join(' · ')}_` : '';
     const finalReply = (skippedInvalid
       ? `${result.reply}\n\n(${skippedInvalid} malformed proposed action${skippedInvalid === 1 ? ' was' : 's were'} skipped for safety.)`
       : result.reply) + memNote;
     bubble('FRIDAY', finalReply, replyTime);
+    speakFridayReply(result.reply);
     renderFollowUps(result.followUps || []);
     history.push({ role: 'assistant', text: finalReply, time: replyTime });
     saveHistory(history);
+    window.DIARY75Sync?.pushExtrasNow?.();
     pending = validActions.length ? validActions : null;
     renderProposal(validActions);
   } catch (error) {
     typingEl?.remove();
-    const messageText = error.message || 'I could not connect. Try again.';
+    const rawErr = String(error?.message || '');
+    const messageText = error.name === 'AbortError'
+      ? "Sorry, I got held up on the line for a second—mind nudging me again?"
+      : /Settings > Secrets|API key/i.test(rawErr)
+        ? rawErr
+        : /HTTP client error|Failed to fetch|NetworkError/i.test(rawErr)
+          ? "Ugh, my connection blinked right as I was replying. Try sending that again in a second?"
+          : (rawErr || "My connection hiccuped for a sec—mind trying that again?");
     const errTime = nowTime();
     bubble('FRIDAY', messageText, errTime);
     const failed = readHistory();
     failed.push({ role: 'assistant', text: messageText, time: errTime });
     saveHistory(failed);
   } finally {
-    button.disabled = false;
-    button.textContent = 'Send';
+    isSending = false;
+    if (button) { button.disabled = false; button.textContent = 'Send'; }
+    if (qbutton) { qbutton.disabled = false; qbutton.textContent = 'Send'; }
     renderFridayContext();
   }
 });

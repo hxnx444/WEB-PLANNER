@@ -738,31 +738,50 @@ button{cursor:pointer;min-height:44px}
     <section class="page" id="page-friday">
       <div class="sectiontitle">
         <div>
-          <div class="eyebrow">Your planning companion</div>
+          <div class="eyebrow">Your sharp, human companion</div>
           <h2>FRIDAY <span style="color:var(--rose)">✧</span></h2>
-          <p>Think through your week, preview proposed changes selectively, and approve only what fits.</p>
+          <p>Honest opinions, real talk, and zero generic fluff—she reads your whole planner and asks before touching anything.</p>
         </div>
       </div>
-      <div class="friday-desk">
+      <div class="card friday-auth-gate" id="fridayAuthGate">
+        <span class="friday-auth-badge">🔒 Private Assistant</span>
+        <h3>Sign in to talk with FRIDAY</h3>
+        <p class="sub">FRIDAY stays locked to your account so no one else can open her—and signing in syncs her memories and every chat thread between your phone and laptop.</p>
+        <div class="friday-auth-fields">
+          <input class="field" id="fridayLockEmail" type="email" placeholder="Email address" autocomplete="email">
+          <input class="field" id="fridayLockPass" type="password" placeholder="Password" autocomplete="current-password">
+        </div>
+        <div class="friday-auth-btns">
+          <button class="btn primary" id="fridayLockSignInBtn" type="button">Sign in</button>
+          <button class="btn soft" id="fridayLockCreateBtn" type="button">Create account</button>
+        </div>
+        <button class="btn soft" id="fridayLockGoogleBtn" type="button">Continue with Google</button>
+        <div class="taskmeta" id="fridayLockStatus" aria-live="polite">Your private memory &amp; chat history load automatically as soon as you sign in.</div>
+      </div>
+      <div class="friday-desk" id="fridayDeskMain" hidden>
         <article class="card friday-chat-card">
           <div class="friday-mode-bar">
-            <span class="friday-mode-text" id="fridayModeStatus">Local planner helper active</span>
-            <button class="textaction" type="button" onclick="go('settings')">Connection</button>
+            <span class="friday-mode-text" id="fridayModeStatus">Checking FRIDAY connection…</span>
+            <div class="friday-head-actions">
+              <button class="btn small soft friday-speak-btn" id="fridaySpeakToggle" type="button" aria-pressed="false" title="Read FRIDAY replies aloud">🔈 Speak</button>
+              <button class="textaction" id="fridaySyncNowBtn" type="button" title="Sync chats &amp; memories across devices">Sync now</button>
+              <button class="textaction" type="button" onclick="go('settings')">Connection</button>
+            </div>
           </div>
           <div class="friday-threads-bar" aria-label="Saved chat threads">
             <button type="button" class="btn small soft" id="fridayNewThreadBtn">＋ New chat</button>
             <div class="friday-thread-list" id="fridayThreadList"></div>
           </div>
-          <div class="friday-persona-row" role="group" aria-label="FRIDAY decision style">
-            <button type="button" class="chip-btn active" data-friday-mode="balanced">Balanced</button>
+          <div class="friday-persona-row" role="group" aria-label="FRIDAY personality style">
+            <button type="button" class="chip-btn active" data-friday-mode="balanced">Best friend</button>
             <button type="button" class="chip-btn" data-friday-mode="coach">Study Coach</button>
-            <button type="button" class="chip-btn" data-friday-mode="gentle">Gentle</button>
-            <button type="button" class="chip-btn" data-friday-mode="direct">Direct</button>
+            <button type="button" class="chip-btn" data-friday-mode="gentle">Soft &amp; cozy</button>
+            <button type="button" class="chip-btn" data-friday-mode="direct">Real talk</button>
           </div>
           <div id="fridayMessages" class="friday-messages" aria-live="polite">
             <div class="friday-msg friday-msg-assistant">
               <strong>FRIDAY</strong>
-              <p>I'm here. Tell me what you're planning, what feels tangled, or what you'd like me to add. I will show you proposed planner changes before applying them.</p>
+              <p>Hey, it's me. Tell me what's actually on your plate today—or drop in a syllabus PDF or messy brain dump—and I'll give you my honest take before we touch a single box.</p>
             </div>
           </div>
           <div id="fridayAttachmentChip" class="friday-attachment-chip" hidden></div>
@@ -1005,7 +1024,12 @@ button{cursor:pointer;min-height:44px}
       <button type="button" class="iconbtn" id="fridayQuickClose" aria-label="Close FRIDAY drawer">✕</button>
     </div>
   </div>
-  <div class="friday-quick-messages" id="fridayQuickMessages" aria-live="polite"></div>
+  <div class="friday-quick-lock" id="fridayQuickLock">
+    <p class="sub" style="margin:0">Sign in to unlock FRIDAY and keep your chats and memory synced between phone &amp; laptop.</p>
+    <button type="button" class="btn small primary" id="fridayQuickGoogleBtn">Continue with Google</button>
+    <button type="button" class="btn small soft" onclick="toggleFridayDrawer(false);go('friday')">Email sign-in</button>
+  </div>
+  <div class="friday-quick-messages" id="fridayQuickMessages" aria-live="polite" hidden></div>
   <div id="fridayQuickProposal" hidden class="proposal-box" style="margin-top:8px">
     <div class="cardhead" style="margin-bottom:6px">
       <strong style="font-size:13px">Proposed changes</strong>
@@ -1017,7 +1041,7 @@ button{cursor:pointer;min-height:44px}
       <button class="btn small soft" id="fridayQuickCancel" type="button">Cancel</button>
     </div>
   </div>
-  <form id="fridayQuickForm" class="quickform friday-quick-form">
+  <form id="fridayQuickForm" class="quickform friday-quick-form" hidden>
     <input class="field" id="fridayQuickPrompt" dir="auto" maxlength="4000" placeholder="Ask FRIDAY to add a task, goal, habit, workout…" required>
     <button class="btn small soft voice-btn" id="fridayQuickVoiceBtn" type="button" aria-label="Voice input" aria-pressed="false">◉</button>
     <button class="btn small primary" id="fridayQuickSend" type="submit">Send</button>
@@ -3231,7 +3255,9 @@ window.DIARY75Extras={
     homeLayout:readHomeLayout(),
     reminders:readReminderPrefs(),
     fridayMemory:window.DIARY75Friday?.getMemory?.()||[],
+    fridayMemoryMeta:window.DIARY75Friday?.getMemoryMeta?.()||{},
     fridayThreads:window.DIARY75Friday?.getThreads?.()||[],
+    fridayDeletedThreads:window.DIARY75Friday?.getDeletedThreads?.()||{},
     theme:localStorage.getItem('diary75_theme')||'pink',
     paper:readPaperPrefs()
   }),
@@ -3239,21 +3265,46 @@ window.DIARY75Extras={
     if(!remote||typeof remote!=='object')return;
     const remoteTs=Number(remote._diary75ExtrasUpdatedAt||0);
     const localTs=Number(localStorage.getItem('diary75_extras_updated_at')||0);
-    // Always union FRIDAY memories safely across devices
-    if(Array.isArray(remote.fridayMemory)&&window.DIARY75Friday?.setMemory){
+    // Merge FRIDAY memories with per-fact add/delete timestamp hygiene so deletions stay deleted across devices
+    if((Array.isArray(remote.fridayMemory)||(remote.fridayMemoryMeta&&typeof remote.fridayMemoryMeta==='object'))&&window.DIARY75Friday?.setMemory){
+      const localMeta=window.DIARY75Friday.getMemoryMeta?.()||{};
+      const remoteMeta=(remote.fridayMemoryMeta&&typeof remote.fridayMemoryMeta==='object')?remote.fridayMemoryMeta:{};
+      const mergedMeta={...localMeta};
+      for(const [k,rv] of Object.entries(remoteMeta)){
+        const lv=mergedMeta[k]||{};
+        mergedMeta[k]={
+          updatedAt:Math.max(Number(lv.updatedAt||0),Number(rv?.updatedAt||0)),
+          deletedAt:Math.max(Number(lv.deletedAt||0),Number(rv?.deletedAt||0))
+        };
+      }
+      window.DIARY75Friday.setMemoryMeta?.(mergedMeta);
       const cur=window.DIARY75Friday.getMemory();
-      const merged=[...new Set([...cur,...remote.fridayMemory.filter(x=>typeof x==='string'&&x.trim())])].slice(0,40);
-      window.DIARY75Friday.setMemory(merged);
+      const map=new Map();
+      for(const f of [...cur,...(Array.isArray(remote.fridayMemory)?remote.fridayMemory:[])]){
+        if(typeof f!=='string'||!f.trim())continue;
+        const clean=f.trim().slice(0,220),key=clean.toLowerCase();
+        const meta=mergedMeta[key];
+        if(meta&&Number(meta.deletedAt||0)>Number(meta.updatedAt||0))continue;
+        if(!map.has(key))map.set(key,clean);
+      }
+      window.DIARY75Friday.setMemory([...map.values()].slice(0,40),true);
     }
-    // Always merge FRIDAY threads by newest updatedAt per id
-    if(Array.isArray(remote.fridayThreads)&&window.DIARY75Friday?.setThreads){
+    // Merge FRIDAY threads respecting deletion markers & newest updatedAt per id
+    if((Array.isArray(remote.fridayThreads)||(remote.fridayDeletedThreads&&typeof remote.fridayDeletedThreads==='object'))&&window.DIARY75Friday?.setThreads){
+      const localDel=window.DIARY75Friday.getDeletedThreads?.()||{};
+      const remoteDel=(remote.fridayDeletedThreads&&typeof remote.fridayDeletedThreads==='object')?remote.fridayDeletedThreads:{};
+      const mergedDel={...localDel};
+      for(const [id,ts] of Object.entries(remoteDel))mergedDel[id]=Math.max(Number(mergedDel[id]||0),Number(ts||0));
+      window.DIARY75Friday.setDeletedThreads?.(mergedDel);
       const byId=new Map();
-      for(const t of [...window.DIARY75Friday.getThreads(),...remote.fridayThreads]){
+      for(const t of [...window.DIARY75Friday.getThreads(),...(Array.isArray(remote.fridayThreads)?remote.fridayThreads:[])]){
         if(!t||!t.id)continue;
+        const delAt=Number(mergedDel[t.id]||0);
+        if(delAt>Number(t.updatedAt||0))continue;
         const prev=byId.get(t.id);
         if(!prev||Number(t.updatedAt||0)>=Number(prev.updatedAt||0))byId.set(t.id,t);
       }
-      window.DIARY75Friday.setThreads([...byId.values()].sort((a,b)=>Number(b.updatedAt||0)-Number(a.updatedAt||0)).slice(0,25));
+      window.DIARY75Friday.setThreads([...byId.values()].sort((a,b)=>Number(b.updatedAt||0)-Number(a.updatedAt||0)).slice(0,25),true);
     }
     // Merge intentions per date key by newest updatedAt
     if(remote.intentions&&typeof remote.intentions==='object'){

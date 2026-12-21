@@ -2,7 +2,7 @@
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js';
 import { initializeAppCheck, ReCaptchaEnterpriseProvider } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-app-check.js';
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, GoogleAuthProvider, signInWithPopup, signOut } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js';
-import { getFirestore, collection, getDocs, doc, getDoc, writeBatch } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js';
+import { getFirestore, collection, getDocs, doc, getDoc, writeBatch, onSnapshot } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js';
 
 const firebaseConfig = {
   apiKey: 'AIzaSyBy3egRwNlTZBSeDGlKBsYDgdj4gwmKNgI',
@@ -28,6 +28,7 @@ let syncTimer = null;
 let syncInProgress = false;
 let activeUid = null;
 let googleAccessToken = null;
+let extrasUnsubscribe = null;
 const tombstoneKey = uid => `diary75_tombstones_${uid}`;
 function readTombstones(uid = activeUid) { try { return JSON.parse(localStorage.getItem(tombstoneKey(uid)) || '{}'); } catch { return {}; } }
 function writeTombstones(value, uid = activeUid) { if (uid) localStorage.setItem(tombstoneKey(uid), JSON.stringify(value)); }
@@ -227,25 +228,69 @@ async function pullCloud() {
   status(`Cloud merge complete. ${checked} records checked${extrasMerged ? ' (plus personal extras)' : ''}. Newer edits and deletion markers were reconciled.`);
 }
 
+async function signInWithEmail(email, password) {
+  return signInWithEmailAndPassword(auth, String(email || '').trim(), String(password || ''));
+}
+async function registerWithEmail(email, password) {
+  return createUserWithEmailAndPassword(auth, String(email || '').trim(), String(password || ''));
+}
+async function signInWithGooglePopup() {
+  const provider = new GoogleAuthProvider();
+  provider.addScope('https://www.googleapis.com/auth/drive.file');
+  provider.addScope('https://www.googleapis.com/auth/calendar.events');
+  const result = await signInWithPopup(auth, provider);
+  googleAccessToken = GoogleAuthProvider.credentialFromResult(result)?.accessToken || null;
+  if (googleAccessToken) sessionStorage.setItem('diary75_google_access_token', googleAccessToken);
+  return result;
+}
+window.DIARY75AuthActions = {
+  signInEmail: signInWithEmail,
+  createAccount: registerWithEmail,
+  signInGoogle: signInWithGooglePopup,
+  signOut: () => {
+    googleAccessToken = null;
+    sessionStorage.removeItem('diary75_google_access_token');
+    return signOut(auth);
+  }
+};
+window.DIARY75Sync = {
+  syncNow: async () => {
+    if (!auth.currentUser) throw new Error('Sign in before syncing.');
+    if (syncInProgress) return;
+    syncInProgress = true;
+    try {
+      await pullCloud();
+      await pushCloud();
+      if (activeUid) localStorage.removeItem(`diary75_sync_pending_${activeUid}`);
+    } finally {
+      syncInProgress = false;
+    }
+  },
+  pushExtrasNow: () => {
+    if (!auth.currentUser || !autoSyncEnabled()) return Promise.resolve();
+    return pushExtras(auth.currentUser).catch(() => {});
+  }
+};
+
 $('signInBtn')?.addEventListener('click', async e => {
   const button=e.currentTarget; busy(button,true,'Signing in…');
-  try { await signInWithEmailAndPassword(auth, $('cloudEmail').value.trim(), $('cloudPassword').value); }
+  try { await signInWithEmail($('cloudEmail').value, $('cloudPassword').value); }
   catch (error) { status(error.message, true); }
   finally { busy(button,false); }
 });
 $('createAccountBtn')?.addEventListener('click', async e => {
   const button=e.currentTarget; busy(button,true,'Creating…');
-  try { await createUserWithEmailAndPassword(auth, $('cloudEmail').value.trim(), $('cloudPassword').value); }
+  try { await registerWithEmail($('cloudEmail').value, $('cloudPassword').value); }
   catch (error) { status(error.message, true); }
   finally { busy(button,false); }
 });
 $('googleSignInBtn')?.addEventListener('click', async e => {
   const button=e.currentTarget; busy(button,true,'Opening Google…');
-  try { const provider = new GoogleAuthProvider(); provider.addScope('https://www.googleapis.com/auth/drive.file'); provider.addScope('https://www.googleapis.com/auth/calendar.events'); const result = await signInWithPopup(auth, provider); googleAccessToken = GoogleAuthProvider.credentialFromResult(result)?.accessToken || null; if (googleAccessToken) sessionStorage.setItem('diary75_google_access_token', googleAccessToken); }
+  try { await signInWithGooglePopup(); }
   catch (error) { status(error.message, true); }
   finally { busy(button,false); }
 });
-$('signOutBtn')?.addEventListener('click', () => { googleAccessToken=null; sessionStorage.removeItem('diary75_google_access_token'); signOut(auth).catch(error => status(error.message, true)); });
+$('signOutBtn')?.addEventListener('click', () => { window.DIARY75AuthActions.signOut().catch(error => status(error.message, true)); });
 function getGoogleToken() { return googleAccessToken || sessionStorage.getItem('diary75_google_access_token') || null; }
 function clearGoogleToken() { googleAccessToken = null; sessionStorage.removeItem('diary75_google_access_token'); }
 function escapeHtml(s = '') { return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
@@ -433,7 +478,7 @@ $('driveSearchForm')?.addEventListener('submit', async e => {
   }
 });
 
-function autoSyncEnabled() { return !!activeUid && localStorage.getItem(autoSyncKey(activeUid)) === 'true'; }
+function autoSyncEnabled() { return !!activeUid && localStorage.getItem(autoSyncKey(activeUid)) !== 'false'; }
 function queueAutomaticSync() {
   if (!autoSyncEnabled() || !auth.currentUser || syncInProgress) return;
   localStorage.setItem(`diary75_sync_pending_${activeUid}`, 'true');
@@ -465,14 +510,38 @@ $('pushCloudBtn')?.addEventListener('click', async e => {
 $('pullCloudBtn')?.addEventListener('click', async e => {
   const button=e.currentTarget; busy(button,true,'Merging…'); try { await pullCloud(); } catch(error) { status(error.message, true); } finally { busy(button,false); }
 });
-onAuthStateChanged(auth, user => {
+onAuthStateChanged(auth, async user => {
+  if (extrasUnsubscribe) { extrasUnsubscribe(); extrasUnsubscribe = null; }
   activeUid = user?.uid || null;
-  window.dispatchEvent(new Event('diary75:auth-changed'));
+  window.dispatchEvent(new CustomEvent('diary75:auth-changed', { detail: { uid: activeUid, email: user?.email || '' } }));
   if (!user) { googleAccessToken=null; sessionStorage.removeItem('diary75_google_access_token'); }
   if ($('autoSyncToggle')) $('autoSyncToggle').checked = autoSyncEnabled();
   if ($('authControls')) $('authControls').hidden = !!user;
   if ($('syncControls')) $('syncControls').hidden = !user;
-  if (user) status(`Signed in as ${user.email || 'Google account'}. ${appCheckReady ? 'App Check initialized.' : 'App Check initialization failed. Check the site key and provider configuration.'}`);
-  else status('Not signed in. Your planner remains saved on this device.');
-  if (user && localStorage.getItem(`diary75_sync_pending_${user.uid}`) === 'true') queueAutomaticSync();
+  if (user) {
+    status(`Signed in as ${user.email || 'Google account'}. ${appCheckReady ? 'App Check initialized.' : 'App Check initialization failed. Check the site key and provider configuration.'}`);
+    extrasUnsubscribe = onSnapshot(doc(db, 'users', user.uid, 'extras', 'state'), snap => {
+      if (snap.metadata.hasPendingWrites || !snap.exists()) return;
+      try {
+        const remote = normalizeFirestoreData(snap.data());
+        if (remote && typeof remote === 'object') window.DIARY75Extras?.mergeExtras?.(remote);
+      } catch { /* ignore malformed snapshot update */ }
+    }, () => {});
+    if (autoSyncEnabled() && !syncInProgress) {
+      syncInProgress = true;
+      try {
+        await pullCloud();
+        if (localStorage.getItem(`diary75_sync_pending_${user.uid}`) === 'true') {
+          await pushCloud();
+          localStorage.removeItem(`diary75_sync_pending_${user.uid}`);
+        }
+      } catch (error) {
+        status(`Cloud sync note: ${error.message}`, true);
+      } finally {
+        syncInProgress = false;
+      }
+    }
+  } else {
+    status('Not signed in. Your planner remains saved on this device.');
+  }
 });
