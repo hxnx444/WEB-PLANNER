@@ -190,23 +190,127 @@ $('googleSignInBtn')?.addEventListener('click', async e => {
   finally { busy(button,false); }
 });
 $('signOutBtn')?.addEventListener('click', () => { googleAccessToken=null; sessionStorage.removeItem('diary75_google_access_token'); signOut(auth).catch(error => status(error.message, true)); });
-$('googleDriveUpload')?.addEventListener('change', async e => { const file=e.target.files?.[0]; if(!file)return; try { const token=googleAccessToken||sessionStorage.getItem('diary75_google_access_token'); if(!token) throw new Error('Reconnect with Google to grant Drive file access.'); if(file.size>20*1024*1024) throw new Error('Please choose a file smaller than 20 MB.'); const metadata={name:file.name,mimeType:file.type||'application/octet-stream',description:'Uploaded from DIARY75'}; const boundary='diary75_'+crypto.randomUUID(); const body=new Blob([`--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(metadata)}\r\n--${boundary}\r\nContent-Type: ${metadata.mimeType}\r\n\r\n`,file,`\r\n--${boundary}--`]); const response=await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,mimeType,webViewLink,size',{method:'POST',headers:{Authorization:`Bearer ${token}`,'Content-Type':`multipart/related; boundary=${boundary}`},body}); if(!response.ok) { if(response.status===401) { googleAccessToken=null; sessionStorage.removeItem('diary75_google_access_token'); } throw new Error(`Drive upload failed (${response.status}). Reconnect Google and confirm Drive access if authorization expired.`); } const uploaded=await response.json(); currentData().resources.push({id:`drive_${uploaded.id}`,title:uploaded.name,category:'Drive',url:uploaded.webViewLink||`https://drive.google.com/file/d/${uploaded.id}/view`,notes:`Google Drive file · ${uploaded.mimeType}` ,updatedAt:Date.now()}); window.DIARY75.replaceData(currentData()); status(`Uploaded “${uploaded.name}” to Google Drive and saved it in Resources.`); } catch(error) { status(error.message,true); } finally { e.target.value=''; } });
+function getGoogleToken() { return googleAccessToken || sessionStorage.getItem('diary75_google_access_token') || null; }
+function clearGoogleToken() { googleAccessToken = null; sessionStorage.removeItem('diary75_google_access_token'); }
+function escapeHtml(s = '') { return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+function escapeDriveQuery(s = '') { return String(s).replace(/\\/g, '\\\\').replace(/'/g, "\\'").trim().slice(0, 120); }
+function upsertDriveResource(file) {
+  if (!file || !file.id) throw new Error('Invalid Drive file reference.');
+  const data = JSON.parse(JSON.stringify(currentData()));
+  const id = `drive_${String(file.id).replace(/[^A-Za-z0-9_-]/g, '')}`;
+  const rawUrl = file.webViewLink || `https://drive.google.com/file/d/${file.id}/view`;
+  const url = window.DIARY75Core?.safeExternalUrl?.(rawUrl) || '';
+  if (!url) throw new Error('Drive link could not be verified as a safe URL.');
+  const record = { id, title: String(file.name || 'Drive file').slice(0, 160), category: 'Drive', url, notes: `Google Drive file · ${file.mimeType || 'document'}`, updatedAt: Date.now() };
+  const idx = data.resources.findIndex(r => r.id === id);
+  if (idx >= 0) data.resources[idx] = { ...data.resources[idx], ...record };
+  else data.resources.push(record);
+  window.DIARY75.replaceData(data);
+  return record;
+}
+async function fetchCalendarEvents(daysAhead = 30) {
+  const token = getGoogleToken();
+  if (!token) throw new Error('Reconnect with Google and grant Calendar access first.');
+  const today = window.DIARY75Core.localDateString();
+  const timeMin = `${today}T00:00:00Z`;
+  const endDate = window.DIARY75Core.addLocalDays(today, Math.max(1, Math.min(90, Number(daysAhead) || 30)));
+  const timeMax = `${endDate}T23:59:59Z`;
+  const params = new URLSearchParams({ singleEvents: 'true', orderBy: 'startTime', timeMin, timeMax, maxResults: '100' });
+  const response = await fetch(`https://www.googleapis.com/calendar/v3/calendars/primary/events?${params.toString()}`, { headers: { Authorization: `Bearer ${token}` } });
+  if (!response.ok) {
+    if (response.status === 401) clearGoogleToken();
+    throw new Error(`Could not read Google Calendar (${response.status}). Reconnect Google if authorization expired.`);
+  }
+  const payload = await response.json();
+  return (payload.items || []).filter(ev => ev.status !== 'cancelled').map(ev => ({
+    id: ev.id,
+    title: ev.summary || '(Untitled event)',
+    date: ev.start?.date || (ev.start?.dateTime ? ev.start.dateTime.slice(0, 10) : ''),
+    time: ev.start?.dateTime ? ev.start.dateTime.slice(11, 16) : 'All day',
+    link: window.DIARY75Core?.safeExternalUrl?.(ev.htmlLink || '') || ''
+  })).filter(ev => ev.date);
+}
+async function findCalendarConflicts(daysAhead = 14) {
+  const calEvents = await fetchCalendarEvents(daysAhead);
+  const data = currentData();
+  const conflicts = [];
+  for (const ev of calEvents) {
+    const plannerItems = [
+      ...data.tasks.filter(t => !t.done && t.date === ev.date).map(t => ({ kind: 'task', title: t.title })),
+      ...data.assessments.filter(a => !a.done && a.date === ev.date).map(a => ({ kind: 'Uni assessment', title: a.title })),
+      ...data.events.filter(e => e.date === ev.date && e.googleCalendarId !== ev.id && String(e.title || '').toLowerCase() !== String(ev.title || '').toLowerCase()).map(e => ({ kind: 'event', title: e.title }))
+    ];
+    if (plannerItems.length >= 2 || plannerItems.some(i => i.kind === 'Uni assessment')) {
+      conflicts.push({ date: ev.date, calendarEvent: ev.title, time: ev.time, plannerItems });
+    }
+  }
+  return { events: calEvents, conflicts };
+}
+async function searchDriveFiles(query = '') {
+  const token = getGoogleToken();
+  if (!token) throw new Error('Reconnect with Google to grant Drive file access.');
+  const safeQ = escapeDriveQuery(query);
+  const q = safeQ ? `trashed = false and name contains '${safeQ}'` : 'trashed = false';
+  const params = new URLSearchParams({ q, pageSize: '12', fields: 'files(id,name,mimeType,webViewLink,modifiedTime)', orderBy: 'modifiedTime desc' });
+  const response = await fetch(`https://www.googleapis.com/drive/v3/files?${params.toString()}`, { headers: { Authorization: `Bearer ${token}` } });
+  if (!response.ok) {
+    if (response.status === 401) clearGoogleToken();
+    throw new Error(`Drive search failed (${response.status}). Reconnect Google if authorization expired.`);
+  }
+  const payload = await response.json();
+  return (payload.files || []).map(f => ({
+    id: f.id,
+    name: f.name,
+    mimeType: f.mimeType,
+    webViewLink: window.DIARY75Core?.safeExternalUrl?.(f.webViewLink || `https://drive.google.com/file/d/${f.id}/view`) || '',
+    modifiedTime: f.modifiedTime || ''
+  }));
+}
+window.DIARY75Integrations = {
+  hasGoogleToken: () => Boolean(getGoogleToken()),
+  fetchCalendarEvents,
+  findCalendarConflicts,
+  searchDriveFiles,
+  saveDriveResource: upsertDriveResource,
+  getSyncState: () => ({
+    signedIn: Boolean(auth.currentUser),
+    email: auth.currentUser?.email || '',
+    autoSync: autoSyncEnabled(),
+    online: navigator.onLine,
+    pending: Boolean(activeUid && localStorage.getItem(`diary75_sync_pending_${activeUid}`) === 'true'),
+    googleConnected: Boolean(getGoogleToken())
+  })
+};
+
+$('googleDriveUpload')?.addEventListener('change', async e => { const file=e.target.files?.[0]; if(!file)return; try { const token=getGoogleToken(); if(!token) throw new Error('Reconnect with Google to grant Drive file access.'); if(file.size>20*1024*1024) throw new Error('Please choose a file smaller than 20 MB.'); const metadata={name:file.name,mimeType:file.type||'application/octet-stream',description:'Uploaded from DIARY75'}; const boundary='diary75_'+crypto.randomUUID(); const body=new Blob([`--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(metadata)}\r\n--${boundary}\r\nContent-Type: ${metadata.mimeType}\r\n\r\n`,file,`\r\n--${boundary}--`]); const response=await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,mimeType,webViewLink,size',{method:'POST',headers:{Authorization:`Bearer ${token}`,'Content-Type':`multipart/related; boundary=${boundary}`},body}); if(!response.ok) { if(response.status===401) clearGoogleToken(); throw new Error(`Drive upload failed (${response.status}). Reconnect Google and confirm Drive access if authorization expired.`); } const uploaded=await response.json(); upsertDriveResource(uploaded); status(`Uploaded “${uploaded.name}” to Google Drive and saved it in Resources.`); } catch(error) { status(error.message,true); } finally { e.target.value=''; } });
 $('calendarSyncBtn')?.addEventListener('click', async () => {
   try {
-    const token = googleAccessToken || sessionStorage.getItem('diary75_google_access_token');
+    const token = getGoogleToken();
     if (!token) throw new Error('Reconnect with Google and grant Calendar access first.');
     const data = currentData();
     const items = [...data.events.map(item => ({item, collection:'events'})), ...data.assessments.map(item => ({item, collection:'assessments'}))];
-    let count = 0;
+    let existingByKey = new Map();
+    try {
+      const existingEvents = await fetchCalendarEvents(90);
+      existingByKey = new Map(existingEvents.map(ev => [`${String(ev.title || '').trim().toLowerCase()}|${ev.date}`, ev.id]));
+    } catch { /* proceed safely checking local IDs if list scope is restricted */ }
+    let count = 0, linked = 0;
     for (const entry of items) {
       const item = entry.item;
       if (item.googleCalendarId) continue;
       const start = item.date;
       if (!DIARY75Core.parseLocalDate(start)) continue;
+      const dupKey = `${String(item.title || '').trim().toLowerCase()}|${start}`;
+      if (existingByKey.has(dupKey)) {
+        item.googleCalendarId = existingByKey.get(dupKey);
+        item.updatedAt = Date.now();
+        linked++;
+        continue;
+      }
       const payload = {summary:item.title, description:item.notes || `DIARY75 ${entry.collection}`, start:{date:start}, end:{date:DIARY75Core.addLocalDays(start,1)}};
       const response = await fetch('https://www.googleapis.com/calendar/v3/calendars/primary/events', {method:'POST', headers:{Authorization:`Bearer ${token}`, 'Content-Type':'application/json'}, body:JSON.stringify(payload)});
       if (!response.ok) {
-        if (response.status === 401) { googleAccessToken = null; sessionStorage.removeItem('diary75_google_access_token'); }
+        if (response.status === 401) clearGoogleToken();
         throw new Error(`Calendar sync stopped (${response.status}). Reconnect Google and confirm Calendar access if authorization expired.`);
       }
       item.googleCalendarId = (await response.json()).id;
@@ -214,8 +318,63 @@ $('calendarSyncBtn')?.addEventListener('click', async () => {
       count++;
     }
     window.DIARY75.replaceData(data);
-    status(`${count} planner events added to Google Calendar. Existing linked events were skipped.`);
+    status(`${count} planner events added to Google Calendar${linked ? `, ${linked} matching events linked` : ''}. Existing linked events were skipped.`);
   } catch (error) { status(error.message, true); }
+});
+$('calendarCheckBtn')?.addEventListener('click', async e => {
+  const button = e.currentTarget, box = $('integrationResults');
+  busy(button, true, 'Checking…');
+  try {
+    const { events, conflicts } = await findCalendarConflicts(14);
+    if (box) {
+      if (!events.length) {
+        box.innerHTML = 'No Google Calendar events found in the next 14 days.';
+      } else if (!conflicts.length) {
+        box.innerHTML = `Checked ${events.length} Calendar event${events.length === 1 ? '' : 's'} in the next 14 days — no overlapping conflicts with your DIARY75 deadlines or busy days.`;
+      } else {
+        box.innerHTML = `<strong>${conflicts.length} busy day overlap${conflicts.length === 1 ? '' : 's'} found:</strong><div class="integration-list">${conflicts.map(c => `<div class="integration-item"><div class="integration-item-meta"><strong>${escapeHtml(c.date)}</strong> · ${escapeHtml(c.calendarEvent)} (${escapeHtml(c.time)})<div class="taskmeta">Overlaps with: ${escapeHtml(c.plannerItems.map(i => i.title).join(', '))}</div></div></div>`).join('')}</div>`;
+      }
+    }
+    status(`Checked ${events.length} Google Calendar event${events.length === 1 ? '' : 's'}.`);
+  } catch (error) {
+    if (box) box.textContent = error.message;
+    status(error.message, true);
+  } finally {
+    busy(button, false);
+  }
+});
+$('driveSearchForm')?.addEventListener('submit', async e => {
+  e.preventDefault();
+  const q = ($('driveSearchInput')?.value || '').trim();
+  const btn = $('driveSearchBtn'), box = $('integrationResults');
+  busy(btn, true, 'Searching…');
+  try {
+    const files = await searchDriveFiles(q);
+    if (!box) return;
+    if (!files.length) {
+      box.textContent = q ? `No Drive files matched “${q}”.` : 'No accessible Drive files found yet.';
+      return;
+    }
+    box.innerHTML = `<div class="integration-list">${files.map((f, idx) => `<div class="integration-item"><div class="integration-item-meta"><a href="${escapeHtml(f.webViewLink)}" target="_blank" rel="noopener noreferrer">${escapeHtml(f.name)}</a><div class="taskmeta">${escapeHtml(f.mimeType || 'file')}</div></div><button type="button" class="btn small soft" data-save-drive-idx="${idx}">Save to Resources</button></div>`).join('')}</div>`;
+    box.querySelectorAll('[data-save-drive-idx]').forEach(saveBtn => {
+      saveBtn.addEventListener('click', () => {
+        try {
+          const picked = files[Number(saveBtn.dataset.saveDriveIdx)];
+          const saved = upsertDriveResource(picked);
+          saveBtn.disabled = true;
+          saveBtn.textContent = 'Saved';
+          status(`Saved “${saved.title}” in Resources.`);
+        } catch (err) {
+          status(err.message, true);
+        }
+      });
+    });
+  } catch (error) {
+    if (box) box.textContent = error.message;
+    status(error.message, true);
+  } finally {
+    busy(btn, false);
+  }
 });
 
 function autoSyncEnabled() { return !!activeUid && localStorage.getItem(autoSyncKey(activeUid)) === 'true'; }
@@ -239,6 +398,7 @@ $('autoSyncToggle')?.addEventListener('change', event => {
   else status('Automatic sync paused. Manual backup and merge are still available.');
 });
 window.addEventListener('diary75:item-deleted', event => { const detail=event.detail||{}; if(detail.collection && detail.id) markDeleted(detail.collection, detail.id); queueAutomaticSync(); });
+window.addEventListener('diary75:item-restored', event => { const detail=event.detail||{}; if(detail.collection && detail.id) forgetRestored(detail.collection, detail.id); queueAutomaticSync(); });
 window.addEventListener('diary75:data-changed', queueAutomaticSync);
 window.addEventListener('online', () => { if (activeUid && localStorage.getItem(`diary75_sync_pending_${activeUid}`) === 'true') queueAutomaticSync(); });
 $('pushCloudBtn')?.addEventListener('click', async e => {

@@ -1,23 +1,1023 @@
-const $f=id=>document.getElementById(id);
-let pending=null,undoSnapshot=null;
-const historyKey=()=>`diary75_friday_history_${window.DIARY75?.getUid?.()||'signed-out'}`;
-function readHistory(){try{const v=JSON.parse(localStorage.getItem(historyKey())||'[]');return Array.isArray(v)?v.slice(-12).filter(x=>x&&['user','assistant'].includes(x.role)&&typeof x.text==='string').map(x=>({role:x.role,text:x.text.slice(0,4000)})):[]}catch{return[]}}
-function saveHistory(items){localStorage.setItem(historyKey(),JSON.stringify(items.slice(-12)));}
-function restoreHistory(){const box=$f('fridayMessages');if(!box)return;box.innerHTML='';const history=readHistory();if(!history.length){bubble('FRIDAY',"I'm here. Tell me what you're planning, what feels tangled, or what you'd like me to add. I'll show proposed changes before applying them.");return;}for(const item of history)bubble(item.role==='user'?'YOU':'FRIDAY',item.text);}
+const $f = id => document.getElementById(id);
+let pending = null, undoSnapshot = null, lastUndoLabel = '', lastMentioned = null, builtInAiReady = false;
+const historyKey = () => `diary75_friday_history_${window.DIARY75?.getUid?.() || 'signed-out'}`;
+const endpointKey = 'diary75_friday_endpoint';
+const endpoint = () => localStorage.getItem(endpointKey) || '';
 
-const endpointKey='diary75_friday_endpoint';
-const endpoint=()=>localStorage.getItem(endpointKey)||'';
-if($f('fridayEndpoint'))$f('fridayEndpoint').value=endpoint();
-$f('fridayClear')?.addEventListener('click',()=>{if(!confirm('Clear this device’s saved FRIDAY conversation for this account?'))return;localStorage.removeItem(historyKey());restoreHistory();});
-$f('saveFridayEndpoint')?.addEventListener('click',()=>{const value=$f('fridayEndpoint').value.trim();if(value&&!/^https:\/\//i.test(value)){alert('Use a secure https:// Worker URL.');return;}localStorage.setItem(endpointKey,value);$f('fridayEndpoint').value=value;alert(value?'FRIDAY endpoint saved.':'FRIDAY endpoint cleared.');});
-function bubble(who,text){const box=document.createElement('div');box.className='journalentry';const title=document.createElement('strong');title.textContent=who;const p=document.createElement('p');p.textContent=text;box.append(title,p);$f('fridayMessages').append(box);box.scrollIntoView({block:'nearest',behavior:'smooth'});}
-function snapshot(){const d=window.DIARY75.getData();return Object.fromEntries(Object.entries(d).map(([k,v])=>[k,v.map(x=>({...x}))]));}
-function renderProposal(actions){const lines=actions.map(a=>`${a.op.toUpperCase()} · ${a.collection} · ${a.title||a.id}${a.date?` · ${a.date}`:''}`);$f('fridayProposalText').textContent=lines.join('\n');$f('fridayProposal').hidden=!actions.length;}
+async function probeBuiltInAi() {
+  try {
+    const r = await fetch('/api/friday/status', { headers: { Accept: 'application/json' } });
+    if (!r.ok) { builtInAiReady = false; }
+    else {
+      const s = await r.json();
+      builtInAiReady = Boolean(s?.configured);
+    }
+  } catch {
+    builtInAiReady = false;
+  }
+  updateFridayStatus();
+}
+probeBuiltInAi();
+
+function localToday() {
+  return window.DIARY75Core?.localDateString?.() || (
+    new Date().getFullYear() + '-' +
+    String(new Date().getMonth() + 1).padStart(2, '0') + '-' +
+    String(new Date().getDate()).padStart(2, '0')
+  );
+}
+
+function nowTime() {
+  try {
+    return new Date().toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+  } catch {
+    return '';
+  }
+}
+
+function readHistory() {
+  try {
+    const v = JSON.parse(localStorage.getItem(historyKey()) || '[]');
+    return Array.isArray(v)
+      ? v.slice(-12).filter(x => x && ['user', 'assistant'].includes(x.role) && typeof x.text === 'string').map(x => ({ role: x.role, text: x.text.slice(0, 4000), time: typeof x.time === 'string' ? x.time : '' }))
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveHistory(items) {
+  localStorage.setItem(historyKey(), JSON.stringify(items.slice(-12)));
+}
+
+function escapeText(value = '') {
+  return String(value).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+function bubble(who, text, time = nowTime()) {
+  const box = $f('fridayMessages');
+  if (!box) return;
+  const el = document.createElement('div');
+  el.className = who === 'YOU' ? 'friday-msg friday-msg-user' : 'friday-msg friday-msg-assistant';
+  const head = document.createElement('div');
+  head.className = 'friday-msg-head';
+  const title = document.createElement('strong');
+  title.textContent = who;
+  head.append(title);
+  if (time) {
+    const stamp = document.createElement('span');
+    stamp.className = 'friday-msg-time';
+    stamp.textContent = time;
+    head.append(stamp);
+  }
+  const p = document.createElement('p');
+  p.setAttribute('dir', 'auto');
+  p.textContent = text;
+  el.append(head, p);
+  box.append(el);
+  el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  return el;
+}
+
+function showTypingBubble() {
+  const box = $f('fridayMessages');
+  if (!box) return null;
+  const el = document.createElement('div');
+  el.className = 'friday-msg friday-msg-assistant';
+  el.innerHTML = `<div class="friday-msg-head"><strong>FRIDAY</strong></div><div class="friday-typing" aria-label="FRIDAY is thinking"><i></i><i></i><i></i></div>`;
+  box.append(el);
+  el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  return el;
+}
+
+function restoreHistory() {
+  const box = $f('fridayMessages');
+  if (!box) return;
+  box.innerHTML = '';
+  const history = readHistory();
+  if (!history.length) {
+    bubble('FRIDAY', "I'm here and synced with your DIARY75 pages. Talk to me naturally—ask to organise your week, prioritise assignments, break down a goal, add a quiz with a revision reminder, move a workout, find a resource, or reflect on your progress. I'll always preview changes and ask before applying them.", '');
+  } else {
+    for (const item of history) bubble(item.role === 'user' ? 'YOU' : 'FRIDAY', item.text, item.time || '');
+  }
+  updateFridayStatus();
+  renderFridayContext();
+}
+
+function snapshot() {
+  const d = window.DIARY75.getData();
+  return Object.fromEntries(Object.entries(d).map(([k, v]) => [k, v.map(x => ({ ...x }))]));
+}
+
+function updateFridayStatus() {
+  const badge = $f('fridayModeStatus');
+  if (!badge) return;
+  const hasEndpoint = !!endpoint();
+  const signedIn = !!window.DIARY75?.getUid?.();
+  if (hasEndpoint && signedIn) {
+    badge.textContent = 'Connected to secure FRIDAY Worker';
+    badge.dataset.mode = 'cloud';
+  } else if (builtInAiReady) {
+    badge.textContent = 'Live FRIDAY AI active (built-in server route)';
+    badge.dataset.mode = 'cloud';
+  } else if (hasEndpoint && !signedIn) {
+    badge.textContent = 'Worker saved · sign in for cloud AI (smart local assistant active)';
+    badge.dataset.mode = 'local';
+  } else {
+    badge.textContent = 'Smart local assistant active · live AI ready when configured on server';
+    badge.dataset.mode = 'local';
+  }
+}
+
+function renderFridayContext() {
+  const target = $f('fridayContext');
+  if (!target || !window.DIARY75?.getData) return;
+  const data = window.DIARY75.getData();
+  const today = localToday();
+  const openTasks = data.tasks.filter(t => !t.done);
+  const dueToday = openTasks.filter(t => t.date === today);
+  const overdue = openTasks.filter(t => t.date && t.date < today);
+  const upcomingUni = data.assessments.filter(a => !a.done && a.date && a.date >= today).sort((a, b) => a.date.localeCompare(b.date));
+  const activeGoals = data.goals.filter(g => g.status !== 'Done');
+  const weekStart = window.DIARY75Core?.startOfLocalWeek?.(today) || today;
+  const overloaded = [];
+  if (window.DIARY75Core?.addLocalDays) {
+    for (let i = 0; i < 7; i++) {
+      const d = window.DIARY75Core.addLocalDays(weekStart, i);
+      const count = openTasks.filter(t => t.date === d).length + data.events.filter(e => e.date === d).length + data.assessments.filter(a => !a.done && a.date === d).length;
+      if (count >= 4) overloaded.push(d);
+    }
+  }
+
+  const lines = [
+    ['Open today', dueToday.length],
+    ['Overdue', overdue.length],
+    ['Uni deadlines', upcomingUni.length],
+    ['Active goals', activeGoals.length],
+    ['Workouts logged', (data.workouts || []).length]
+  ];
+  const sync = window.DIARY75Integrations?.getSyncState?.();
+  const integrationNote = sync?.googleConnected
+    ? 'Google Calendar & Drive connected'
+    : 'Google Calendar/Drive not connected this session';
+
+  target.innerHTML = lines.map(([label, count]) =>
+    `<div class="friday-stat-row"><span>${escapeText(label)}</span><strong>${count}</strong></div>`
+  ).join('') + (overloaded.length
+    ? `<div class="friday-next-deadline">Busy day${overloaded.length > 1 ? 's' : ''}: <strong>${escapeText(overloaded.join(', '))}</strong></div>`
+    : '') + (upcomingUni.length
+    ? `<div class="friday-next-deadline">Next Uni: <em>${escapeText(upcomingUni[0].title)}</em> · ${escapeText(upcomingUni[0].date)}</div>`
+    : `<div class="friday-next-deadline">No upcoming Uni deadlines.</div>`) +
+    `<div class="friday-next-deadline">${escapeText(integrationNote)}</div>`;
+}
+
+function syncProposalControls() {
+  const textEl = $f('fridayProposalText');
+  const applyBtn = $f('fridayApply');
+  const toggleBtn = $f('fridayToggleAll');
+  if (!textEl) return;
+  const all = [...textEl.querySelectorAll('.proposal-check')];
+  const checked = all.filter(cb => cb.checked).length;
+  if (applyBtn) {
+    applyBtn.disabled = checked === 0;
+    applyBtn.textContent = checked === 0 ? 'Select a change' : checked === 1 ? 'Approve 1 change' : `Approve selected (${checked})`;
+  }
+  if (toggleBtn) {
+    toggleBtn.hidden = all.length < 2;
+    toggleBtn.textContent = checked === all.length ? 'None' : 'Select all';
+  }
+}
+
+function renderProposal(actions) {
+  const card = $f('fridayProposal');
+  const textEl = $f('fridayProposalText');
+  const applyBtn = $f('fridayApply');
+  const toggleBtn = $f('fridayToggleAll');
+  if (!card || !textEl) return;
+  if (!actions || !actions.length) {
+    card.hidden = true;
+    textEl.innerHTML = '';
+    if (applyBtn) applyBtn.textContent = 'Approve changes';
+    if (toggleBtn) toggleBtn.hidden = true;
+    return;
+  }
+  const hasDelete = actions.some(a => a.op === 'delete');
+  textEl.innerHTML = actions.map((a, idx) => {
+    const label = a.op.toUpperCase();
+    const detail = [a.collection, a.title || a.id, a.date || '', a.category || '', a.priority && a.priority !== 'Normal' ? a.priority : '', a.subject || ''].filter(Boolean).join(' · ');
+    return `<label class="proposal-row${a.op === 'delete' ? ' is-destructive' : ''}">
+      <input type="checkbox" class="check proposal-check" data-proposal-index="${idx}" checked>
+      <span><strong>${escapeText(label)}</strong> · ${escapeText(detail)}</span>
+    </label>`;
+  }).join('') + (hasDelete ? `<div class="proposal-warning">Includes deletion(s). Uncheck any item you want to keep.</div>` : '');
+  card.hidden = false;
+  textEl.querySelectorAll('.proposal-check').forEach(cb => cb.addEventListener('change', syncProposalControls));
+  syncProposalControls();
+}
+
+$f('fridayToggleAll')?.addEventListener('click', () => {
+  const checks = [...document.querySelectorAll('.proposal-check')];
+  if (!checks.length) return;
+  const shouldCheck = checks.some(cb => !cb.checked);
+  checks.forEach(cb => { cb.checked = shouldCheck; });
+  syncProposalControls();
+});
+
+function parseRelativeDate(text, todayStr) {
+  const lower = text.toLowerCase();
+  const addDays = window.DIARY75Core?.addLocalDays;
+  if (!addDays) return todayStr;
+  const iso = text.match(/\b(\d{4}-\d{2}-\d{2})\b/);
+  if (iso && window.DIARY75Core?.parseLocalDate?.(iso[1])) return iso[1];
+  if (/\bday after tomorrow\b/.test(lower)) return addDays(todayStr, 2);
+  if (/\btomorrow\b/.test(lower)) return addDays(todayStr, 1);
+  if (/\btoday\b|\btonight\b/.test(lower)) return todayStr;
+  const days = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+  const todayDate = window.DIARY75Core.parseLocalDate(todayStr);
+  if (!todayDate) return todayStr;
+  for (let i = 0; i < days.length; i++) {
+    const re = new RegExp(`\\b(?:next\\s+|on\\s+|this\\s+)?${days[i]}\\b`);
+    if (re.test(lower)) {
+      let diff = (i - todayDate.getDay() + 7) % 7;
+      if (diff === 0 && /\bnext\b/.test(lower)) diff = 7;
+      else if (/\bnext\b/.test(lower) && diff < 3) diff += 7;
+      return addDays(todayStr, diff);
+    }
+  }
+  return null;
+}
+
+function dayLabel(iso) {
+  const d = window.DIARY75Core?.parseLocalDate?.(iso);
+  if (!d) return iso;
+  return `${d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })} (${iso})`;
+}
+
+function stripDatePhrases(text) {
+  return text
+    .replace(/\b(?:on|for|by|due|to)\s+(?:today|tonight|tomorrow|day\s+after\s+tomorrow|next\s+\w+|this\s+\w+|monday|tuesday|wednesday|thursday|friday|saturday|sunday|\d{4}-\d{2}-\d{2})\b/gi, '')
+    .replace(/\b(?:today|tonight|tomorrow|day\s+after\s+tomorrow|\d{4}-\d{2}-\d{2})\b/gi, '')
+    .replace(/\b(high\s+priority|urgent|low\s+priority)\b/gi, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function findMatchingItem(data, query, collections, onlyOpen = false) {
+  const q = query.toLowerCase().trim();
+  if (!q) return null;
+  if (['it', 'that', 'this', 'last one'].includes(q) && lastMentioned && collections.includes(lastMentioned.collection)) {
+    const found = (data[lastMentioned.collection] || []).find(x => x.id === lastMentioned.id);
+    if (found) return { collection: lastMentioned.collection, item: found };
+  }
+  let best = null;
+  for (const collection of collections) {
+    for (const item of (data[collection] || [])) {
+      if (onlyOpen && item.done) continue;
+      const title = String(item.title || '').toLowerCase();
+      if (!title) continue;
+      if (title === q) return { collection, item };
+      if (!best && (title.includes(q) || q.includes(title))) best = { collection, item };
+    }
+  }
+  return best;
+}
+
+function hasDuplicate(data, collection, title, date) {
+  const norm = String(title || '').trim().toLowerCase();
+  return (data[collection] || []).some(x => String(x.title || '').trim().toLowerCase() === norm && (!date || x.date === date));
+}
+
+async function handleLiveIntegrationQuery(message) {
+  const lower = message.toLowerCase();
+  const integ = window.DIARY75Integrations;
+
+  // Google Calendar read / conflict check
+  if (/\b(google\s+calendar|calendar\s+conflict|calendar\s+events|check\s+(?:my\s+)?calendar)\b/.test(lower)) {
+    if (!integ?.hasGoogleToken?.()) {
+      return {
+        reply: "I can't read your Google Calendar right now because Google isn't connected in this session. Open Settings → Cloud sync → Continue with Google to grant Calendar access, then ask me again.",
+        actions: []
+      };
+    }
+    try {
+      const { events, conflicts } = await integ.findCalendarConflicts(14);
+      if (!events.length) {
+        return { reply: "I checked your Google Calendar for the next 14 days and found no upcoming events.", actions: [] };
+      }
+      const lines = [`I checked ${events.length} Google Calendar event${events.length === 1 ? '' : 's'} for the next 14 days:`];
+      events.slice(0, 6).forEach(ev => lines.push(`• ${ev.date} (${ev.time}): ${ev.title}`));
+      if (conflicts.length) {
+        lines.push(`\nPossible overlaps with your DIARY75 planner:`);
+        conflicts.slice(0, 4).forEach(c => lines.push(`• ${c.date}: "${c.calendarEvent}" shares the day with ${c.plannerItems.map(i => i.title).join(', ')}.`));
+      } else {
+        lines.push("\nNo busy-day conflicts spotted with your DIARY75 deadlines.");
+      }
+      return { reply: lines.join('\n'), actions: [] };
+    } catch (err) {
+      return { reply: `I couldn't reach Google Calendar: ${err.message}`, actions: [] };
+    }
+  }
+
+  // Google Drive file search
+  if (/\b(google\s+drive|in\s+drive|drive\s+files?|lecture\s+notes\s+in\s+drive)\b/.test(lower)) {
+    if (!integ?.hasGoogleToken?.()) {
+      return {
+        reply: "I can't search your Google Drive right now because Google isn't connected in this session. Open Settings → Cloud sync → Continue with Google to grant Drive access, then ask me again.",
+        actions: []
+      };
+    }
+    const q = lower
+      .replace(/\b(search|find|locate|look\s+for|show|list|check|my|in|on|from|for|google|drive|files?|documents?|notes?|the|a|an)\b/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    try {
+      const files = await integ.searchDriveFiles(q);
+      if (!files.length) {
+        return { reply: q ? `I searched your accessible Google Drive files and found nothing matching "${q}".` : "No accessible Google Drive files were found yet (only files created or shared with DIARY75 appear under Drive file scope).", actions: [] };
+      }
+      const lines = [`Found ${files.length} Google Drive file${files.length === 1 ? '' : 's'}:`];
+      files.slice(0, 6).forEach(f => lines.push(`• ${f.name} — ${f.webViewLink}`));
+      lines.push("\nTo save any of these into DIARY75 Resources, open Settings → Cloud sync → Search Drive.");
+      return { reply: lines.join('\n'), actions: [] };
+    } catch (err) {
+      return { reply: `Google Drive search failed: ${err.message}`, actions: [] };
+    }
+  }
+
+  return null;
+}
+
+function localFridayReply(message) {
+  const data = window.DIARY75.getData();
+  const today = localToday();
+  const addDays = window.DIARY75Core?.addLocalDays || (d => d);
+  const startWeek = window.DIARY75Core?.startOfLocalWeek || (d => d);
+  const lower = message.toLowerCase().trim();
+  const actions = [];
+
+  // 0a. What haven't I finished this week?
+  if (/\b(haven'?t\s+(?:i\s+)?finished|unfinished|still\s+open|left\s+to\s+do|remaining)\b/.test(lower) && /\b(week|today|tasks?)\b/.test(lower)) {
+    const ws = startWeek(today);
+    const we = addDays(ws, 6);
+    const scope = /\btoday\b/.test(lower)
+      ? data.tasks.filter(t => !t.done && t.date === today)
+      : data.tasks.filter(t => !t.done && t.date >= ws && t.date <= we);
+    const uni = data.assessments.filter(a => !a.done && a.date >= ws && a.date <= we);
+    if (!scope.length && !uni.length) {
+      return { reply: /\btoday\b/.test(lower) ? "You've finished everything scheduled for today!" : "Nothing unfinished is left on this week's page.", actions: [] };
+    }
+    const lines = [/\btoday\b/.test(lower) ? "Still open today:" : "Still unfinished this week:"];
+    if (uni.length) lines.push(`• Uni deadlines: ${uni.map(a => `${a.title} (${a.date})`).join(', ')}`);
+    if (scope.length) lines.push(`• Tasks (${scope.length}): ${scope.slice(0, 6).map(t => `${t.title}${t.date ? ` (${t.date})` : ''}`).join(', ')}`);
+    return { reply: lines.join('\n'), actions: [] };
+  }
+
+  // 0b. What should I focus on today?
+  if (/\b(what\s+should\s+i\s+focus\s+on|focus\s+today|top\s+priorit(?:y|ies))\b/.test(lower)) {
+    const todayOpen = data.tasks.filter(t => !t.done && t.date === today)
+      .sort((a, b) => (a.priority === 'High' ? 0 : 1) - (b.priority === 'High' ? 0 : 1));
+    const overdue = data.tasks.filter(t => !t.done && t.date && t.date < today);
+    const soonUni = data.assessments.filter(a => !a.done && a.date >= today && a.date <= addDays(today, 5))
+      .sort((a, b) => a.date.localeCompare(b.date));
+    const lines = ["Here's a calm focus order for today:"];
+    if (soonUni.length) lines.push(`1. Uni approaching soon: ${soonUni[0].title} (due ${soonUni[0].date}).`);
+    if (todayOpen.length) lines.push(`${soonUni.length ? '2' : '1'}. Today's tasks: ${todayOpen.slice(0, 3).map(t => `${t.title}${t.priority === 'High' ? ' [High]' : ''}`).join(', ')}.`);
+    if (overdue.length) lines.push(`• Gentle reminder: ${overdue.length} overdue task${overdue.length === 1 ? '' : 's'} waiting (say "tidy overdue tasks" to move them to today).`);
+    if (!soonUni.length && !todayOpen.length && !overdue.length) {
+      return { reply: "Today's page is wonderfully clear! Pick one small joyful step or enjoy the breathing room.", actions: [] };
+    }
+    return { reply: lines.join('\n'), actions: [] };
+  }
+
+  // 0c. Break an assignment or task into smaller steps
+  if (/\bbreak\s+(?:down\s+)?(?:this\s+|my\s+)?(assignment|project|essay|task|exam)\b/i.test(lower)) {
+    const openUni = data.assessments.filter(a => !a.done).sort((a, b) => String(a.date || '9999').localeCompare(String(b.date || '9999')));
+    const target = openUni[0];
+    if (!target) {
+      return { reply: "I don't see an open assignment to break down yet. Tell me its title and due date, and I'll draft manageable steps for you.", actions: [] };
+    }
+    const due = target.date && window.DIARY75Core?.parseLocalDate?.(target.date) ? target.date : addDays(today, 5);
+    const s1Date = today;
+    const s2Date = addDays(today, 1) <= due ? addDays(today, 1) : today;
+    const s3Date = addDays(due, -1) >= today ? addDays(due, -1) : due;
+    const draft = [
+      { op: 'create', collection: 'tasks', title: `${target.title}: outline & requirements`, date: s1Date, category: 'Uni', priority: 'High', notes: `Step 1 for ${target.title}` },
+      { op: 'create', collection: 'tasks', title: `${target.title}: main draft / core work`, date: s2Date, category: 'Uni', priority: 'Normal', notes: `Step 2 for ${target.title}` },
+      { op: 'create', collection: 'tasks', title: `${target.title}: review & final check`, date: s3Date, category: 'Uni', priority: 'High', notes: `Final check before ${due}` }
+    ].filter(a => !hasDuplicate(data, 'tasks', a.title, a.date));
+    if (!draft.length) return { reply: `Those breakdown steps for "${target.title}" are already in your planner.`, actions: [] };
+    return {
+      reply: `I broke down "${target.title}" (due ${due}) into ${draft.length} manageable steps. Uncheck any you've already handled, then approve below:`,
+      actions: draft
+    };
+  }
+
+  // 1. Quiz / exam + linked "remind me to revise X days before"
+  const quizRemind = message.match(/\b(quiz|exam|test|assignment|deadline)\b.*?\bremind\s+me\s+to\s+(.+?)\s+(\d+|one|two|three|four|five)\s+days?\s+before/i);
+  if (quizRemind) {
+    const numMap = { one: 1, two: 2, three: 3, four: 4, five: 5 };
+    const kindWord = quizRemind[1].toLowerCase();
+    const remindAction = quizRemind[2].trim();
+    const daysBefore = numMap[quizRemind[3].toLowerCase()] || Number(quizRemind[3]) || 2;
+    const dueDate = parseRelativeDate(message, today);
+    if (!dueDate) {
+      return { reply: `I'd love to schedule that ${kindWord} and the revision reminder ${daysBefore} day(s) before—which day is the ${kindWord}?`, actions: [] };
+    }
+    const remindDate = addDays(dueDate, -daysBefore);
+    const type = kindWord === 'exam' ? 'Exam' : kindWord === 'quiz' ? 'Quiz' : kindWord === 'assignment' ? 'Assignment' : 'Deadline';
+    const topicMatch = message.match(/\b(?:a|an|my)\s+([A-Za-z0-9 &_-]{2,40}?)\s+(?:quiz|exam|test|assignment)\b/i);
+    const subject = topicMatch ? topicMatch[1].trim() : '';
+    const title = subject ? `${subject} ${type}` : `${type}`;
+    const remindTitle = `${remindAction.charAt(0).toUpperCase() + remindAction.slice(1)}${subject ? ` (${subject})` : ''}`;
+    if (!hasDuplicate(data, 'assessments', title, dueDate)) {
+      actions.push({ op: 'create', collection: 'assessments', title, date: dueDate, type, subject, notes: '' });
+    }
+    if (!hasDuplicate(data, 'tasks', remindTitle, remindDate)) {
+      actions.push({ op: 'create', collection: 'tasks', title: remindTitle, date: remindDate, category: 'Uni', priority: 'High', notes: `Scheduled ${daysBefore} day(s) before ${title}.` });
+    }
+    if (!actions.length) {
+      return { reply: `Both "${title}" and its reminder are already on your planner for those dates.`, actions: [] };
+    }
+    return {
+      reply: `I set up ${actions.length === 2 ? 'both items' : 'the missing item'} for you:\n• ${title} on ${dayLabel(dueDate)}\n• Reminder task "${remindTitle}" on ${dayLabel(remindDate)} (${daysBefore} day${daysBefore === 1 ? '' : 's'} earlier)\n\nReview and approve below.`,
+      actions
+    };
+  }
+
+  // 2. Find saved resources
+  if (/\b(resource|link|bookmark|saved)\b/.test(lower) && /\b(find|show|where|have|search|list|my)\b/.test(lower)) {
+    const q = lower.replace(/\b(find|show|where|is|are|do|i|have|a|an|the|my|any|for|about|saved|resource|resources|link|links|bookmark|bookmarks)\b/g, ' ').replace(/\s+/g, ' ').trim();
+    const list = (data.resources || []).filter(r => !q || `${r.title || ''} ${r.category || ''} ${r.notes || ''} ${r.url || ''}`.toLowerCase().includes(q));
+    if (!list.length) {
+      return { reply: q ? `I checked your Resources and didn't find anything matching "${q}".` : "You haven't saved any resources yet. You can add links in the Resources chapter.", actions: [] };
+    }
+    const formatted = list.slice(0, 6).map(r => `• ${r.title}${r.category ? ` [${r.category}]` : ''}${r.url ? ` — ${r.url}` : ''}`).join('\n');
+    return { reply: `Here ${list.length === 1 ? 'is the resource' : 'are the resources'} I found:\n${formatted}`, actions: [] };
+  }
+
+  // 3. Goals & breaking goals into actionable steps
+  if (/\b(goal|goals|back on track|break down|milestone|stuck)\b/.test(lower)) {
+    const activeGoals = (data.goals || []).filter(g => g.status !== 'Done').sort((a, b) => (Number(a.progress) || 0) - (Number(b.progress) || 0));
+    if (!activeGoals.length) {
+      return { reply: "You don't have any active goals yet. Add one in Goals & projects, and I'll gladly break it into calm weekly steps.", actions: [] };
+    }
+    const goal = activeGoals[0];
+    const progress = Number(goal.progress) || 0;
+    const step1 = { op: 'create', collection: 'tasks', title: `${goal.title}: choose next small step`, date: today, category: goal.area === 'Uni' ? 'Uni' : 'Personal', priority: 'High', notes: `First milestone to lift "${goal.title}" from ${progress}%.` };
+    const step2 = { op: 'create', collection: 'tasks', title: `${goal.title}: 25-min focused session`, date: addDays(today, 2), category: goal.area === 'Uni' ? 'Uni' : 'Personal', priority: 'Normal', notes: `Follow-up momentum block for "${goal.title}".` };
+    const step3 = { op: 'create', collection: 'tasks', title: `${goal.title}: quick progress check-in`, date: addDays(today, 4), category: goal.area === 'Uni' ? 'Uni' : 'Personal', priority: 'Normal', notes: `Update progress percentage in Goals.` };
+    return {
+      reply: `Your quietest goal right now is "${goal.title}" (${progress}% complete). Rather than trying to finish it all at once, here are three gentle steps spread across this week—approve whichever ones fit:`,
+      actions: [step1, step2, step3]
+    };
+  }
+
+  // 4. Workouts scheduling / moving
+  if (/\bworkout|exercise|pilates|gym|walk|movement\b/.test(lower)) {
+    if (/\b(move|reschedule|shift)\b/.test(lower)) {
+      const targetDate = parseRelativeDate(message, today);
+      if (!targetDate) return { reply: "Which day would you like to move your workout to?", actions: [] };
+      const workoutTask = data.tasks.find(t => !t.done && /workout|gym|pilates|run|walk|exercise/i.test(`${t.title} ${t.category}`));
+      if (workoutTask) {
+        return {
+          reply: `I found "${workoutTask.title}" on ${workoutTask.date || 'no date'}. Want me to move it to ${dayLabel(targetDate)}?`,
+          actions: [{ op: 'update', collection: 'tasks', id: workoutTask.id, date: targetDate }]
+        };
+      }
+      return {
+        reply: `I didn't see an existing workout task to move, so I drafted a fresh workout session for ${dayLabel(targetDate)}.`,
+        actions: [{ op: 'create', collection: 'tasks', title: 'Workout session', date: targetDate, category: 'Wellness', priority: 'Normal', notes: '' }]
+      };
+    }
+    const targetDate = parseRelativeDate(message, today) || today;
+    return {
+      reply: `I drafted a movement session for ${dayLabel(targetDate)}. You've logged ${(data.workouts || []).length} workout${(data.workouts || []).length === 1 ? '' : 's'} so far—keep it gentle and sustainable.`,
+      actions: [{ op: 'create', collection: 'tasks', title: 'Workout session', date: targetDate, category: 'Wellness', priority: 'Normal', notes: '' }]
+    };
+  }
+
+  // 5. Prioritise assignments / what to work on first
+  if (/\b(what should i work on first|prioriti[sz]e|assignments? due|three assignments|which first|triage)\b/.test(lower)) {
+    const openUni = (data.assessments || []).filter(a => !a.done).sort((a, b) => String(a.date || '9999').localeCompare(String(b.date || '9999')));
+    const openHigh = (data.tasks || []).filter(t => !t.done && t.priority === 'High').sort((a, b) => String(a.date || '9999').localeCompare(String(b.date || '9999')));
+    if (!openUni.length && !openHigh.length) {
+      return { reply: "You don't have open assessments or high-priority tasks competing right now. Tell me what assignments are due and their dates, and I'll help rank them.", actions: [] };
+    }
+    const lines = ["Here's the calmest order to tackle what's open (earliest deadline & highest priority first):"];
+    openUni.slice(0, 4).forEach((a, idx) => lines.push(`${idx + 1}. ${a.title}${a.subject ? ` (${a.subject})` : ''} — due ${a.date || 'unscheduled'}`));
+    if (openHigh.length) lines.push(`\nAlso flagged High priority: ${openHigh.slice(0, 3).map(t => `${t.title}${t.date ? ` (${t.date})` : ''}`).join(', ')}.`);
+    const top = openUni[0];
+    const proposed = top
+      ? [{ op: 'create', collection: 'tasks', title: `Focus block: ${top.title}`, date: today, category: 'Uni', priority: 'High', notes: `Working ahead on due date ${top.date || 'soon'}.` }]
+      : [];
+    if (top) lines.push(`\nStarting with "${top.title}" gives you the most breathing room. Approve below if you'd like a focus block added for today.`);
+    return { reply: lines.join('\n'), actions: proposed };
+  }
+
+  // 6. Organise week / detect overloaded days & conflicts
+  if (/\b(organi[sz]e my week|overload|overloaded|conflict|rebalance|reorgani[sz]e|too much)\b/.test(lower)) {
+    const ws = startWeek(today);
+    const days = Array.from({ length: 7 }, (_, i) => addDays(ws, i));
+    const counts = days.map(d => ({
+      date: d,
+      openTasks: data.tasks.filter(t => !t.done && t.date === d),
+      events: data.events.filter(e => e.date === d),
+      uni: data.assessments.filter(a => !a.done && a.date === d)
+    })).map(x => ({ ...x, load: x.openTasks.length + x.events.length + x.uni.length }));
+
+    const heavy = counts.filter(c => c.load >= 4);
+    const light = counts.filter(c => c.load <= 1 && c.date >= today).sort((a, b) => a.load - b.load);
+    const overdue = data.tasks.filter(t => !t.done && t.date && t.date < today);
+
+    const lines = [`Week overview (${dayLabel(ws)} – ${dayLabel(addDays(ws, 6))}):`];
+    if (heavy.length) {
+      lines.push(`• Overloaded day${heavy.length > 1 ? 's' : ''}: ${heavy.map(h => `${dayLabel(h.date)} (${h.load} items)`).join(', ')}.`);
+      for (const h of heavy) {
+        const movable = h.openTasks.filter(t => t.priority !== 'High');
+        if (movable.length && light.length) {
+          const dest = light[0];
+          actions.push({ op: 'update', collection: 'tasks', id: movable[0].id, date: dest.date });
+          dest.load += 1;
+          light.sort((a, b) => a.load - b.load);
+        }
+      }
+    } else {
+      lines.push("• No overloaded days this week—your schedule looks nicely paced.");
+    }
+    if (overdue.length) {
+      lines.push(`• ${overdue.length} overdue task${overdue.length === 1 ? '' : 's'} still open (say "tidy overdue tasks" to pull them into today).`);
+    }
+    if (actions.length) {
+      lines.push(`\nI proposed gently shifting ${actions.length} flexible task${actions.length === 1 ? '' : 's'} onto lighter days so no single day feels crowded.`);
+    } else {
+      lines.push("\nNo reshuffling needed right now.");
+    }
+    return { reply: lines.join('\n'), actions };
+  }
+
+  // 7. Reflection / progress patterns
+  if (/\b(reflect|reflection|pattern|how did i do|progress|summarise my progress|summarize my progress)\b/.test(lower)) {
+    const ws = startWeek(today);
+    const we = addDays(ws, 6);
+    const weekTasks = data.tasks.filter(t => t.date >= ws && t.date <= we);
+    const doneCount = weekTasks.filter(t => t.done).length;
+    const pct = weekTasks.length ? Math.round((doneCount / weekTasks.length) * 100) : 0;
+    const jCount = (data.journal || []).filter(j => j.date >= ws && j.date <= we).length;
+    const wCount = (data.workouts || []).filter(w => w.date >= ws && w.date <= we).length;
+    const lines = [
+      `Gentle reflection for this week:`,
+      `• Tasks completed: ${doneCount} of ${weekTasks.length} (${pct}%).`,
+      `• Journal entries written: ${jCount}.`,
+      `• Workouts logged: ${wCount}.`,
+      pct >= 70
+        ? "You've shown lovely consistency this week. What gave you the most energy?"
+        : "Every small step still counts—no guilt for unfinished boxes. What's one thing you'd like to carry lightly into tomorrow?"
+    ];
+    return { reply: lines.join('\n'), actions: [] };
+  }
+
+  // 8. What's planned on [date / tomorrow / weekday]?
+  if (/\b(what'?s on|what do i have|planned|schedule for)\b/.test(lower)) {
+    const targetDate = parseRelativeDate(message, today);
+    if (!targetDate) {
+      return { reply: "Which day should I check for you—today, tomorrow, or a weekday like Thursday?", actions: [] };
+    }
+    const ts = data.tasks.filter(t => t.date === targetDate && !t.done);
+    const ev = data.events.filter(e => e.date === targetDate);
+    const as = data.assessments.filter(a => a.date === targetDate && !a.done);
+    if (!ts.length && !ev.length && !as.length) {
+      return { reply: `${dayLabel(targetDate)} is completely clear—plenty of breathing room!`, actions: [] };
+    }
+    const lines = [`Here's what's on ${dayLabel(targetDate)}:`];
+    if (as.length) lines.push(`• Uni deadlines: ${as.map(a => a.title).join(', ')}`);
+    if (ev.length) lines.push(`• Events: ${ev.map(e => e.title).join(', ')}`);
+    if (ts.length) lines.push(`• Tasks: ${ts.map(t => `${t.title}${t.priority === 'High' ? ' [High]' : ''}`).join(', ')}`);
+    return { reply: lines.join('\n'), actions: [] };
+  }
+
+  // 9. Clean up completed tasks
+  if (/\b(clean|clear|remove|delete)\s+(all\s+)?(completed|done|finished)\s+tasks?\b/.test(lower)) {
+    const doneTasks = data.tasks.filter(t => t.done).slice(0, 8);
+    if (!doneTasks.length) {
+      return { reply: "You don't have any completed tasks to clear right now.", actions: [] };
+    }
+    for (const t of doneTasks) {
+      actions.push({ op: 'delete', collection: 'tasks', id: t.id });
+    }
+    return {
+      reply: `I found ${doneTasks.length} completed task${doneTasks.length === 1 ? '' : 's'} you can clear. Review and uncheck any you want to keep.`,
+      actions
+    };
+  }
+
+  // 10. Complete / mark done
+  const completeMatch = message.match(/^\s*(?:please\s+)?(?:complete|finish|tick\s+off|check\s+off|mark\s+(?:as\s+)?done)\s+(.+?)(?:\s+done)?\s*$/i)
+    || message.match(/^\s*mark\s+(.+?)\s+(?:as\s+)?done\s*$/i);
+  if (completeMatch) {
+    const rawQuery = completeMatch[1].replace(/\b(the|my|task|assessment|deadline)\b/gi, '').trim();
+    const hit = findMatchingItem(data, rawQuery, ['tasks', 'assessments'], true);
+    if (!hit) {
+      return { reply: `I couldn't find an open task or assessment matching "${rawQuery}". Which exact title should I mark complete?`, actions: [] };
+    }
+    lastMentioned = { collection: hit.collection, id: hit.item.id };
+    return {
+      reply: `Ready to mark "${hit.item.title}" as completed. Approve below to check it off.`,
+      actions: [{ op: 'complete', collection: hit.collection, id: hit.item.id }]
+    };
+  }
+
+  // 11. Delete / remove single item
+  const deleteMatch = message.match(/^\s*(?:please\s+)?(?:delete|remove)\s+(?:the\s+|my\s+)?(?:(task|event|assessment|deadline)\s+)?(.+)$/i);
+  if (deleteMatch) {
+    const colMap = { task: ['tasks'], event: ['events'], assessment: ['assessments'], deadline: ['assessments'] };
+    const cols = colMap[(deleteMatch[1] || '').toLowerCase()] || ['tasks', 'events', 'assessments'];
+    const rawQuery = deleteMatch[2].trim();
+    const hit = findMatchingItem(data, rawQuery, cols, false);
+    if (!hit) {
+      return { reply: `I couldn't find an entry matching "${rawQuery}" to remove. Could you share its exact name?`, actions: [] };
+    }
+    return {
+      reply: `I found "${hit.item.title}" in ${hit.collection}. Confirm below if you want to delete it.`,
+      actions: [{ op: 'delete', collection: hit.collection, id: hit.item.id }]
+    };
+  }
+
+  // 12. Move / reschedule existing item
+  const moveMatch = message.match(/^\s*(?:please\s+)?(?:move|reschedule|push|postpone|shift)\s+(.+?)\s+(?:to|for|until)\s+(.+)$/i);
+  if (moveMatch && !/overdue/.test(lower)) {
+    const rawQuery = moveMatch[1].replace(/\b(the|my|task|event|assessment|deadline)\b/gi, '').trim();
+    const targetDate = parseRelativeDate(moveMatch[2], today);
+    if (!targetDate) {
+      return { reply: `I'd be happy to move "${rawQuery}"—what date or weekday would you like to move it to?`, actions: [] };
+    }
+    const hit = findMatchingItem(data, rawQuery, ['tasks', 'events', 'assessments'], false);
+    if (!hit) {
+      return { reply: `I couldn't find "${rawQuery}" in your planner. Try using part of its exact title.`, actions: [] };
+    }
+    lastMentioned = { collection: hit.collection, id: hit.item.id };
+    return {
+      reply: `I'll move "${hit.item.title}" to ${dayLabel(targetDate)}. Approve below when ready.`,
+      actions: [{ op: 'update', collection: hit.collection, id: hit.item.id, date: targetDate }]
+    };
+  }
+
+  // 13. Update priority on an existing task
+  const priorityMatch = message.match(/^\s*(?:please\s+)?(?:mark|set|make)\s+(.+?)\s+(?:as\s+)?(high|low|normal)(?:\s+priority)?\s*$/i);
+  if (priorityMatch) {
+    const rawQuery = priorityMatch[1].replace(/\b(the|my|task)\b/gi, '').trim();
+    const prio = priorityMatch[2][0].toUpperCase() + priorityMatch[2].slice(1).toLowerCase();
+    const hit = findMatchingItem(data, rawQuery, ['tasks'], false);
+    if (!hit) {
+      return { reply: `I couldn't find a task matching "${rawQuery}".`, actions: [] };
+    }
+    lastMentioned = { collection: 'tasks', id: hit.item.id };
+    return {
+      reply: `I drafted updating "${hit.item.title}" to ${prio} priority.`,
+      actions: [{ op: 'update', collection: 'tasks', id: hit.item.id, priority: prio }]
+    };
+  }
+
+  // 14. Add / create / schedule (supports comma-separated batch tasks & subject extraction!)
+  const addMatch = message.match(/^\s*(?:please\s+)?(?:add|create|schedule)\s+(?:a\s+|an\s+)?(tasks?|events?|assessments?|deadlines?|uni\s+deadlines?|exams?|quizzes?|assignments?|revision\s+sessions?|study\s+sessions?)\s*(.*)$/i);
+  if (addMatch) {
+    const kindWord = addMatch[1].toLowerCase().replace(/s$/, '');
+    const rawRest = (addMatch[2] || '').trim();
+    if (!rawRest) {
+      return { reply: `What should I title this ${kindWord}, and which day would you like it on?`, actions: [] };
+    }
+    const globalDate = parseRelativeDate(rawRest, today) || today;
+    const isHigh = /\b(high\s+priority|urgent)\b/i.test(rawRest);
+    const isLow = /\blow\s+priority\b/i.test(rawRest);
+
+    if (kindWord === 'event') {
+      const cleanedTitle = stripDatePhrases(rawRest) || rawRest;
+      actions.push({ op: 'create', collection: 'events', title: cleanedTitle.slice(0, 160), date: globalDate, notes: '' });
+    } else if (['assessment', 'deadline', 'uni deadline', 'exam', 'quizze', 'quiz', 'assignment'].includes(kindWord)) {
+      const type = kindWord === 'exam' ? 'Exam' : (kindWord === 'quiz' || kindWord === 'quizze') ? 'Quiz' : kindWord === 'assignment' ? 'Assignment' : 'Deadline';
+      let body = stripDatePhrases(rawRest) || rawRest;
+      let subject = '';
+      const forMatch = body.match(/\s+for\s+([A-Za-z0-9 &_-]{2,40})$/i);
+      if (forMatch) {
+        subject = forMatch[1].trim();
+        body = body.slice(0, forMatch.index).trim();
+      }
+      actions.push({ op: 'create', collection: 'assessments', title: body.slice(0, 160), date: globalDate, type, subject, notes: '' });
+    } else {
+      const isStudy = /revision|study/.test(kindWord);
+      const parts = rawRest.split(/\s*(?:,|;|\band\b)\s*/i).map(p => p.trim()).filter(Boolean).slice(0, 6);
+      for (const part of parts) {
+        const partDate = parseRelativeDate(part, today) || globalDate;
+        const rawTitle = stripDatePhrases(part) || part;
+        const title = isStudy && !/revision|study/i.test(rawTitle) ? `${kindWord.charAt(0).toUpperCase() + kindWord.slice(1)}: ${rawTitle}` : rawTitle;
+        if (!title) continue;
+        actions.push({
+          op: 'create',
+          collection: 'tasks',
+          title: title.slice(0, 160),
+          date: partDate,
+          category: isStudy || /\b(uni|lecture|essay|exam|study|revision|assignment|notes|database)\b/i.test(title) ? 'Uni' : 'Personal',
+          priority: isHigh ? 'High' : isLow ? 'Low' : 'Normal',
+          notes: ''
+        });
+      }
+    }
+    return {
+      reply: actions.length === 1
+        ? `I drafted that ${actions[0].collection.slice(0, -1)} for ${dayLabel(actions[0].date)}. Review and approve it below.`
+        : `I drafted ${actions.length} tasks for you. Uncheck any you'd like to skip, then approve below.`,
+      actions
+    };
+  }
+
+  // 15. Overdue tidy proposal
+  if (/\b(overdue|tidy|move overdue|catch up)\b/.test(lower)) {
+    const overdue = data.tasks.filter(t => !t.done && t.date && t.date < today).slice(0, 6);
+    if (!overdue.length) {
+      return { reply: "You have no overdue tasks right now. Everything looks calm and up to date.", actions: [] };
+    }
+    for (const t of overdue) {
+      actions.push({ op: 'update', collection: 'tasks', id: t.id, date: today });
+    }
+    return {
+      reply: `I found ${overdue.length} overdue task${overdue.length === 1 ? '' : 's'}. You can move the ones you want to handle today below.`,
+      actions
+    };
+  }
+
+  // 16. Uni deadlines overview
+  if (/\b(uni|deadline|assessment|exam|quiz|assignment)\b/.test(lower)) {
+    const upcoming = data.assessments.filter(a => !a.done).sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')));
+    if (!upcoming.length) {
+      return { reply: "No open Uni deadlines are on your page right now. Try \"I have a quiz next Monday. Remind me to revise two days before.\"", actions: [] };
+    }
+    const list = upcoming.slice(0, 6).map(a => `• ${a.title}${a.subject ? ` (${a.subject})` : ''} — ${a.date || 'no date'}`).join('\n');
+    return { reply: `Here are your open Uni deadlines:\n${list}`, actions: [] };
+  }
+
+  // 17. Calm weekly summary
+  const weekStart = startWeek(today);
+  const weekEnd = addDays(weekStart, 6);
+  const weekTasks = data.tasks.filter(t => !t.done && t.date >= weekStart && t.date <= weekEnd);
+  const doneWeek = data.tasks.filter(t => t.done && t.date >= weekStart && t.date <= weekEnd);
+  const dueToday = data.tasks.filter(t => !t.done && t.date === today);
+  const weekEvents = data.events.filter(e => e.date >= weekStart && e.date <= weekEnd);
+  const weekUni = data.assessments.filter(a => !a.done && a.date >= weekStart && a.date <= weekEnd);
+
+  const lines = [
+    `This week (${weekStart} to ${weekEnd}): ${weekTasks.length} open, ${doneWeek.length} done, ${weekEvents.length} event${weekEvents.length === 1 ? '' : 's'}, and ${weekUni.length} Uni deadline${weekUni.length === 1 ? '' : 's'}.`
+  ];
+  if (dueToday.length) lines.push(`Today's focus: ${dueToday.slice(0, 3).map(t => t.title).join(', ')}.`);
+  if (weekUni.length) lines.push(`Coming up for Uni: ${weekUni[0].title} (${weekUni[0].date}).`);
+  lines.push("Ask naturally: \"organise my week\", \"what's on tomorrow?\", \"I have a quiz next Monday. Remind me to revise two days before\", \"help me get back on track on my goals\", or \"find my Uni resource\".");
+
+  return { reply: lines.join('\n'), actions: [] };
+}
+
+if ($f('fridayEndpoint')) $f('fridayEndpoint').value = endpoint();
+
+$f('fridayClear')?.addEventListener('click', () => {
+  if (!confirm('Clear this device’s saved FRIDAY conversation for this account?')) return;
+  localStorage.removeItem(historyKey());
+  pending = null;
+  lastMentioned = null;
+  renderProposal([]);
+  restoreHistory();
+});
+
+$f('saveFridayEndpoint')?.addEventListener('click', () => {
+  const value = $f('fridayEndpoint').value.trim();
+  if (value && !/^https:\/\//i.test(value)) {
+    alert('Use a secure https:// Worker URL.');
+    return;
+  }
+  localStorage.setItem(endpointKey, value);
+  $f('fridayEndpoint').value = value;
+  updateFridayStatus();
+  alert(value ? 'FRIDAY endpoint saved.' : 'FRIDAY endpoint cleared.');
+});
+
+const promptEl = $f('fridayPrompt');
+if (promptEl) {
+  promptEl.addEventListener('input', () => {
+    promptEl.style.height = 'auto';
+    promptEl.style.height = Math.min(promptEl.scrollHeight, 150) + 'px';
+  });
+  promptEl.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      $f('fridayForm')?.requestSubmit?.();
+    }
+  });
+}
+
+document.querySelectorAll('[data-friday-prompt]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const prompt = btn.dataset.fridayPrompt || '';
+    const input = $f('fridayPrompt');
+    if (!input) return;
+    input.value = prompt;
+    input.style.height = 'auto';
+    input.style.height = Math.min(input.scrollHeight, 150) + 'px';
+    $f('fridayForm')?.requestSubmit?.();
+  });
+});
+
 restoreHistory();
-window.addEventListener('diary75:auth-changed',restoreHistory);
-$f('fridayForm')?.addEventListener('submit',async e=>{e.preventDefault();const message=$f('fridayPrompt').value.trim();if(!message)return;const url=endpoint();if(!url){bubble('FRIDAY','Connect my secure endpoint in Settings → FRIDAY connection first.');return;}if(!window.DIARY75?.getIdToken){bubble('FRIDAY','Sign in to your DIARY75 account first.');return;}const button=$f('fridaySend');button.disabled=true;button.textContent='Thinking…';bubble('YOU',message);const history=readHistory();history.push({role:'user',text:message});saveHistory(history);$f('fridayPrompt').value='';pending=null;renderProposal([]);
- try{const token=await window.DIARY75.getIdToken();const data=window.DIARY75.getData();const planner={tasks:data.tasks,events:data.events,assessments:data.assessments};const response=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${token}`},body:JSON.stringify({message,planner,history:history.slice(-10),today:new Date().getFullYear()+'-'+String(new Date().getMonth()+1).padStart(2,'0')+'-'+String(new Date().getDate()).padStart(2,'0')})});const result=await response.json();if(!response.ok)throw Error(result.error||`FRIDAY request failed (${response.status}).`);if(typeof result.reply!=='string'||!Array.isArray(result.actions))throw Error('FRIDAY returned an invalid response.');bubble('FRIDAY',result.reply);history.push({role:'assistant',text:result.reply});saveHistory(history);const actions=result.actions.map(a=>window.DIARY75FridayActions.validatePlannerAction(a));pending=actions.length?actions:null;renderProposal(actions);
- }catch(error){const messageText=error.message||'I could not connect. Try again.';bubble('FRIDAY',messageText);const failed=readHistory();failed.push({role:'assistant',text:messageText});saveHistory(failed);}finally{button.disabled=false;button.textContent='Send';}});
-$f('fridayApply')?.addEventListener('click',()=>{if(!pending?.length)return;const destructive=pending.some(a=>a.op==='delete');const summary=pending.map(a=>`${a.op} ${a.collection}: ${a.title||a.id}`).join('\n');if(!confirm(`Apply these changes to your planner?\n\n${summary}${destructive?'\n\nThis includes deletion(s).':''}`))return;try{undoSnapshot=snapshot();const result=window.DIARY75FridayActions.applyPlannerActions(undoSnapshot,pending);window.DIARY75.replaceData(result.data);for(const c of result.changes)if(c.op==='deleted')window.dispatchEvent(new CustomEvent('diary75:item-deleted',{detail:{collection:c.collection,id:c.id}}));$f('fridayUndo').disabled=false;bubble('FRIDAY',`Done. ${result.changes.length} approved change(s) applied. You can undo this batch once.`);pending=null;renderProposal([]);}catch(error){bubble('FRIDAY',error.message);}});
-$f('fridayCancel')?.addEventListener('click',()=>{pending=null;renderProposal([]);bubble('FRIDAY','No changes made.');});
-$f('fridayUndo')?.addEventListener('click',()=>{if(!undoSnapshot)return;if(!confirm('Undo the last FRIDAY change batch?'))return;window.DIARY75.replaceData(undoSnapshot);undoSnapshot=null;$f('fridayUndo').disabled=true;bubble('FRIDAY','The last approved change batch has been undone.');});
+window.addEventListener('diary75:auth-changed', restoreHistory);
+window.addEventListener('diary75:data-changed', renderFridayContext);
+
+$f('fridayForm')?.addEventListener('submit', async e => {
+  e.preventDefault();
+  const message = $f('fridayPrompt').value.trim();
+  if (!message) return;
+  const button = $f('fridaySend');
+  button.disabled = true;
+  button.textContent = 'Thinking…';
+  const userTime = nowTime();
+  bubble('YOU', message, userTime);
+  const history = readHistory();
+  history.push({ role: 'user', text: message, time: userTime });
+  saveHistory(history);
+  $f('fridayPrompt').value = '';
+  $f('fridayPrompt').style.height = 'auto';
+  pending = null;
+  renderProposal([]);
+  const typingEl = showTypingBubble();
+
+  const url = endpoint();
+  const signedIn = !!window.DIARY75?.getUid?.();
+
+  try {
+    let result = await handleLiveIntegrationQuery(message);
+    if (!result && url && signedIn && window.DIARY75?.getIdToken) {
+      const token = await window.DIARY75.getIdToken();
+      const data = window.DIARY75.getData();
+      const habits = (() => { try { return JSON.parse(localStorage.getItem('diary75_habits') || '[]'); } catch { return []; } })();
+      const planner = {
+        tasks: data.tasks,
+        events: data.events,
+        assessments: data.assessments,
+        goals: data.goals,
+        workouts: (data.workouts || []).slice(-12),
+        resources: (data.resources || []).slice(0, 20).map(r => ({ title: r.title, category: r.category, url: r.url })),
+        journal: (data.journal || []).slice(-5).map(j => ({ date: j.date, title: j.title, mood: j.mood || '' })),
+        habits: habits.slice(0, 12).map(h => ({ title: h.title, doneToday: Boolean(h.days?.[localToday()]) }))
+      };
+      const response = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization:`Bearer ${token}` },
+        body: JSON.stringify({
+          message,
+          planner,
+          history:history.slice(-10),
+          today: localToday()
+        })
+      });
+      result = await response.json();
+      if (!response.ok) throw Error(result.error || `FRIDAY request failed (${response.status}).`);
+      if (typeof result.reply !== 'string' || !Array.isArray(result.actions)) throw Error('FRIDAY returned an invalid response.');
+    } else if (!result && builtInAiReady) {
+      const data = window.DIARY75.getData();
+      const habits = (() => { try { return JSON.parse(localStorage.getItem('diary75_habits') || '[]'); } catch { return []; } })();
+      const planner = {
+        tasks: data.tasks,
+        events: data.events,
+        assessments: data.assessments,
+        goals: data.goals,
+        workouts: (data.workouts || []).slice(-12),
+        resources: (data.resources || []).slice(0, 20).map(r => ({ title: r.title, category: r.category, url: r.url })),
+        journal: (data.journal || []).slice(-5).map(j => ({ date: j.date, title: j.title, mood: j.mood || '' })),
+        habits: habits.slice(0, 12).map(h => ({ title: h.title, doneToday: Boolean(h.days?.[localToday()]) }))
+      };
+      const response = await fetch('/api/friday', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          message,
+          planner,
+          history:history.slice(-10),
+          today: localToday()
+        })
+      });
+      result = await response.json();
+      if (!response.ok) throw Error(result.error || `FRIDAY request failed (${response.status}).`);
+      if (typeof result.reply !== 'string' || !Array.isArray(result.actions)) throw Error('FRIDAY returned an invalid response.');
+    } else if (!result) {
+      await new Promise(r => setTimeout(r, 180));
+      result = localFridayReply(message);
+    }
+    typingEl?.remove();
+    const replyTime = nowTime();
+    const validActions = [];
+    let skippedInvalid = 0;
+    for (const raw of (result.actions || [])) {
+      try { validActions.push(window.DIARY75FridayActions.validatePlannerAction(raw)); }
+      catch { skippedInvalid++; }
+    }
+    const finalReply = skippedInvalid
+      ? `${result.reply}\n\n(${skippedInvalid} malformed proposed action${skippedInvalid === 1 ? ' was' : 's were'} skipped for safety.)`
+      : result.reply;
+    bubble('FRIDAY', finalReply, replyTime);
+    history.push({ role: 'assistant', text: finalReply, time: replyTime });
+    saveHistory(history);
+    pending = validActions.length ? validActions : null;
+    renderProposal(validActions);
+  } catch (error) {
+    typingEl?.remove();
+    const messageText = error.message || 'I could not connect. Try again.';
+    const errTime = nowTime();
+    bubble('FRIDAY', messageText, errTime);
+    const failed = readHistory();
+    failed.push({ role: 'assistant', text: messageText, time: errTime });
+    saveHistory(failed);
+  } finally {
+    button.disabled = false;
+    button.textContent = 'Send';
+    renderFridayContext();
+  }
+});
+
+$f('fridayApply')?.addEventListener('click', () => {
+  if (!pending?.length) return;
+  const checks = [...document.querySelectorAll('.proposal-check')];
+  const selected = checks.length
+    ? pending.filter((_, i) => checks[i]?.checked)
+    : pending;
+  if (!selected.length) return;
+  const destructive = selected.some(a => a.op === 'delete');
+  const summary = selected.map(a => `${a.op} ${a.collection}: ${a.title || a.id}`).join('\n');
+  if (!confirm(`Apply these changes to your planner?\n\n${summary}${destructive ? '\n\nThis includes deletion(s).' : ''}`)) return;
+  try {
+    undoSnapshot = snapshot();
+    const result = window.DIARY75FridayActions.applyPlannerActions(undoSnapshot, selected);
+    window.DIARY75.replaceData(result.data);
+    for (const c of result.changes) {
+      if (c.op === 'deleted') window.dispatchEvent(new CustomEvent('diary75:item-deleted', { detail: { collection: c.collection, id: c.id } }));
+    }
+    // Verify applied changes & updated field values against live planner data
+    const live = window.DIARY75.getData();
+    const verified = result.changes.filter((c, i) => {
+      const list = live[c.collection] || [];
+      if (c.op === 'deleted') return !list.some(x => x.id === c.id);
+      const found = list.find(x => x.id === c.id);
+      if (!found) return false;
+      if (c.op === 'completed') return Boolean(found.done);
+      const src = selected[i];
+      if (src?.op === 'update') {
+        if (src.date && found.date !== src.date) return false;
+        if (src.title && found.title !== src.title) return false;
+        if (src.priority && found.priority !== src.priority) return false;
+      }
+      return true;
+    }).length;
+    if (result.changes.length) {
+      const last = result.changes[result.changes.length - 1];
+      if (last.op !== 'deleted') lastMentioned = { collection: last.collection, id: last.id };
+    }
+    lastUndoLabel = `Undo ${result.changes.length} change${result.changes.length === 1 ? '' : 's'}`;
+    if ($f('fridayUndo')) {
+      $f('fridayUndo').disabled = false;
+      $f('fridayUndo').textContent = `↶ ${lastUndoLabel}`;
+    }
+    bubble('FRIDAY', verified === result.changes.length
+      ? `Done and verified (${verified}/${result.changes.length} saved to your planner). You can undo this batch anytime with one tap.`
+      : `Applied ${result.changes.length} change(s), verified ${verified}/${result.changes.length}. Please refresh or review your planner before continuing.`);
+    pending = null;
+    renderProposal([]);
+  } catch (error) {
+    if (undoSnapshot) {
+      try { window.DIARY75.replaceData(undoSnapshot); } catch {}
+    }
+    bubble('FRIDAY', `Nothing was saved: ${error.message}`);
+  }
+});
+
+$f('fridayCancel')?.addEventListener('click', () => {
+  pending = null;
+  renderProposal([]);
+  bubble('FRIDAY', 'No changes made.');
+});
+
+$f('fridayUndo')?.addEventListener('click', () => {
+  if (!undoSnapshot) return;
+  if (!confirm('Undo the last FRIDAY change batch?')) return;
+  const current = snapshot();
+  const prev = undoSnapshot;
+  window.DIARY75.replaceData(prev);
+  // Clear tombstones for items restored by undo so next cloud sync preserves them.
+  for (const col of ['tasks', 'events', 'assessments']) {
+    const currentIds = new Set((current[col] || []).map(x => x.id));
+    for (const item of (prev[col] || [])) {
+      if (!currentIds.has(item.id)) {
+        window.dispatchEvent(new CustomEvent('diary75:item-restored', { detail: { collection: col, id: item.id } }));
+      }
+    }
+  }
+  undoSnapshot = null;
+  lastUndoLabel = '';
+  if ($f('fridayUndo')) {
+    $f('fridayUndo').disabled = true;
+    $f('fridayUndo').textContent = '↶ Undo last FRIDAY change';
+  }
+  bubble('FRIDAY', 'The last approved change batch has been undone.');
+});

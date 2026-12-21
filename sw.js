@@ -1,4 +1,4 @@
-const CACHE = "diary75-shell-v6";
+const CACHE = "diary75-shell-v16";
 const CORE = [
   "./",
   "./index.html",
@@ -9,6 +9,7 @@ const CORE = [
   "./firebase-client.js",
   "./friday-actions.js",
   "./friday-client.js",
+  "./assets/pink-porsche.jpg",
   "./icon-192.png",
   "./icon-512.png",
 ];
@@ -30,11 +31,27 @@ self.addEventListener("activate", (event) => {
 });
 self.addEventListener("fetch", (event) => {
   const request = event.request;
+  const url = new URL(request.url);
   if (
     request.method !== "GET" ||
-    new URL(request.url).origin !== self.location.origin
+    url.origin !== self.location.origin ||
+    url.pathname.startsWith("/api/")
   )
     return;
+  if (request.mode === "navigate") {
+    event.respondWith(
+      fetch(request)
+        .then((response) => {
+          if (response.ok) {
+            const copy = response.clone();
+            caches.open(CACHE).then((cache) => cache.put("./index.html", copy));
+          }
+          return response;
+        })
+        .catch(() => caches.match("./index.html")),
+    );
+    return;
+  }
   event.respondWith(
     caches.match(request).then(
       (cached) =>

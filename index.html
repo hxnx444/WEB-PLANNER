@@ -1,66 +1,1586 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#fff7fb"><meta name="description" content="A calm personal planner and journal, wherever your day takes you."><link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon-192.png"><title>DIARY75 · your little life, in order</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#FFF0F6">
+<meta name="description" content="A calm personal planner, stationery journal and weekly spread, wherever your day takes you.">
+<meta property="og:title" content="DIARY75 · Personal Stationery &amp; Journal">
+<meta property="og:description" content="A calm personal planner, stationery journal and weekly spread, wherever your day takes you.">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>DIARY75 · your little life, in order</title>
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Caveat:wght@500;600&family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@500;600;700&display=swap');
-:root{--pink:#ff83b7;--pink2:#ffe0ec;--pink3:#fff0f6;--rose:#da4f88;--ink:#332b32;--muted:#91848e;--line:#f0e5eb;--paper:#fffdfd;--lav:#dccaff;--green:#dceee4;--shadow:0 12px 35px #8c52600c;--radius:20px}*{box-sizing:border-box}body{margin:0;background:#fff9fc;color:var(--ink);font-family:'DM Sans',sans-serif;font-size:14px}button,input,textarea,select{font:inherit}button{cursor:pointer;min-height:44px}.app{min-height:100vh;display:grid;grid-template-columns:245px 1fr}.sidebar{background:#fff;border-right:1px solid var(--line);padding:27px 17px;position:sticky;top:0;height:100vh;display:flex;flex-direction:column;z-index:5}.brand{padding:0 13px 28px}.brand b{font:600 27px 'Playfair Display';letter-spacing:1px}.brand span{display:block;color:var(--rose);font-size:10px;letter-spacing:2.2px;margin-top:5px}.navlabel{padding:12px 13px 8px;color:#b6a6b0;font-size:10px;letter-spacing:1.7px;text-transform:uppercase}.nav{display:grid;gap:5px}.nav button{border:0;background:transparent;text-align:left;padding:12px 13px;border-radius:12px;color:#756a73;display:flex;gap:12px;align-items:center;font-weight:600}.nav button .ico{width:20px;text-align:center;font-size:16px}.nav button.active,.nav button:hover{background:var(--pink3);color:#b83d75}.sidebottom{margin-top:auto;padding:16px 12px;color:var(--muted);font-size:11px;line-height:1.7}.sidebottom strong{color:var(--rose);font-weight:600}.main{padding:30px clamp(20px,4vw,58px) 70px;max-width:1600px;width:100%;margin:auto}.topbar{display:flex;justify-content:space-between;align-items:center;margin-bottom:28px;gap:15px}.eyebrow{font-size:10px;letter-spacing:2px;text-transform:uppercase;color:var(--rose);font-weight:700}.hello{font:600 clamp(27px,3vw,38px) 'Playfair Display';margin:7px 0 0}.hello em{font:500 25px Caveat;color:var(--rose)}.datepill{background:white;border:1px solid var(--line);border-radius:30px;padding:10px 15px;color:#847780;font-size:12px}.page{display:none}.page.active{display:block}.grid{display:grid;gap:17px}.cols2{grid-template-columns:1.25fr .75fr}.cols3{grid-template-columns:repeat(3,1fr)}.card{background:white;border:1px solid var(--line);border-radius:var(--radius);padding:20px;box-shadow:var(--shadow);min-width:0}.cardhead{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:16px}.card h3{font:600 19px 'Playfair Display';margin:0}.sub{color:var(--muted);font-size:12px;margin-top:5px}.btn{border:0;border-radius:11px;padding:10px 14px;background:var(--pink3);color:#b83d75;font-weight:700;font-size:12px}.btn.primary{background:var(--rose);color:white}.btn.soft{background:#faf5f8;color:#766a73}.btn.small{padding:7px 10px;font-size:11px}.iconbtn{border:1px solid var(--line);background:white;border-radius:10px;padding:8px 11px;color:#857985}.hero{background:linear-gradient(115deg,#fff0f6,#fff 65%,#f7f2ff);position:relative;overflow:hidden}.hero:after{content:'✧';position:absolute;right:25px;top:3px;font-size:90px;color:#f6c7dc;opacity:.5}.hero p{color:#877985;line-height:1.7;max-width:520px}.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:19px}.stat{background:#ffffffc9;border:1px solid #f5e5ed;border-radius:14px;padding:13px}.stat strong{display:block;font:600 23px 'Playfair Display';color:#bd4e80}.stat span{font-size:10px;color:var(--muted)}.taskrow{display:flex;align-items:center;gap:11px;padding:11px 0;border-bottom:1px solid #f5edf1}.taskrow:last-child{border:0}.check{appearance:none;width:22px;height:22px;border:1.5px solid #e6b6cb;border-radius:6px;flex:none;cursor:pointer;position:relative}.check:checked{background:var(--rose);border-color:var(--rose)}.check:checked:after{content:'✓';color:white;position:absolute;left:3px;top:-1px;font-size:13px}.tasktext{flex:1;min-width:0}.tasktext.done{text-decoration:line-through;color:#b5aab1}.taskmeta{font-size:10px;color:#a899a3;margin-top:4px}.tag{display:inline-block;border-radius:30px;padding:4px 8px;background:var(--pink3);color:#b34d7c;font-size:10px}.tag.lav{background:#f4efff;color:#8567b0}.tag.green{background:#edf7f0;color:#57846a}.empty{padding:25px;text-align:center;color:#aa9da6;font-size:12px}.quickform{display:flex;gap:8px;margin:12px 0}.field{border:1px solid var(--line);border-radius:11px;padding:11px 12px;background:#fff;color:var(--ink);outline:none;width:100%;min-width:0}.field:focus{border-color:#f3a8c8;box-shadow:0 0 0 3px #ff83b71a}.fieldarea{min-height:160px;resize:vertical;line-height:1.7}.formgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.formgrid .wide{grid-column:1/-1}.sectiontitle{display:flex;justify-content:space-between;align-items:end;margin:3px 0 18px}.sectiontitle h2{font:600 30px 'Playfair Display';margin:4px 0}.sectiontitle p{color:var(--muted);margin:0;font-size:12px}.weeknav{display:flex;align-items:center;gap:9px}.weeknav strong{font-size:12px;min-width:160px;text-align:center}.weekgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px}.daycard{min-height:155px}.daytop{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}.daytop strong{font:600 17px 'Playfair Display'}.daytop span{font-size:10px;color:var(--muted)}.daycard.summary{background:linear-gradient(135deg,#fff0f6,#fff)}.calendar{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}.calday{text-align:center;font-size:10px;color:#a3949d;padding:8px 0}.calcell{border:1px solid #f3eaf0;border-radius:10px;min-height:75px;padding:7px;background:white;text-align:left;color:#675b65}.calcell.muted{opacity:.35}.calcell.today{border-color:var(--rose);background:#fff6fa}.calcell .num{font-size:11px;font-weight:700}.dot{width:5px;height:5px;border-radius:50%;background:var(--rose);display:inline-block;margin:4px 2px 0}.journalentry,.listitem{border-bottom:1px solid #f2eaf0;padding:13px 0}.journalentry:last-child,.listitem:last-child{border:0}.journalentry strong,.listitem strong{font:600 16px 'Playfair Display'}.journalentry p,.listitem p{color:#887c85;line-height:1.65;margin:6px 0;font-size:12px;white-space:pre-wrap}.muted{color:var(--muted)}.progress{height:6px;background:#f6edf2;border-radius:9px;overflow:hidden;margin:9px 0}.progress i{display:block;height:100%;background:var(--pink);border-radius:9px}.metric{font:600 26px 'Playfair Display';color:#bd4e80}.toolbar{display:flex;gap:8px;flex-wrap:wrap}.mobilehead{display:none}.toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:#382d36;color:white;padding:12px 18px;border-radius:30px;font-size:12px;opacity:0;pointer-events:none;transition:.25s;z-index:20}.toast.show{opacity:1}.modalback{position:fixed;inset:0;background:#34263355;display:none;align-items:center;justify-content:center;padding:18px;z-index:15}.modalback.show{display:flex}.modal{width:min(540px,100%);max-height:90vh;overflow:auto;background:white;border-radius:22px;padding:23px;box-shadow:0 20px 70px #3a1c3025}.modal h3{font:600 23px 'Playfair Display';margin:0 0 17px}.modalactions{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}.mobilebar{display:none}
-@media(max-width:900px){.app{grid-template-columns:1fr}.sidebar{display:none}.main{padding:20px 16px 95px}.mobilehead{display:flex;justify-content:space-between;align-items:center;margin-bottom:22px}.mobilehead b{font:600 22px 'Playfair Display'}.mobilebar{display:flex;position:fixed;bottom:0;left:0;right:0;background:#ffffffed;backdrop-filter:blur(12px);border-top:1px solid var(--line);justify-content:space-around;padding:9px 4px calc(9px + env(safe-area-inset-bottom));z-index:10}.mobilebar button{border:0;background:transparent;color:#9a8b95;font-size:10px;display:grid;gap:3px;justify-items:center;min-height:48px;min-width:48px;padding:5px 5px}.mobilebar button.active{color:var(--rose)}.mobilebar span{font-size:18px}.cols2{grid-template-columns:1fr}.cols3{grid-template-columns:1fr 1fr}.topbar{margin-bottom:20px}.datepill{display:none}}
-@media(max-width:560px){.cols3{grid-template-columns:1fr}.weekgrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.weekgrid .card{padding:12px}.formgrid{grid-template-columns:1fr}.formgrid .wide{grid-column:auto}.stats{gap:6px}.stat{padding:10px}.stat strong{font-size:20px}.card{padding:16px}.hello{font-size:29px}.calcell{min-height:53px;padding:5px}.calcell .num{font-size:10px}.sectiontitle h2{font-size:26px}}
+@import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700&family=Caveat:wght@500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,500;1,600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap');
+:root{--pink:#FF83B7;--blush:#FFB5D0;--pink2:#FFE0EC;--pink3:#FFF0F6;--rose:#DA4F88;--deep-rose:#A93666;--ink:#31252e;--muted:#73616e;--line:#eedae3;--paper:#FFFAF7;--warm-paper:#FFF9F5;--lav:#DCCAFF;--green:#dbeee4;--shadow:0 12px 32px rgba(169,54,102,.065);--radius:18px}
+*{box-sizing:border-box}
+body{margin:0;background:#FFF9F5;color:var(--ink);font-family:'Plus Jakarta Sans','Cairo',sans-serif;font-size:14px}
+button,input,textarea,select{font:inherit}
+button{cursor:pointer;min-height:44px}
+.app{min-height:100vh;display:grid;grid-template-columns:250px 1fr}
+.sidebar{background:#fffafc;border-right:1px solid var(--line);padding:27px 16px;position:sticky;top:0;height:100vh;display:flex;flex-direction:column;z-index:5}
+.brand{padding:0 12px 22px}
+.brand b{font:600 28px 'Playfair Display',serif;letter-spacing:-.4px;color:var(--ink)}
+.brand span{display:block;color:var(--rose);font-size:10px;letter-spacing:1.8px;margin-top:4px;font-weight:600;text-transform:uppercase}
+.navlabel{padding:12px 12px 6px;color:#937e8d;font-size:10px;letter-spacing:1.6px;text-transform:uppercase;font-weight:600}
+.nav{display:grid;gap:4px}
+.nav button{border:0;background:transparent;text-align:left;padding:10px 12px;border-radius:11px;color:#5f4f5b;display:flex;gap:11px;align-items:center;font-weight:500}
+.nav button .ico{width:20px;text-align:center;font-size:15px}
+.nav button.active,.nav button:hover{background:var(--pink3);color:var(--rose)}
+.sidebottom{margin-top:auto;padding:16px 12px;color:var(--muted);font-size:11px;line-height:1.65}
+.sidebottom strong{color:var(--rose);font-weight:600}
+.main{padding:28px clamp(18px,4vw,52px) 76px;max-width:1460px;width:100%;margin:auto}
+.topbar{display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:22px;gap:16px}
+.eyebrow{font-size:11px;letter-spacing:1.6px;text-transform:uppercase;color:var(--rose);font-weight:600}
+.hello{font:600 clamp(28px,3vw,39px) 'Playfair Display',serif;margin:5px 0 0;line-height:1.12;text-wrap:balance}
+.hello em{font:500 .92em 'Caveat',cursive;color:var(--rose);font-style:normal}
+.datepill{color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.page{display:none}.page.active{display:block}
+.grid{display:grid;gap:18px}
+.cols2{grid-template-columns:1.2fr .8fr}
+.cols3{grid-template-columns:repeat(3,1fr)}
+.card{background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);padding:22px;box-shadow:var(--shadow);min-width:0}
+.cardhead{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:14px}
+.card h3{font:600 20px 'Playfair Display',serif;margin:0}
+.sub{color:var(--muted);font-size:12px;margin-top:4px;line-height:1.5}
+.btn{border:1px solid transparent;border-radius:11px;padding:10px 15px;background:var(--pink3);color:var(--rose);font-weight:600;font-size:12px;display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap}
+.btn.primary{background:var(--rose);color:#fff}
+.btn.soft{background:#fbf4f7;color:#5c4d58;border-color:var(--line)}
+.btn.small{padding:8px 12px;font-size:11.5px}
+.iconbtn{border:1px solid var(--line);background:#fff;border-radius:10px;padding:6px 10px;color:#6f5f6b;min-width:44px;min-height:44px;display:inline-flex;align-items:center;justify-content:center}
+.taskrow{display:flex;align-items:flex-start;gap:10px;padding:11px 0;border-bottom:1px solid #f3e8ee}
+.taskrow:last-child{border:0}
+.check{appearance:none;width:22px;height:22px;border:1.5px solid #d7aec2;border-radius:6px;flex:none;cursor:pointer;position:relative;margin:1px 0 0;background:#fff}
+.check:checked{background:var(--rose);border-color:var(--rose)}
+.check:checked:after{content:'✓';color:#fff;position:absolute;left:4px;top:0;font-size:13px;font-weight:700}
+.tasktext{flex:1;min-width:0;line-height:1.45;word-break:break-word}
+.tasktext.done{text-decoration:line-through;color:#9d8c98}
+.taskmeta{font-size:11px;color:var(--muted);margin-top:3px;line-height:1.45}
+.tag{font-size:11px;color:var(--rose);font-weight:600}
+.empty{padding:22px 12px;text-align:center;color:var(--muted);font-size:12.5px;line-height:1.6}
+.quickform{display:flex;gap:8px;margin:10px 0 0}
+.field{border:1px solid var(--line);border-radius:11px;padding:11px 12px;background:#fff;color:var(--ink);outline:none;width:100%;min-width:0;font-size:13px}
+.field:focus{border-color:var(--rose);box-shadow:0 0 0 3px color-mix(in srgb,var(--rose) 14%,transparent)}
+.fieldarea{min-height:150px;resize:vertical;line-height:1.7}
+.formgrid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.formgrid .wide{grid-column:1/-1}
+.sectiontitle{display:flex;justify-content:space-between;align-items:flex-end;gap:14px;margin:2px 0 20px;flex-wrap:wrap}
+.sectiontitle h2{font:600 clamp(26px,2.5vw,33px) 'Playfair Display',serif;margin:4px 0;text-wrap:balance}
+.sectiontitle p{color:var(--muted);margin:0;font-size:13px}
+.weeknav{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.weeknav strong{font-size:13px;min-width:136px;text-align:center;font-variant-numeric:tabular-nums}
+.weekgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.daycard{min-height:165px}
+.daytop{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;gap:8px}
+.daytop strong{font:600 17px 'Playfair Display',serif}
+.daytop span{font-size:11px;color:var(--muted)}
+.calendar{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}
+.calday{text-align:center;font-size:11px;color:var(--muted);padding:8px 0;font-weight:600}
+.calcell{border:1px solid #efe2ea;border-radius:10px;min-height:74px;padding:7px;background:#fffdfb;text-align:left;color:var(--ink);display:flex;flex-direction:column;justify-content:space-between}
+.calcell.muted{opacity:.38}
+.calcell.today{border-color:var(--rose);background:#fff4f8}
+.calcell.selected{box-shadow:0 0 0 2px color-mix(in srgb,var(--rose) 26%,transparent);border-color:var(--rose)}
+.calcell .num{font-size:12px;font-weight:600;font-variant-numeric:tabular-nums}
+.dot{width:5px;height:5px;border-radius:50%;background:var(--rose);display:inline-block;margin:4px 2px 0}
+.journalentry,.listitem{border-bottom:1px solid #f2e7ee;padding:13px 0}
+.journalentry:last-child,.listitem:last-child{border:0}
+.journalentry strong,.listitem strong{font:600 17px 'Playfair Display',serif}
+.journalentry p,.listitem p{color:#5d4f5a;line-height:1.65;margin:6px 0;font-size:13px;white-space:pre-wrap}
+.muted{color:var(--muted)}
+.progress{height:6px;background:#f2e4ec;border-radius:9px;overflow:hidden;margin:10px 0}
+.progress i{display:block;height:100%;background:var(--rose);border-radius:9px}
+.metric{font:600 26px 'Playfair Display',serif;color:var(--rose);font-variant-numeric:tabular-nums}
+.toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.mobilehead{display:none}
+.toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:#34242f;color:#fff;padding:12px 18px;border-radius:14px;font-size:12.5px;opacity:0;pointer-events:none;transition:opacity .2s ease;z-index:30;max-width:calc(100vw - 32px);text-align:center}
+.toast.show{opacity:1}
+.modalback{position:fixed;inset:0;background:rgba(46,29,40,.42);display:none;align-items:center;justify-content:center;padding:16px;z-index:25}
+.modalback.show{display:flex}
+.modal{width:min(540px,100%);max-height:90vh;overflow:auto;background:#fffdfb;border-radius:20px;padding:22px;box-shadow:0 24px 70px rgba(48,24,38,.22);border:1px solid var(--line)}
+.modal h3{font:600 24px 'Playfair Display',serif;margin:0}
+.modalactions{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}
+.mobilebar{display:none}
+@media(max-width:900px){
+  .app{grid-template-columns:1fr}
+  .sidebar{display:none}
+  .main{padding:16px 14px calc(86px + env(safe-area-inset-bottom))}
+  .mobilehead{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;gap:10px}
+  .mobilehead b{font:600 23px 'Playfair Display',serif;letter-spacing:-.3px}
+  .mobilebar{display:flex;position:fixed;bottom:0;left:0;right:0;background:rgba(255,250,252,.95);backdrop-filter:blur(12px);border-top:1px solid var(--line);justify-content:space-around;padding:6px 2px calc(6px + env(safe-area-inset-bottom));z-index:12}
+  .mobilebar button{border:0;background:transparent;color:#73616e;font-size:10px;display:grid;gap:2px;justify-items:center;align-content:center;min-height:48px;min-width:48px;padding:4px}
+  .mobilebar button.active{color:var(--rose);font-weight:600}
+  .mobilebar span{font-size:17px;line-height:1}
+  .cols2{grid-template-columns:1fr}
+  .cols3{grid-template-columns:1fr 1fr}
+  .topbar{margin-bottom:16px;align-items:flex-start}
+  .datepill{display:none}
+}
+@media(max-width:560px){
+  .cols3{grid-template-columns:1fr}
+  .weekgrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .weekgrid .card{padding:11px}
+  .formgrid{grid-template-columns:1fr}
+  .formgrid .wide{grid-column:auto}
+  .card{padding:16px}
+  .hello{font-size:29px}
+  .calcell{min-height:50px;padding:5px}
+  .calcell .num{font-size:11px}
+}
 </style>
 <link rel="stylesheet" href="./stationery.css">
 </head>
-<body><div class="app"><aside class="sidebar"><div class="brand"><b>DIARY75 ✧</b><span>YOUR LIFE, IN SOFT FOCUS</span></div><div class="navlabel">Your space</div><nav class="nav" id="sidenav"><button class="active" data-page="home"><span class="ico">⌂</span>Home</button><button data-page="week"><span class="ico">▦</span>Weekly planner</button><button data-page="calendar"><span class="ico">▣</span>Calendar</button><button data-page="journal"><span class="ico">✎</span>Journal & notes</button><button data-page="uni"><span class="ico">⌑</span>Uni</button><button data-page="goals"><span class="ico">♡</span>Goals & projects</button><button data-page="workouts"><span class="ico">✿</span>Workouts</button><button data-page="resources"><span class="ico">⌁</span>Resources</button><button data-page="friday"><span class="ico">✧</span>FRIDAY</button></nav><div class="navlabel">Personalise</div><nav class="nav"><button data-page="settings"><span class="ico">⚙</span>Settings & backup</button></nav><div class="sidebottom">A little structure, a little sparkle.<br><strong>Made for your next chapter.</strong></div></aside>
-<main class="main"><div class="mobilehead"><b>DIARY75 ✧</b><span class="eyebrow">YOUR SPACE</span></div><header class="topbar"><div><div class="eyebrow" id="eyebrow">A FRESH PAGE</div><h1 class="hello" id="greeting">Make today count <em>♡</em></h1></div><div class="datepill" id="todaylabel"></div></header>
+<body>
+<div class="app">
+  <aside class="sidebar">
+    <div class="brand">
+      <b>DIARY75</b>
+      <span>Personal Stationery &amp; Journal</span>
+    </div>
+    <div class="navlabel">Chapters</div>
+    <nav class="nav" id="sidenav">
+      <button class="active" data-page="home"><span class="ico" aria-hidden="true">⌂</span>Home</button>
+      <button data-page="week"><span class="ico" aria-hidden="true">▦</span>Weekly folio</button>
+      <button data-page="calendar"><span class="ico" aria-hidden="true">▣</span>Calendar</button>
+      <button data-page="journal"><span class="ico" aria-hidden="true">✎</span>Journal &amp; notes</button>
+      <button data-page="uni"><span class="ico" aria-hidden="true">⌑</span>Uni</button>
+      <button data-page="goals"><span class="ico" aria-hidden="true">♡</span>Goals &amp; projects</button>
+      <button data-page="workouts"><span class="ico" aria-hidden="true">✿</span>Workouts</button>
+      <button data-page="resources"><span class="ico" aria-hidden="true">⌁</span>Resources</button>
+      <button data-page="friday"><span class="ico" aria-hidden="true">✧</span>FRIDAY</button>
+    </nav>
+    <div class="navlabel">Personalise</div>
+    <nav class="nav">
+      <button data-page="settings"><span class="ico" aria-hidden="true">⚙</span>Settings &amp; backup</button>
+    </nav>
+    <div class="sidebottom">
+      <svg class="botanical-mark" viewBox="0 0 110 30" fill="none" aria-hidden="true">
+        <path d="M4 22C26 16 54 14 106 11" stroke="currentColor" stroke-width="1.15" stroke-linecap="round"/>
+        <path d="M22 18C20 10 26 7 32 11C28 14 25 16 22 18Z" stroke="currentColor" stroke-width="1.05" stroke-linejoin="round"/>
+        <path d="M46 15C48 8 55 5 59 10C54 12 50 14 46 15Z" stroke="currentColor" stroke-width="1.05" stroke-linejoin="round"/>
+        <path d="M70 13C68 7 74 4 79 8C75 11 72 12 70 13Z" stroke="currentColor" stroke-width="1.05" stroke-linejoin="round"/>
+        <path d="M88 12C90 7 96 6 99 10C95 12 91 12 88 12Z" stroke="currentColor" stroke-width="1.05" stroke-linejoin="round"/>
+      </svg>
+      <span class="sidebottom-script">paper, ink &amp; calm days</span>
+      <strong>Made for your next chapter.</strong>
+    </div>
+  </aside>
 
+  <main class="main">
+    <div class="mobilehead">
+      <div class="mobilehead-brand">
+        <b>DIARY75</b>
+      </div>
+      <div class="mobilehead-actions">
+        <button class="iconbtn" type="button" id="mobileMenuBtn" aria-label="Open more pages" aria-expanded="false" aria-controls="mobileDrawer">⋯</button>
+      </div>
+    </div>
 
-<section class="page" id="page-week"><div class="sectiontitle"><div><div class="eyebrow">THE WEEKLY FOLIO</div><h2>Your week</h2><p>Tasks, deadlines and little plans in one place.</p></div><div class="weeknav"><button class="iconbtn" onclick="shiftWeek(-1)">‹</button><strong id="weekLabel"></strong><button class="iconbtn" onclick="shiftWeek(1)">›</button><button class="btn small" onclick="weekOffset=0;renderWeek()">Today</button></div></div><div class="weekgrid" id="weekGrid"></div></section>
-<section class="page" id="page-calendar"><div class="sectiontitle"><div><div class="eyebrow">THE BIG PICTURE</div><h2>Calendar</h2><p>See your month, then make a little space.</p></div><div class="weeknav"><button class="iconbtn" onclick="shiftMonth(-1)">‹</button><strong id="monthLabel"></strong><button class="iconbtn" onclick="shiftMonth(1)">›</button></div></div><div class="card"><div class="calendar" id="calendarGrid"></div></div><div class="card" style="margin-top:16px"><div class="cardhead"><div><h3 id="selectedDateTitle">Selected day</h3><div class="sub">What is happening?</div></div><button class="btn small" onclick="openModal('event')">＋ Add event</button></div><div id="selectedEvents"></div></div></section>
-<section class="page" id="page-journal"><div class="sectiontitle"><div><div class="eyebrow">A SPACE TO UNLOAD</div><h2>Journal & notes</h2><p>Keep the thoughts you want to come back to.</p></div><button class="btn primary" onclick="openModal('journal')">＋ New entry</button></div><div class="grid cols2"><div class="card"><div class="cardhead"><h3>New journal entry</h3><span>♡</span></div><form id="journalForm"><input class="field" id="journalTitle" placeholder="Give this page a title…" required style="margin-bottom:10px"><textarea class="field fieldarea" id="journalBody" placeholder="What's on your mind?"></textarea><div style="display:flex;justify-content:flex-end;margin-top:10px"><button class="btn primary">Save entry</button></div></form></div><div class="card"><div class="cardhead"><h3>Your pages</h3><span class="tag" id="journalCount">0 entries</span></div><div id="journalList"></div></div></div></section>
-<section class="page" id="page-uni"><div class="sectiontitle"><div><div class="eyebrow">LECTURES, DEADLINES & EXAMS</div><h2>Uni planner</h2><p>Keep academic dates and assessments together.</p></div><button class="btn primary" onclick="openModal('assessment')">＋ Add assessment</button></div><div class="grid cols3" id="uniStats"></div><div class="card" style="margin-top:16px"><div class="cardhead"><h3>Assessments & deadlines</h3><span class="sub">Sorted by date</span></div><div id="assessmentList"></div></div></section>
-<section class="page" id="page-goals"><div class="sectiontitle"><div><div class="eyebrow">SMALL STEPS ADD UP</div><h2>Goals & projects</h2><p>Give the bigger picture somewhere to live.</p></div><button class="btn primary" onclick="openModal('goal')">＋ New goal</button></div><div class="grid cols2" id="goalGrid"></div></section>
-<section class="page" id="page-workouts"><div class="sectiontitle"><div><div class="eyebrow">MOVE WITH KINDNESS</div><h2>Workout log</h2><p>Track sessions without turning movement into pressure.</p></div><button class="btn primary" onclick="openModal('workout')">＋ Log workout</button></div><div class="grid cols3" id="workoutStats"></div><div class="card" style="margin-top:16px"><div class="cardhead"><h3>Recent sessions</h3><span class="sub">Your movement history</span></div><div id="workoutList"></div></div></section>
-<section class="page" id="page-resources"><div class="sectiontitle"><div><div class="eyebrow">YOUR DIGITAL DESK</div><h2>Resources</h2><p>Save links and references you want close by.</p></div><button class="btn primary" onclick="openModal('resource')">＋ Add resource</button></div><div class="card"><div class="cardhead"><h3>Saved resources</h3><span class="sub">Links, documents and useful places</span></div><div id="resourceList"></div></div></section>
-<section class="page" id="page-friday"><div class="sectiontitle"><div><div class="eyebrow">YOUR PLANNING COMPANION</div><h2>FRIDAY <span style="color:var(--rose)">✧</span></h2><p>Think it through, organise the moving pieces, then approve changes before they happen.</p></div></div><div class="card" style="max-width:900px"><div id="fridayMessages" aria-live="polite"><div class="journalentry"><strong>FRIDAY</strong><p>I'm here. Tell me what you're planning, what feels tangled, or what you'd like me to add. I will show you proposed planner changes before applying them.</p></div></div><form id="fridayForm" class="quickform"><textarea class="field" id="fridayPrompt" rows="3" maxlength="4000" placeholder="e.g. Add a database revision session for Thursday…" required></textarea><button class="btn primary" id="fridaySend">Send</button></form><div id="fridayProposal" hidden class="card" style="background:#fff9fc;margin-top:14px"><strong>Proposed planner changes</strong><div id="fridayProposalText" class="sub" style="line-height:1.8;margin:8px 0"></div><div class="toolbar"><button class="btn primary" id="fridayApply" type="button">Approve changes</button><button class="btn" id="fridayCancel" type="button">Cancel</button></div></div><div class="toolbar" style="margin-top:12px"><button class="btn soft" id="fridayUndo" type="button" disabled>↶ Undo last FRIDAY change</button><button class="btn" id="fridayClear" type="button">Clear conversation</button><span class="sub">Conversation history is saved on this device per account. Planner changes always require your approval.</span></div></div></section>
-<section class="page" id="page-settings"><div class="sectiontitle"><div><div class="eyebrow">MAKE IT YOURS</div><h2>Settings & backup</h2><p>Your information stays in this browser unless you export it.</p></div></div><div class="grid cols2"><div class="card"><h3>Cloud sync</h3><p class="sub" style="line-height:1.7">Sign in to connect this planner to your private DIARY75 account. Your browser copy remains available offline.</p><div id="cloudStatus" class="sub" role="status" aria-live="polite" style="margin:12px 0">Checking cloud connection…</div><div id="authControls"><label class="sub" for="cloudEmail">Email</label><input class="field" id="cloudEmail" type="email" autocomplete="username" placeholder="you@example.com"><label class="sub" for="cloudPassword" style="display:block;margin-top:10px">Password</label><input class="field" id="cloudPassword" type="password" autocomplete="current-password" placeholder="Password"><div class="toolbar" style="margin-top:12px"><button class="btn primary" id="signInBtn" type="button">Sign in</button><button class="btn" id="createAccountBtn" type="button">Create account</button><button class="btn" id="googleSignInBtn" type="button">Continue with Google</button></div></div><div id="syncControls" hidden><label class="sub" style="display:flex;align-items:center;gap:9px;margin:12px 0"><input id="autoSyncToggle" type="checkbox" style="width:18px;height:18px;accent-color:var(--rose)"> Keep this device in sync automatically</label><div class="toolbar"><button class="btn primary" id="pushCloudBtn" type="button">↑ Back up to cloud</button><button class="btn" id="pullCloudBtn" type="button">↓ Merge cloud data</button><button class="btn" id="calendarSyncBtn" type="button">▦ Add planner dates to Google Calendar</button><label class="btn" for="googleDriveUpload">↑ Upload file to Google Drive</label><input id="googleDriveUpload" type="file" hidden><button class="btn soft" id="signOutBtn" type="button">Sign out</button></div><p class="sub" style="margin-top:10px">Cloud sync carries deletions between devices. Google Drive and Calendar actions require signing in with Google and granting their requested access. Files up to 20 MB can be uploaded from here.</p></div></div><div class="card"><h3>FRIDAY connection</h3><p class="sub" style="line-height:1.7">Connect the secure FRIDAY Worker endpoint after deployment. The model key stays on the server, never in this website.</p><input class="field" id="fridayEndpoint" type="url" placeholder="https://your-worker.example.workers.dev" style="margin-top:12px"><button class="btn" id="saveFridayEndpoint" type="button" style="margin-top:9px">Save endpoint</button></div><div class="card"><h3>Data & privacy</h3><p class="sub" style="line-height:1.7">DIARY75 saves your entries locally on this device using browser storage. Export a backup regularly. Clearing browser data may erase your planner.</p><div class="toolbar" style="margin-top:17px"><button class="btn primary" onclick="exportData()">↓ Export backup</button><label class="btn" for="importFile">↑ Import backup</label><input type="file" id="importFile" accept="application/json" hidden></div><button class="btn soft" style="margin-top:12px" onclick="resetData()">Reset all planner data</button></div><div class="card"><h3>Appearance</h3><p class="sub">Choose your accent.</p><div class="toolbar" style="margin-top:15px"><button class="btn" onclick="setAccent('#ff83b7')">♡ Pink</button><button class="btn" onclick="setAccent('#b69be8')">✧ Lavender</button><button class="btn" onclick="setAccent('#83bca0')">❀ Sage</button></div><p class="sub" style="margin-top:20px">DIARY75 · Personal planner edition</p></div></div></section>
-</main></div><nav class="mobilebar" id="mobilebar"><button class="active" data-page="home"><span>⌂</span>Home</button><button data-page="week"><span>▦</span>Week</button><button data-page="calendar"><span>▣</span>Calendar</button><button data-page="journal"><span>✎</span>Journal</button><button data-page="uni"><span>⌑</span>Uni</button><button data-page="goals"><span>♡</span>Goals</button><button data-page="friday"><span>✧</span>FRIDAY</button></nav>
-<div class="modalback" id="modalBack" onclick="if(event.target===this)closeModal()"><div class="modal"><div style="display:flex;justify-content:space-between;align-items:center"><h3 id="modalTitle">Add item</h3><button class="iconbtn" onclick="closeModal()">✕</button></div><form id="modalForm"><div id="modalFields" class="formgrid"></div><div class="modalactions"><button type="button" class="btn soft" onclick="closeModal()">Cancel</button><button class="btn primary">Save</button></div></form></div></div><div class="toast" id="toast"></div>
+    <div class="mobile-drawer" id="mobileDrawer" hidden>
+      <div class="mobile-drawer-panel">
+        <div class="mobile-drawer-head">
+          <strong>More pages</strong>
+          <button class="iconbtn" type="button" id="mobileDrawerClose" aria-label="Close menu">✕</button>
+        </div>
+        <div class="mobile-drawer-grid">
+          <button type="button" data-page="workouts"><span aria-hidden="true">✿</span>Workouts</button>
+          <button type="button" data-page="resources"><span aria-hidden="true">⌁</span>Resources</button>
+          <button type="button" data-page="settings"><span aria-hidden="true">⚙</span>Settings &amp; backup</button>
+        </div>
+      </div>
+    </div>
+
+    <header class="topbar">
+      <div>
+        <div class="eyebrow" id="eyebrow">A fresh page</div>
+        <h1 class="hello" id="greeting">Make today count <em>♡</em></h1>
+      </div>
+      <div class="datepill stamp-seal" id="todaylabel"></div>
+    </header>
+
+    <section class="page active" id="page-home">
+      <nav class="quick-shelf" aria-label="Quick journal tabs">
+        <button type="button" class="shelf-tab tab-pink" onclick="go('week')">Weekly folio</button>
+        <button type="button" class="shelf-tab tab-cream" onclick="go('calendar')">Calendar</button>
+        <button type="button" class="shelf-tab tab-lav" onclick="go('journal')">Dear diary</button>
+        <button type="button" class="shelf-tab tab-sage" onclick="go('uni')">Uni desk</button>
+        <button type="button" class="shelf-tab tab-cream" onclick="go('goals')">Dreams &amp; goals</button>
+        <button type="button" class="shelf-tab shelf-accent" onclick="go('friday')">Ask FRIDAY ✧</button>
+      </nav>
+
+      <div class="home-spread">
+        <article class="card journal-cover">
+          <div class="washi-tape" aria-hidden="true"></div>
+          <div class="ribbon-bookmark" aria-hidden="true"></div>
+          <div class="binder-holes" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+          <div class="cover-top">
+            <div>
+              <div class="cover-kicker" id="focusDate"></div>
+              <h2 class="cover-title">Today's page <span class="title-sparkle" aria-hidden="true">✧</span></h2>
+            </div>
+            <svg class="bow-mark" viewBox="0 0 56 36" fill="none" aria-hidden="true">
+              <path d="M28 18C22 8 10 6 7 13C5 19 15 23 28 18Z" fill="rgba(248,220,232,0.6)" stroke="currentColor" stroke-width="1.25" stroke-linejoin="round"/>
+              <path d="M28 18C34 8 46 6 49 13C51 19 41 23 28 18Z" fill="rgba(248,220,232,0.6)" stroke="currentColor" stroke-width="1.25" stroke-linejoin="round"/>
+              <circle cx="28" cy="18" r="2.8" fill="#fff" stroke="currentColor" stroke-width="1.25"/>
+              <path d="M25.5 20.5L18 32M30.5 20.5L38 32" stroke="currentColor" stroke-width="1.25" stroke-linecap="round"/>
+              <path d="M13 5L14 7.5L16.5 8.5L14 9.5L13 12L12 9.5L9.5 8.5L12 7.5L13 5Z" fill="currentColor" opacity="0.55"/>
+            </svg>
+          </div>
+          <p class="cover-summary" id="homeSummaryLine"></p>
+
+          <div class="intention-block">
+            <div class="intention-label-row">
+              <label class="intention-label" for="dailyIntention">Today's intention</label>
+              <span class="intention-status" id="intentionStatus" aria-live="polite">Saved on this device</span>
+            </div>
+            <input class="intention-input" id="dailyIntention" dir="auto" type="text" maxlength="160" placeholder="Write a gentle note or focus for today…" autocomplete="off">
+            <div class="mood-row" role="group" aria-label="Daily mood">
+              <span class="mood-caption">Feeling:</span>
+              <button type="button" class="mood-btn" data-mood="Calm">Calm</button>
+              <button type="button" class="mood-btn" data-mood="Focused">Focused</button>
+              <button type="button" class="mood-btn" data-mood="Soft">Soft</button>
+              <button type="button" class="mood-btn" data-mood="Energised">Energised</button>
+            </div>
+          </div>
+
+          <div class="cover-divider"></div>
+
+          <div class="cardhead" style="margin-bottom:6px">
+            <h3>Today's priorities</h3>
+            <button class="btn small" type="button" onclick="openModal('task', today())">＋ New task</button>
+          </div>
+          <div class="priorities-list" id="todayTasks"></div>
+          <div class="cover-foot-sign">
+            <svg class="cherry-mark" viewBox="0 0 28 28" fill="none" aria-hidden="true">
+              <path d="M14 5C11 10 9 14 9 18" stroke="#6f947c" stroke-width="1.4" stroke-linecap="round"/>
+              <path d="M14 5C17 10 19 14 19 18" stroke="#6f947c" stroke-width="1.4" stroke-linecap="round"/>
+              <path d="M14 5C17 3 21 3 22 6C19 7 16 7 14 5Z" fill="#dceee3" stroke="#6f947c" stroke-width="1.1" stroke-linejoin="round"/>
+              <circle cx="9" cy="19.5" r="4.5" fill="#DA4F88" stroke="#A93666" stroke-width="1.1"/>
+              <circle cx="19" cy="19.5" r="4.5" fill="#FF83B7" stroke="#A93666" stroke-width="1.1"/>
+              <circle cx="7.6" cy="18" r="1.1" fill="#fff" opacity=".75"/>
+              <circle cx="17.6" cy="18" r="1.1" fill="#fff" opacity=".75"/>
+            </svg>
+            <span class="handwritten-note">one small thing at a time <span class="pixel-heart" aria-hidden="true">♥</span></span>
+          </div>
+        </article>
+
+        <div class="home-aside">
+          <article class="card quick-capture-card">
+            <div class="washi-tape washi-tape-sage washi-tape-mini" aria-hidden="true"></div>
+            <div class="cardhead" style="margin-bottom:8px">
+              <h3>Quick capture</h3>
+              <span class="handwritten-note">jot it down</span>
+            </div>
+            <form id="quickForm" class="quickform">
+              <input class="field" id="quickInput" dir="auto" placeholder="Add a task for today…" required>
+              <button class="btn primary" type="submit">Add</button>
+            </form>
+            <div class="quick-links">
+              <button class="textaction" type="button" onclick="openModal('event', today())">＋ Event</button>
+              <button class="textaction" type="button" onclick="openModal('assessment', today())">＋ Uni deadline</button>
+              <button class="textaction" type="button" onclick="openModal('journal', today())">＋ Diary page</button>
+            </div>
+          </article>
+
+          <article class="card habits-card">
+            <div class="cardhead" style="margin-bottom:6px">
+              <h3>Daily habits <span class="sticker-star" aria-hidden="true">♡</span></h3>
+              <span class="handwritten-note">gentle rhythm</span>
+            </div>
+            <div id="habitList"></div>
+            <form id="habitForm" class="quickform" style="margin-top:8px">
+              <input class="field" id="habitInput" dir="auto" maxlength="60" placeholder="Add a tiny habit (e.g. Water, Stretch)…">
+              <button class="btn small soft" type="submit">＋</button>
+            </form>
+          </article>
+
+          <article class="card upcoming-card">
+            <div class="cardhead" style="margin-bottom:8px">
+              <h3>Upcoming deadlines</h3>
+              <button class="textaction" type="button" onclick="go('calendar')">Calendar →</button>
+            </div>
+            <div id="upcoming"></div>
+          </article>
+
+          <article class="card memo-note">
+            <div class="memo-tape" aria-hidden="true"></div>
+            <div class="cardhead" style="margin-bottom:6px">
+              <h3>Desk memo</h3>
+              <span class="handwritten-note">little note</span>
+            </div>
+            <textarea class="memo-textarea" id="scratchpadInput" dir="auto" rows="3" maxlength="1000" placeholder="Errands, thoughts, links to remember…"></textarea>
+          </article>
+
+          <figure class="card keepsake-card keepsake-compact">
+            <div class="washi-tape washi-tape-leopard" aria-hidden="true"></div>
+            <div class="keepsake-frame">
+              <img src="./assets/pink-porsche.jpg" alt="Pastel blush pink Porsche coupe illustration beside cherry blossoms on warm cream paper" loading="lazy">
+            </div>
+            <figcaption class="keepsake-caption">
+              <span class="handwritten-note">soft life &amp; big dreams</span>
+              <span class="keepsake-code">NO. 075</span>
+            </figcaption>
+          </figure>
+        </div>
+      </div>
+
+      <section class="home-week-section" aria-label="This week overview">
+        <div class="section-inline-head">
+          <div>
+            <div class="eyebrow">This week at a glance</div>
+            <h2 class="section-h2">Your weekly spread <em class="script-inline">in bloom</em></h2>
+          </div>
+          <button class="btn small" type="button" onclick="go('week')">Open weekly folio →</button>
+        </div>
+        <div class="folio-spread folio-spread-compact">
+          <div class="weekgrid homeweek" id="homeWeek"></div>
+        </div>
+      </section>
+    </section>
+
+    <section class="page" id="page-week">
+      <div class="sectiontitle">
+        <div>
+          <div class="eyebrow">The weekly folio</div>
+          <h2>Your week</h2>
+          <p>An open two-column journal spread for tasks, events and Uni deadlines. Drag to move days, or tap Edit.</p>
+        </div>
+        <div class="weeknav">
+          <button class="iconbtn" type="button" onclick="shiftWeek(-1)" aria-label="Previous week">‹</button>
+          <strong id="weekLabel"></strong>
+          <button class="iconbtn" type="button" onclick="shiftWeek(1)" aria-label="Next week">›</button>
+          <button class="btn small" type="button" onclick="weekOffset=0;renderWeek()">Today</button>
+        </div>
+      </div>
+      <div class="folio-spread">
+        <div class="weekgrid" id="weekGrid"></div>
+      </div>
+    </section>
+
+    <section class="page" id="page-calendar">
+      <div class="sectiontitle">
+        <div>
+          <div class="eyebrow">The big picture</div>
+          <h2>Calendar</h2>
+          <p>See your month, then make a little space.</p>
+        </div>
+        <div class="weeknav">
+          <button class="iconbtn" type="button" onclick="shiftMonth(-1)" aria-label="Previous month">‹</button>
+          <strong id="monthLabel"></strong>
+          <button class="iconbtn" type="button" onclick="shiftMonth(1)" aria-label="Next month">›</button>
+          <button class="btn small" type="button" onclick="monthOffset=0;selectedDate=today();renderCalendar()">Today</button>
+        </div>
+      </div>
+      <div class="card"><div class="calendar" id="calendarGrid"></div></div>
+      <div class="card" style="margin-top:16px">
+        <div class="cardhead">
+          <div>
+            <h3 id="selectedDateTitle">Selected day</h3>
+            <div class="sub">What is happening on this page?</div>
+          </div>
+          <div class="toolbar">
+            <button class="btn small" type="button" onclick="openModal('task', selectedDate)">＋ Task</button>
+            <button class="btn small" type="button" onclick="openModal('event', selectedDate)">＋ Event</button>
+          </div>
+        </div>
+        <div id="selectedEvents"></div>
+      </div>
+    </section>
+
+    <section class="page" id="page-journal">
+      <div class="sectiontitle">
+        <div>
+          <div class="eyebrow">A space to unload</div>
+          <h2>Journal &amp; notes <em class="script-inline">dear diary</em></h2>
+          <p>Keep the thoughts, moods and tiny memories you want to come back to.</p>
+        </div>
+        <button class="btn primary" type="button" onclick="openModal('journal')">＋ New entry</button>
+      </div>
+      <div class="grid cols2">
+        <div class="card journal-sheet">
+          <div class="washi-tape washi-tape-lav" aria-hidden="true"></div>
+          <div class="binder-holes" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+          <div class="cardhead">
+            <h3>New journal entry</h3>
+            <span class="handwritten-note">little reflections ♥</span>
+          </div>
+          <div class="prompt-chips" role="group" aria-label="Journal prompt templates">
+            <button type="button" class="chip-btn" onclick="applyJournalTemplate('morning')">Morning pages</button>
+            <button type="button" class="chip-btn" onclick="applyJournalTemplate('evening')">Evening reflection</button>
+            <button type="button" class="chip-btn" onclick="applyJournalTemplate('gratitude')">Gratitude list</button>
+            <button type="button" class="chip-btn" onclick="applyJournalTemplate('dump')">Brain dump</button>
+          </div>
+          <form id="journalForm">
+            <input class="field" id="journalTitle" dir="auto" placeholder="Give this page a title…" required style="margin-bottom:10px">
+            <div class="journal-meta-row">
+              <div class="journal-mood-picker" role="group" aria-label="Entry mood">
+                <button type="button" class="chip-btn mood-chip" data-jmood="Calm">Calm</button>
+                <button type="button" class="chip-btn mood-chip" data-jmood="Soft">Soft</button>
+                <button type="button" class="chip-btn mood-chip" data-jmood="Happy">Happy</button>
+                <button type="button" class="chip-btn mood-chip" data-jmood="Focused">Focused</button>
+                <button type="button" class="chip-btn mood-chip" data-jmood="Reflective">Reflective</button>
+              </div>
+              <input class="field journal-tags-input" id="journalTags" dir="auto" maxlength="100" placeholder="Tags (e.g. uni, gratitude)">
+            </div>
+            <textarea class="field fieldarea ruled-paper" id="journalBody" dir="auto" placeholder="What's on your mind?"></textarea>
+            <div class="journal-form-foot">
+              <span class="meta-text" id="journalWordCount">0 words</span>
+              <button class="btn primary" type="submit">Save entry</button>
+            </div>
+          </form>
+        </div>
+        <div class="card journal-index-card">
+          <div class="cardhead">
+            <h3>Your pages</h3>
+            <span class="meta-text" id="journalCount">0 entries</span>
+          </div>
+          <div class="filter-bar">
+            <input class="field search-field" id="journalSearch" type="search" placeholder="Search entries…" aria-label="Search journal entries">
+          </div>
+          <div class="tag-filter-row" id="journalTagFilters"></div>
+          <div id="journalList"></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="page" id="page-uni">
+      <div class="sectiontitle">
+        <div>
+          <div class="eyebrow">Lectures, deadlines &amp; exams</div>
+          <h2>Uni planner <em class="script-inline">study desk</em></h2>
+          <p>Keep academic dates, countdowns and assessments together by subject.</p>
+        </div>
+        <button class="btn primary" type="button" onclick="openModal('assessment')">＋ Add assessment</button>
+      </div>
+      <div id="uniCountdown"></div>
+      <div class="grid cols3" id="uniStats"></div>
+      <div class="card" style="margin-top:16px">
+        <div class="cardhead">
+          <h3>Assessments &amp; deadlines</h3>
+          <div class="segmented" role="group" aria-label="Group assessments">
+            <button type="button" class="seg-btn active" data-uni-view="date">By date</button>
+            <button type="button" class="seg-btn" data-uni-view="subject">By subject</button>
+          </div>
+        </div>
+        <div class="filter-bar">
+          <input class="field search-field" id="uniSearch" type="search" placeholder="Search module or assessment…" aria-label="Search assessments">
+          <div class="segmented" role="group" aria-label="Filter assessments">
+            <button type="button" class="seg-btn active" data-uni-filter="all">All</button>
+            <button type="button" class="seg-btn" data-uni-filter="open">Upcoming</button>
+            <button type="button" class="seg-btn" data-uni-filter="done">Done</button>
+          </div>
+        </div>
+        <div id="assessmentList"></div>
+      </div>
+    </section>
+
+    <section class="page" id="page-goals">
+      <div class="sectiontitle">
+        <div>
+          <div class="eyebrow">Small steps add up</div>
+          <h2>Goals &amp; projects <em class="script-inline">in progress</em></h2>
+          <p>Break big dreams into tiny milestones and send steps straight to your week.</p>
+        </div>
+        <button class="btn primary" type="button" onclick="openModal('goal')">＋ New goal</button>
+      </div>
+      <div class="grid cols2" id="goalGrid"></div>
+    </section>
+
+    <section class="page" id="page-workouts">
+      <div class="sectiontitle">
+        <div>
+          <div class="eyebrow">Move with kindness</div>
+          <h2>Workout log <em class="script-inline">soft strength</em></h2>
+          <p>Track sessions and keep a gentle weekly movement rhythm.</p>
+        </div>
+        <button class="btn primary" type="button" onclick="openModal('workout')">＋ Log workout</button>
+      </div>
+      <div class="card workout-routine-card" style="margin-bottom:16px">
+        <div class="cardhead" style="margin-bottom:8px">
+          <h3>This week's rhythm</h3>
+          <span class="handwritten-note">move at your pace</span>
+        </div>
+        <div class="routine-week" id="workoutRoutine"></div>
+        <div class="prompt-chips" style="margin-top:12px" aria-label="Quick workout templates">
+          <button type="button" class="chip-btn" onclick="quickLogWorkout('Pilates','Pilates',30)">＋ Pilates · 30m</button>
+          <button type="button" class="chip-btn" onclick="quickLogWorkout('Hot girl walk','Walk',40)">＋ Walk · 40m</button>
+          <button type="button" class="chip-btn" onclick="quickLogWorkout('Strength session','Strength',45)">＋ Strength · 45m</button>
+          <button type="button" class="chip-btn" onclick="quickLogWorkout('Gentle stretch','Stretching',15)">＋ Stretch · 15m</button>
+        </div>
+      </div>
+      <div class="grid cols3" id="workoutStats"></div>
+      <div class="card" style="margin-top:16px">
+        <div class="cardhead"><h3>Recent sessions</h3><span class="sub">Tap re-log to repeat a session today</span></div>
+        <div id="workoutList"></div>
+      </div>
+    </section>
+
+    <section class="page" id="page-resources">
+      <div class="sectiontitle">
+        <div>
+          <div class="eyebrow">Your digital desk</div>
+          <h2>Resources</h2>
+          <p>Save links and references you want close by.</p>
+        </div>
+        <button class="btn primary" type="button" onclick="openModal('resource')">＋ Add resource</button>
+      </div>
+      <div class="card">
+        <div class="cardhead"><h3>Saved resources</h3><span class="sub">Links, documents and useful places</span></div>
+        <div class="filter-bar">
+          <input class="field search-field" id="resourceSearch" type="search" placeholder="Search saved links or notes…" aria-label="Search resources">
+          <select class="field filter-select" id="resourceCategoryFilter" aria-label="Filter resources by category">
+            <option value="all">All categories</option>
+            <option value="Uni">Uni</option>
+            <option value="Learning">Learning</option>
+            <option value="Inspiration">Inspiration</option>
+            <option value="Personal">Personal</option>
+            <option value="Drive">Drive</option>
+            <option value="Other">Other</option>
+          </select>
+        </div>
+        <div id="resourceList"></div>
+      </div>
+    </section>
+
+    <section class="page" id="page-friday">
+      <div class="sectiontitle">
+        <div>
+          <div class="eyebrow">Your planning companion</div>
+          <h2>FRIDAY <span style="color:var(--rose)">✧</span></h2>
+          <p>Think through your week, preview proposed changes selectively, and approve only what fits.</p>
+        </div>
+      </div>
+      <div class="friday-desk">
+        <article class="card friday-chat-card">
+          <div class="friday-mode-bar">
+            <span class="friday-mode-text" id="fridayModeStatus">Local planner helper active</span>
+            <button class="textaction" type="button" onclick="go('settings')">Connection</button>
+          </div>
+          <div id="fridayMessages" class="friday-messages" aria-live="polite">
+            <div class="friday-msg friday-msg-assistant">
+              <strong>FRIDAY</strong>
+              <p>I'm here. Tell me what you're planning, what feels tangled, or what you'd like me to add. I will show you proposed planner changes before applying them.</p>
+            </div>
+          </div>
+          <form id="fridayForm" class="quickform friday-composer">
+            <textarea class="field" id="fridayPrompt" dir="auto" rows="2" maxlength="4000" placeholder="Ask naturally, e.g. 'I have a quiz next Monday, remind me to revise two days before'…" required></textarea>
+            <button class="btn primary" id="fridaySend" type="submit">Send</button>
+          </form>
+          <div id="fridayProposal" hidden class="proposal-box">
+            <div class="cardhead" style="margin-bottom:6px">
+              <strong>Proposed planner changes</strong>
+              <div class="proposal-head-actions">
+                <span class="meta-text" id="fridayProposalHint">Uncheck any to skip</span>
+                <button class="proposal-mini-btn" id="fridayToggleAll" type="button" hidden>None</button>
+              </div>
+            </div>
+            <div id="fridayProposalText" class="proposal-list"></div>
+            <div class="toolbar" style="margin-top:12px">
+              <button class="btn primary" id="fridayApply" type="button">Approve changes</button>
+              <button class="btn soft" id="fridayCancel" type="button">Cancel</button>
+            </div>
+          </div>
+          <div class="toolbar" style="margin-top:14px">
+            <button class="btn soft" id="fridayUndo" type="button" disabled>↶ Undo last FRIDAY change</button>
+            <button class="btn soft" id="fridayClear" type="button">Clear conversation</button>
+          </div>
+          <p class="sub" style="margin-top:10px">Conversation history stays on this device per account. Planner changes always require your approval.</p>
+        </article>
+
+        <aside class="friday-side">
+          <article class="card friday-context-card">
+            <div class="washi-tape washi-tape-lav" aria-hidden="true"></div>
+            <div class="cardhead" style="margin-bottom:8px">
+              <h3>Right now</h3>
+              <span class="handwritten-note">snapshot</span>
+            </div>
+            <div id="fridayContext"></div>
+          </article>
+
+          <article class="card friday-prompts-card">
+            <div class="cardhead" style="margin-bottom:8px">
+              <h3>Quick asks</h3>
+              <span class="sub" style="margin:0">Tap to ask</span>
+            </div>
+            <div class="friday-prompt-list">
+              <button type="button" class="friday-prompt-btn" data-friday-prompt="Help me organise my week and spot overloaded days">Organise my week</button>
+              <button type="button" class="friday-prompt-btn" data-friday-prompt="I have assignments due. Help me decide what to work on first">Prioritise my deadlines</button>
+              <button type="button" class="friday-prompt-btn" data-friday-prompt="I haven't made progress on my goals. Help me get back on track">Break down a goal into steps</button>
+              <button type="button" class="friday-prompt-btn" data-friday-prompt="What do I have planned tomorrow?">What's on tomorrow?</button>
+              <button type="button" class="friday-prompt-btn" data-friday-prompt="Help me reflect on my week gently">Reflect on my week</button>
+              <button type="button" class="friday-prompt-btn" data-friday-prompt="Tidy my overdue tasks to today">Move overdue tasks to today</button>
+            </div>
+          </article>
+        </aside>
+      </div>
+    </section>
+
+    <section class="page" id="page-settings">
+      <div class="sectiontitle">
+        <div>
+          <div class="eyebrow">Make it yours</div>
+          <h2>Settings &amp; backup</h2>
+          <p>Your information stays in this browser unless you export it or sign in to cloud sync.</p>
+        </div>
+      </div>
+      <div class="grid cols2">
+        <div class="card">
+          <h3>Cloud sync</h3>
+          <p class="sub" style="line-height:1.7">Sign in to connect this planner to your private DIARY75 account. Your browser copy remains available offline.</p>
+          <div id="cloudStatus" class="sub" role="status" aria-live="polite" style="margin:12px 0">Checking cloud connection…</div>
+          <div id="authControls">
+            <label class="sub" for="cloudEmail">Email</label>
+            <input class="field" id="cloudEmail" type="email" autocomplete="username" placeholder="you@example.com">
+            <label class="sub" for="cloudPassword" style="display:block;margin-top:10px">Password</label>
+            <input class="field" id="cloudPassword" type="password" autocomplete="current-password" placeholder="Password">
+            <div class="toolbar" style="margin-top:12px">
+              <button class="btn primary" id="signInBtn" type="button">Sign in</button>
+              <button class="btn soft" id="createAccountBtn" type="button">Create account</button>
+              <button class="btn soft" id="googleSignInBtn" type="button">Continue with Google</button>
+            </div>
+          </div>
+          <div id="syncControls" hidden>
+            <label class="sub" style="display:flex;align-items:center;gap:9px;margin:12px 0">
+              <input id="autoSyncToggle" type="checkbox" style="width:18px;height:18px;accent-color:var(--rose)"> Keep this device in sync automatically
+            </label>
+            <div class="toolbar">
+              <button class="btn primary" id="pushCloudBtn" type="button">↑ Back up to cloud</button>
+              <button class="btn soft" id="pullCloudBtn" type="button">↓ Merge cloud data</button>
+              <button class="btn soft" id="calendarSyncBtn" type="button">▦ Add planner dates to Google Calendar</button>
+              <button class="btn soft" id="calendarCheckBtn" type="button">◎ Check Calendar conflicts</button>
+              <label class="btn soft" for="googleDriveUpload" style="cursor:pointer;min-height:44px">↑ Upload file to Google Drive</label>
+              <input id="googleDriveUpload" type="file" hidden>
+              <button class="btn soft" id="signOutBtn" type="button">Sign out</button>
+            </div>
+            <div class="integration-panel">
+              <form id="driveSearchForm" class="quickform" style="margin-top:0">
+                <input class="field" id="driveSearchInput" type="search" placeholder="Search your Google Drive files…" aria-label="Search Google Drive files">
+                <button class="btn soft" id="driveSearchBtn" type="submit">Search Drive</button>
+              </form>
+              <div id="integrationResults" class="sub" aria-live="polite" style="margin-top:8px"></div>
+            </div>
+            <p class="sub" style="margin-top:10px">Cloud sync carries deletions between devices. Google Drive and Calendar actions require signing in with Google and granting their requested access. Files up to 20 MB can be uploaded from here.</p>
+          </div>
+        </div>
+        <div class="card">
+          <h3>FRIDAY connection</h3>
+          <p class="sub" style="line-height:1.7">Connect the secure FRIDAY Worker endpoint after deployment. The model key stays on the server, never in this website.</p>
+          <input class="field" id="fridayEndpoint" type="url" placeholder="https://your-worker.example.workers.dev" style="margin-top:12px">
+          <button class="btn soft" id="saveFridayEndpoint" type="button" style="margin-top:9px">Save endpoint</button>
+        </div>
+        <div class="card">
+          <h3>Data &amp; privacy</h3>
+          <p class="sub" style="line-height:1.7">DIARY75 saves your entries locally on this device using browser storage. Export a backup regularly. Clearing browser data may erase your planner.</p>
+          <div class="toolbar" style="margin-top:17px">
+            <button class="btn primary" type="button" onclick="exportData()">↓ Export backup</button>
+            <label class="btn soft" for="importFile" style="cursor:pointer;min-height:44px">↑ Import backup</label>
+            <input type="file" id="importFile" accept="application/json" hidden>
+          </div>
+          <button class="btn soft" type="button" style="margin-top:12px" onclick="resetData()">Reset all planner data</button>
+        </div>
+        <div class="card">
+          <h3>Appearance</h3>
+          <p class="sub">Choose your fountain-pen ink accent.</p>
+          <div class="toolbar" style="margin-top:12px">
+            <button class="btn soft" type="button" onclick="setAccent('#DA4F88')">Rose</button>
+            <button class="btn soft" type="button" onclick="setAccent('#7f5fc0')">Lavender</button>
+            <button class="btn soft" type="button" onclick="setAccent('#498467')">Sage</button>
+          </div>
+          <div class="paper-controls">
+            <label class="sub paper-label">Canvas paper pattern</label>
+            <div class="segmented" role="group" aria-label="Paper pattern">
+              <button type="button" class="seg-btn active" data-paper-pattern-btn="grid">Grid</button>
+              <button type="button" class="seg-btn" data-paper-pattern-btn="dots">Dots</button>
+              <button type="button" class="seg-btn" data-paper-pattern-btn="lines">Lines</button>
+              <button type="button" class="seg-btn" data-paper-pattern-btn="blank">Blank</button>
+            </div>
+            <div class="paper-slider-row">
+              <label class="sub" for="paperSizeInput">Grid spacing <strong id="paperSizeValue">24px</strong></label>
+              <input class="paper-slider" id="paperSizeInput" type="range" min="16" max="40" step="2" value="24">
+            </div>
+            <div class="paper-slider-row">
+              <label class="sub" for="paperOpacityInput">Line subtlety <strong id="paperOpacityValue">55%</strong></label>
+              <input class="paper-slider" id="paperOpacityInput" type="range" min="0" max="100" step="5" value="55">
+            </div>
+          </div>
+          <p class="sub" style="margin-top:16px">DIARY75 · Personal stationery &amp; journal edition</p>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<nav class="mobilebar" id="mobilebar" aria-label="Primary mobile navigation">
+  <button class="active" data-page="home"><span aria-hidden="true">⌂</span>Home</button>
+  <button data-page="week"><span aria-hidden="true">▦</span>Week</button>
+  <button data-page="calendar"><span aria-hidden="true">▣</span>Cal</button>
+  <button data-page="journal"><span aria-hidden="true">✎</span>Journal</button>
+  <button data-page="uni"><span aria-hidden="true">⌑</span>Uni</button>
+  <button data-page="goals"><span aria-hidden="true">♡</span>Goals</button>
+  <button data-page="friday"><span aria-hidden="true">✧</span>FRIDAY</button>
+</nav>
+
+<div class="modalback" id="modalBack" onclick="if(event.target===this)closeModal()">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px">
+      <h3 id="modalTitle">Add item</h3>
+      <button class="iconbtn" type="button" onclick="closeModal()" aria-label="Close dialog">✕</button>
+    </div>
+    <form id="modalForm">
+      <div id="modalFields" class="formgrid"></div>
+      <div class="modalactions">
+        <button type="button" class="btn soft" onclick="closeModal()">Cancel</button>
+        <button class="btn primary" type="submit">Save</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
 <script src="./planner-core.js"></script>
-<script src="./friday-actions.js"></script><script type="module" src="./firebase-client.js"></script><script type="module" src="./friday-client.js"></script>
+<script src="./friday-actions.js"></script>
+<script type="module" src="./firebase-client.js"></script>
+<script type="module" src="./friday-client.js"></script>
 <script>
-const $=id=>document.getElementById(id), today=()=>DIARY75Core.localDateString(), uid=()=>Math.random().toString(36).slice(2,10);const dateObj=s=>DIARY75Core.parseLocalDate(s)||new Date(NaN);const fmt=s=>dateObj(s).toLocaleDateString(undefined,{month:'short',day:'numeric'});const dayName=s=>dateObj(s).toLocaleDateString(undefined,{weekday:'long'});const addDays=(s,n)=>DIARY75Core.addLocalDays(s,n);const startWeek=s=>DIARY75Core.startOfLocalWeek(s);
-let data=load(),monthOffset=0,selectedDate=today(),modalType='';
-window.weekOffset=0;
-function blank(){return DIARY75Core.blankData()}
-function load(){try{return DIARY75Core.validateBackup(JSON.parse(localStorage.getItem('diary75_data')||'{}'))}catch{return blank()}}let lastSavedSnapshot=JSON.parse(JSON.stringify(data));
-function save(){const stamp=Date.now();for(const name of DIARY75Core.COLLECTIONS){const previous=new Map((lastSavedSnapshot[name]||[]).map(item=>[item.id,JSON.stringify(item)]));for(const item of data[name]){if(previous.get(item.id)!==JSON.stringify(item))item.updatedAt=stamp;}}localStorage.setItem('diary75_data',JSON.stringify(data));lastSavedSnapshot=JSON.parse(JSON.stringify(data));renderAll();window.dispatchEvent(new CustomEvent('diary75:data-changed'))}window.DIARY75={getData:()=>data,replaceData:next=>{data=DIARY75Core.validateBackup(next);save()}};
-function toast(t){$('toast').textContent=t;$('toast').classList.add('show');setTimeout(()=>$('toast').classList.remove('show'),2200)}
-function esc(s=''){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
-function go(p){document.querySelectorAll('.page').forEach(x=>x.classList.toggle('active',x.id==='page-'+p));document.querySelectorAll('[data-page]').forEach(x=>x.classList.toggle('active',x.dataset.page===p));let names={home:'A FRESH PAGE',week:'YOUR WEEKLY FOLIO',calendar:'THE BIG PICTURE',journal:'A SPACE TO UNLOAD',uni:'LECTURES & DEADLINES',goals:'SMALL STEPS ADD UP',workouts:'MOVE WITH KINDNESS',resources:'YOUR DIGITAL DESK',friday:'YOUR PLANNING COMPANION',settings:'MAKE IT YOURS'};$('eyebrow').textContent=names[p];$('greeting').innerHTML=({home:'Make today count <em>♡</em>',week:'A week with room to breathe <em>✧</em>',calendar:'See what is ahead <em>♡</em>',journal:'A page just for you <em>✎</em>',uni:'One deadline at a time <em>♡</em>',goals:'Your bigger picture <em>✧</em>',workouts:'Progress, not pressure <em>♡</em>',resources:'Keep the good things close <em>⌁</em>',friday:'Let’s make a little room <em>✧</em>',settings:'A little personal touch <em>✧</em>'})[p];window.scrollTo(0,0)}document.querySelectorAll('[data-page]').forEach(b=>b.addEventListener('click',()=>go(b.dataset.page)));
-function taskHTML(t){return `<div class="taskrow"><input class="check" type="checkbox" ${t.done?'checked':''} onchange="toggleTask('${t.id}')"><div class="tasktext ${t.done?'done':''}">${esc(t.title)}<div class="taskmeta">${t.date?fmt(t.date)+' · ':''}${esc(t.category||'Personal')} ${t.priority==='High'?'· <span class="tag">High</span>':''}</div></div><button class="iconbtn" onclick="deleteItem('tasks','${t.id}')">×</button></div>`}
-function renderHome(){let open=data.tasks.filter(t=>!t.done),tod=data.tasks.filter(t=>t.date===today()),done=tod.filter(t=>t.done).length;$('statTasks').textContent=open.length;$('statDone').textContent=(tod.length?Math.round(done/tod.length*100):0)+'%';$('statGoals').textContent=data.goals.filter(g=>g.status!=='Done').length;$('focusDate').textContent=dayName(today())+' · '+fmt(today());$('todayTasks').innerHTML=tod.length?tod.map(taskHTML).join(''):'<div class="empty">Nothing planned yet. Keep the day spacious. ♡</div>';$('upcoming').innerHTML=[...data.events,...data.assessments.map(a=>({...a,kind:'Assessment'}))].filter(e=>e.date>=today()).sort((a,b)=>a.date.localeCompare(b.date)).slice(0,4).map(e=>`<div class="listitem"><strong>${esc(e.title)}</strong><div class="taskmeta">${fmt(e.date)} · ${esc(e.kind||e.type||'Event')}</div></div>`).join('')||'<div class="empty">Your calendar is clear for now.</div>';let ws=startWeek(today());$('homeWeek').innerHTML=Array.from({length:7},(_,i)=>{let d=addDays(ws,i),ts=data.tasks.filter(t=>t.date===d&&!t.done);return `<div class="daycard"><div class="daytop"><strong>${dayName(d).slice(0,3)}</strong><span>${fmt(d)}</span></div>${ts.slice(0,2).map(t=>`<div class="taskmeta">· ${esc(t.title)}</div>`).join('')}${ts.length>2?`<div class="taskmeta">+${ts.length-2} more</div>`:''}</div>`}).join('')}
-function renderWeek(){let ws=addDays(startWeek(today()),weekOffset*7),we=addDays(ws,6);$('weekLabel').textContent=fmt(ws)+' – '+fmt(we);$('weekGrid').innerHTML=Array.from({length:7},(_,i)=>{let d=addDays(ws,i),ts=data.tasks.filter(t=>t.date===d),ev=data.events.filter(e=>e.date===d),as=data.assessments.filter(a=>a.date===d);return `<div class="card daycard"><div class="daytop"><div><strong>${dayName(d)}</strong><div class="taskmeta">${fmt(d)}</div></div><button class="btn small" onclick="openModal('task','${d}')">＋</button></div>${ts.map(taskHTML).join('')}${ev.map(e=>`<div class="taskrow"><span>✧</span><div class="tasktext">${esc(e.title)}<div class="taskmeta">Event</div></div><button class="iconbtn" onclick="deleteItem('events','${e.id}')">×</button></div>`).join('')}${as.map(e=>`<div class="taskrow"><span>⌑</span><div class="tasktext">${esc(e.title)}<div class="taskmeta">Assessment</div></div></div>`).join('')}${!ts.length&&!ev.length&&!as.length?'<div class="empty">A little breathing room.</div>':''}</div>`}).join('')+`<div class="card daycard summary"><div class="daytop"><strong>Weekly summary ✧</strong><span>${data.tasks.filter(t=>t.date>=ws&&t.date<=we&&t.done).length} done</span></div><div class="metric">${data.tasks.filter(t=>t.date>=ws&&t.date<=we&&!t.done).length}</div><div class="sub">open tasks this week</div><div class="progress"><i style="width:${weekPercent(ws,we)}%"></i></div><div class="taskmeta">${weekPercent(ws,we)}% of tasks completed</div></div>`}function weekPercent(a,b){let x=data.tasks.filter(t=>t.date>=a&&t.date<=b);return x.length?Math.round(x.filter(t=>t.done).length/x.length*100):0}
-function shiftWeek(n){window.weekOffset+=n;renderWeek()}
-function renderCalendar(){let base=new Date();base.setDate(1);base.setMonth(base.getMonth()+monthOffset);let y=base.getFullYear(),m=base.getMonth(),first=new Date(y,m,1),offset=(first.getDay()+6)%7,days=new Date(y,m+1,0).getDate();$('monthLabel').textContent=base.toLocaleDateString(undefined,{month:'long',year:'numeric'});let cells=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(d=>`<div class="calday">${d}</div>`).join('');for(let i=0;i<42;i++){let n=i-offset+1,d=new Date(y,m,n,12,0,0),s=DIARY75Core.localDateString(d),inm=n>0&&n<=days,has=data.events.some(e=>e.date===s)||data.tasks.some(t=>t.date===s)||data.assessments.some(a=>a.date===s);cells+=`<button class="calcell ${inm?'':'muted'} ${s===today()?'today':''}" onclick="selectDate('${s}')"><div class="num">${d.getDate()}</div>${has?'<i class="dot"></i>':''}</button>`} $('calendarGrid').innerHTML=cells;renderSelected()}
-function shiftMonth(n){monthOffset+=n;renderCalendar()}
-function selectDate(s){selectedDate=s;renderSelected()}
-function renderSelected(){$('selectedDateTitle').textContent=dayName(selectedDate)+', '+fmt(selectedDate);let items=[...data.tasks.filter(x=>x.date===selectedDate).map(x=>({...x,kind:'Task'})),...data.events.filter(x=>x.date===selectedDate).map(x=>({...x,kind:'Event'})),...data.assessments.filter(x=>x.date===selectedDate).map(x=>({...x,kind:'Assessment'}))];$('selectedEvents').innerHTML=items.length?items.map(x=>`<div class="listitem"><strong>${esc(x.title)}</strong><div class="taskmeta">${x.kind}</div></div>`).join(''):'<div class="empty">Nothing scheduled. Enjoy the space. ♡</div>'}
-function renderJournal(){$('journalCount').textContent=data.journal.length+' entries';$('journalList').innerHTML=[...data.journal].sort((a,b)=>b.created.localeCompare(a.created)).map(j=>`<div class="journalentry"><div class="taskmeta">${fmt(j.date)}</div><strong>${esc(j.title)}</strong><p>${esc(j.body).slice(0,260)}${j.body.length>260?'…':''}</p><button class="btn small" onclick="deleteItem('journal','${j.id}')">Delete</button></div>`).join('')||'<div class="empty">Your first page is waiting.</div>'}
-function renderUni(){let upcoming=data.assessments.filter(a=>a.date>=today());$('uniStats').innerHTML=[['Upcoming',upcoming.length],['This month',upcoming.filter(a=>a.date.slice(0,7)===today().slice(0,7)).length],['Completed',data.assessments.filter(a=>a.done).length]].map(x=>`<div class="card"><div class="sub">${x[0]}</div><div class="metric">${x[1]}</div></div>`).join('');$('assessmentList').innerHTML=[...data.assessments].sort((a,b)=>a.date.localeCompare(b.date)).map(a=>`<div class="taskrow"><input type="checkbox" class="check" ${a.done?'checked':''} onchange="toggleAssessment('${a.id}')"><div class="tasktext ${a.done?'done':''}"><strong>${esc(a.title)}</strong><div class="taskmeta">${fmt(a.date)} · ${esc(a.subject||'Uni')} · ${esc(a.type||'Assessment')}</div>${a.notes?`<div class="taskmeta">${esc(a.notes)}</div>`:''}</div><button class="iconbtn" onclick="deleteItem('assessments','${a.id}')">×</button></div>`).join('')||'<div class="empty">No assessments added yet.</div>'}
-function renderGoals(){$('goalGrid').innerHTML=data.goals.map(g=>`<div class="card"><div class="cardhead"><div><h3>${esc(g.title)}</h3><div class="sub">${esc(g.area||'Personal')} · ${esc(g.status||'In progress')}</div></div><button class="iconbtn" onclick="deleteItem('goals','${g.id}')">×</button></div><p class="sub">${esc(g.notes||'')}</p><div class="progress"><i style="width:${g.progress||0}%"></i></div><div style="display:flex;justify-content:space-between;align-items:center"><span class="taskmeta">${g.progress||0}% complete</span><button class="btn small" onclick="changeProgress('${g.id}')">Update progress</button></div></div>`).join('')||'<div class="card empty">No goals yet. Start with something that matters to you. ♡</div>'}
-function renderWorkouts(){$('workoutStats').innerHTML=[['Sessions logged',data.workouts.length],['This month',data.workouts.filter(w=>w.date.slice(0,7)===today().slice(0,7)).length],['Minutes logged',data.workouts.reduce((n,w)=>n+(+w.minutes||0),0)]].map(x=>`<div class="card"><div class="sub">${x[0]}</div><div class="metric">${x[1]}</div></div>`).join('');$('workoutList').innerHTML=[...data.workouts].sort((a,b)=>b.date.localeCompare(a.date)).map(w=>`<div class="listitem"><strong>${esc(w.name)}</strong><div class="taskmeta">${fmt(w.date)} · ${esc(w.type||'Movement')} · ${w.minutes||0} min</div>${w.notes?`<p>${esc(w.notes)}</p>`:''}<button class="btn small" onclick="deleteItem('workouts','${w.id}')">Delete</button></div>`).join('')||'<div class="empty">Your movement log starts whenever you are ready.</div>'}
-function renderResources(){$('resourceList').innerHTML=data.resources.map(r=>`<div class="listitem"><strong>${esc(r.title)}</strong><div class="taskmeta">${esc(r.category||'Saved')}</div>${DIARY75Core.safeExternalUrl(r.url)?`<p><a href="${esc(DIARY75Core.safeExternalUrl(r.url))}" target="_blank" rel="noopener noreferrer">${esc(r.url)}</a></p>`:''}${r.notes?`<p>${esc(r.notes)}</p>`:''}<button class="btn small" onclick="deleteItem('resources','${r.id}')">Remove</button></div>`).join('')||'<div class="empty">Save a useful link or reference here.</div>'}
-function renderAll(){renderHome();renderWeek();renderCalendar();renderJournal();renderUni();renderGoals();renderWorkouts();renderResources()}
+const $=id=>document.getElementById(id),
+  today=()=>DIARY75Core.localDateString(),
+  uid=()=>Math.random().toString(36).slice(2,10);
+const dateObj=s=>DIARY75Core.parseLocalDate(s)||new Date(NaN);
+const fmt=s=>Number.isNaN(dateObj(s).getTime())?'':dateObj(s).toLocaleDateString(undefined,{month:'short',day:'numeric'});
+const dayName=s=>Number.isNaN(dateObj(s).getTime())?'':dateObj(s).toLocaleDateString(undefined,{weekday:'long'});
+const addDays=(s,n)=>DIARY75Core.addLocalDays(s,n);
+const startWeek=s=>DIARY75Core.startOfLocalWeek(s);
 
-function toggleTask(id){let t=data.tasks.find(x=>x.id===id);if(t)t.done=!t.done;save()}
-function toggleAssessment(id){let a=data.assessments.find(x=>x.id===id);if(a)a.done=!a.done;save()}
-function deleteItem(type,id){if(!confirm('Delete this item?'))return;data[type]=data[type].filter(x=>x.id!==id);window.dispatchEvent(new CustomEvent('diary75:item-deleted',{detail:{collection:type,id}}));save();toast('Removed.')}
-function changeProgress(id){let g=data.goals.find(x=>x.id===id);let v=prompt('Progress percentage (0–100)',g.progress||0);if(v!==null&&Number.isFinite(+v)&&+v>=0&&+v<=100){g.progress=+v;if(g.progress===100)g.status='Done';save()}}
-const schemas={task:{title:'Add a task',fields:[['title','Task name','text',1],['date','Date','date',1],['category','Category','select',['Personal','Uni','Work','Wellness','Errands']],['priority','Priority','select',['Normal','High','Low']],['notes','Notes','textarea']]},event:{title:'Add an event',fields:[['title','Event name','text',1],['date','Date','date',1],['notes','Details','textarea']]},journal:{title:'New journal entry',fields:[['title','Title','text',1],['date','Date','date',1],['body','Your entry','textarea',0,1]]},assessment:{title:'Add an assessment',fields:[['title','Assessment','text',1],['subject','Subject','text'],['date','Due date','date',1],['type','Type','select',['Exam','Quiz','Assignment','Project','Deadline']],['notes','Notes','textarea']]},goal:{title:'Create a goal',fields:[['title','Goal name','text',1],['area','Area','select',['Personal','Uni','Career','Wellness','Creative','Other']],['status','Status','select',['In progress','Not started','On hold']],['progress','Progress %','number'],['notes','Description','textarea']]},workout:{title:'Log a workout',fields:[['name','Session name','text',1],['date','Date','date',1],['type','Workout type','select',['Strength','Pilates','Cardio','Stretching','Walk','Other']],['minutes','Duration (minutes)','number'],['notes','Notes','textarea']]},resource:{title:'Save a resource',fields:[['title','Name','text',1],['category','Category','select',['Uni','Learning','Inspiration','Personal','Other']],['url','Link (optional)','url'],['notes','Notes','textarea']]}};
-function openModal(type,defaultDate){modalType=type;let sc=schemas[type];$('modalTitle').textContent=sc.title;$('modalFields').innerHTML=sc.fields.map(([name,label,kind,required,wide])=>{let el=kind==='select'?`<select class="field" name="${name}">${required.map(v=>`<option>${v}</option>`).join('')}</select>`:kind==='textarea'?`<textarea class="field" name="${name}" placeholder="${label}" rows="4"></textarea>`:`<input class="field" name="${name}" type="${kind}" placeholder="${label}" ${required===1?'required':''}>`;return `<label class="${kind==='textarea'||wide?'wide':''}" style="font-size:11px;color:#8f818b">${label}${el}</label>`}).join('');let d=$('modalFields').querySelector('[name=date]');if(d)d.value=defaultDate||selectedDate||today();$('modalBack').classList.add('show')}function closeModal(){$('modalBack').classList.remove('show')}
-$('modalForm').addEventListener('submit',e=>{e.preventDefault();let obj=Object.fromEntries(new FormData(e.target));obj.id=uid();if(modalType==='resource'&&obj.url&&!DIARY75Core.safeExternalUrl(obj.url)){alert('Please use a valid http:// or https:// link.');return}if(modalType==='task'){obj.done=false;data.tasks.push(obj)}else if(modalType==='event')data.events.push(obj);else if(modalType==='journal'){obj.created=new Date().toISOString();data.journal.push(obj)}else if(modalType==='assessment'){obj.done=false;data.assessments.push(obj)}else if(modalType==='goal'){obj.progress=+obj.progress||0;data.goals.push(obj)}else if(modalType==='workout')data.workouts.push(obj);else if(modalType==='resource')data.resources.push(obj);closeModal();e.target.reset();save();toast('Saved to your DIARY75. ♡')});$('quickForm').addEventListener('submit',e=>{e.preventDefault();data.tasks.push({id:uid(),title:$('quickInput').value,date:today(),category:'Personal',priority:'Normal',done:false});$('quickInput').value='';save();toast('Task added. ♡')});$('journalForm').addEventListener('submit',e=>{e.preventDefault();data.journal.push({id:uid(),title:$('journalTitle').value,body:$('journalBody').value,date:today(),created:new Date().toISOString()});e.target.reset();save();toast('Entry saved. ♡')});function exportData(){let blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='DIARY75-backup-'+today()+'.json';a.click();URL.revokeObjectURL(a.href);toast('Backup exported.')}function resetData(){if(!confirm('This permanently clears all DIARY75 data stored in this browser. Export a backup first if you need one. Continue?'))return;data=blank();save();toast('Planner reset.')}$('importFile').addEventListener('change',async e=>{let f=e.target.files[0];if(!f)return;try{let restored=DIARY75Core.parseBackupText(await f.text());if(confirm('Restore this backup and replace the planner data in this browser? Export your current data first if you want to keep it.')){data=restored;save();toast('Backup restored.')}}catch(err){alert(err.message||'That file is not a valid DIARY75 backup.')}e.target.value=''});function setAccent(c){document.documentElement.style.setProperty('--rose',c);document.documentElement.style.setProperty('--pink',c);localStorage.setItem('diary75_accent',c)}let ac=localStorage.getItem('diary75_accent');if(ac)setAccent(ac);
-$('todaylabel').textContent=new Date().toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric',year:'numeric'});renderAll();
+let data=load(),monthOffset=0,selectedDate=today(),modalType='',editingId=null;
+let uniFilter='all';
+window.weekOffset=0;
+
+const COLLECTION_FOR_TYPE={task:'tasks',event:'events',journal:'journal',assessment:'assessments',goal:'goals',workout:'workouts',resource:'resources'};
+const INTENTIONS_KEY='diary75_intentions';
+
+function blank(){return DIARY75Core.blankData()}
+function load(){try{return DIARY75Core.validateBackup(JSON.parse(localStorage.getItem('diary75_data')||'{}'))}catch{return blank()}}
+let lastSavedSnapshot=JSON.parse(JSON.stringify(data));
+
+function readIntentions(){try{const v=JSON.parse(localStorage.getItem(INTENTIONS_KEY)||'{}');return v&&typeof v==='object'&&!Array.isArray(v)?v:{}}catch{return {}}}
+function saveDailyIntention(patch){
+  const all=readIntentions();
+  const key=today();
+  all[key]={...(all[key]||{}),...patch,updatedAt:Date.now()};
+  try{
+    localStorage.setItem(INTENTIONS_KEY,JSON.stringify(all));
+    const s=$('intentionStatus');
+    if(s)s.textContent='Saved';
+  }catch{
+    const s=$('intentionStatus');
+    if(s)s.textContent='Could not save (storage full)';
+    toast('Storage is full on this device.');
+  }
+}
+function renderDailyIntention(){
+  const entry=readIntentions()[today()]||{};
+  const input=$('dailyIntention');
+  if(input&&document.activeElement!==input)input.value=entry.note||'';
+  document.querySelectorAll('.mood-btn').forEach(btn=>{
+    btn.classList.toggle('active',btn.dataset.mood===entry.mood);
+    btn.setAttribute('aria-pressed',btn.dataset.mood===entry.mood?'true':'false');
+  });
+}
+
+function save(){
+  const stamp=Date.now();
+  for(const name of DIARY75Core.COLLECTIONS){
+    const previous=new Map((lastSavedSnapshot[name]||[]).map(item=>[item.id,JSON.stringify(item)]));
+    for(const item of data[name]){
+      if(previous.get(item.id)!==JSON.stringify(item))item.updatedAt=stamp;
+    }
+  }
+  try{
+    localStorage.setItem('diary75_data',JSON.stringify(data));
+  }catch(err){
+    toast('Could not save changes — browser storage may be full.');
+    throw err;
+  }
+  lastSavedSnapshot=JSON.parse(JSON.stringify(data));
+  renderAll();
+  window.dispatchEvent(new CustomEvent('diary75:data-changed'));
+}
+
+function moveItemDate(collection,id,targetDate){
+  if(!['tasks','events','assessments'].includes(collection))return false;
+  if(!DIARY75Core.parseLocalDate(targetDate))return false;
+  const item=(data[collection]||[]).find(x=>x.id===id);
+  if(!item||item.date===targetDate)return false;
+  item.date=targetDate;
+  item.updatedAt=Date.now();
+  save();
+  toast(`Moved to ${dayName(targetDate).slice(0,3)}, ${fmt(targetDate)}.`);
+  return true;
+}
+
+window.DIARY75={
+  getData:()=>data,
+  replaceData:next=>{data=DIARY75Core.validateBackup(next);save()},
+  moveItemDate,
+  openEditModal:(type,id)=>openModal(type,null,id)
+};
+
+function toast(t){
+  const ts=$('toast');
+  if(ts){ts.textContent=t;ts.classList.add('show');clearTimeout(toast._t);toast._t=setTimeout(()=>ts.classList.remove('show'),2400)}
+}
+function esc(s=''){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function safeId(value){return String(value||'').replace(/[^A-Za-z0-9_-]/g,'')}
+
+function setMobileDrawer(open){
+  const d=$('mobileDrawer'),btn=$('mobileMenuBtn');
+  if(!d)return;
+  d.hidden=!open;
+  if(btn)btn.setAttribute('aria-expanded',open?'true':'false');
+}
+
+function go(p){
+  setMobileDrawer(false);
+  document.querySelectorAll('.page').forEach(x=>{
+    const isTarget=x.id==='page-'+p;
+    if(isTarget&&x.classList.contains('active')){
+      x.classList.remove('active');
+      void x.offsetWidth;
+    }
+    x.classList.toggle('active',isTarget);
+  });
+  document.querySelectorAll('[data-page]').forEach(x=>x.classList.toggle('active',x.dataset.page===p));
+  const names={home:'A fresh page',week:'The weekly folio',calendar:'The big picture',journal:'A space to unload',uni:'Lectures & deadlines',goals:'Small steps add up',workouts:'Move with kindness',resources:'Your digital desk',friday:'Your planning companion',settings:'Make it yours'};
+  const greets={home:'Make today count <em>♡</em>',week:'A week with room to breathe <em>✧</em>',calendar:'See what is ahead <em>♡</em>',journal:'A page just for you <em>✎</em>',uni:'One deadline at a time <em>♡</em>',goals:'Your bigger picture <em>✧</em>',workouts:'Progress, not pressure <em>♡</em>',resources:'Keep the good things close <em>⌁</em>',friday:'Let’s make a little room <em>✧</em>',settings:'A little personal touch <em>✧</em>'};
+  if($('eyebrow'))$('eyebrow').textContent=names[p]||'A fresh page';
+  if($('greeting'))$('greeting').innerHTML=greets[p]||'Make today count <em>♡</em>';
+  const topbar=document.querySelector('.topbar');
+  if(topbar){topbar.classList.remove('topbar-flip');void topbar.offsetWidth;topbar.classList.add('topbar-flip');}
+  window.scrollTo({top:0,behavior:'smooth'});
+}
+document.querySelectorAll('[data-page]').forEach(b=>b.addEventListener('click',()=>go(b.dataset.page)));
+$('mobileMenuBtn')?.addEventListener('click',()=>setMobileDrawer($('mobileDrawer').hidden));
+$('mobileDrawerClose')?.addEventListener('click',()=>setMobileDrawer(false));
+$('mobileDrawer')?.addEventListener('click',e=>{if(e.target===$('mobileDrawer'))setMobileDrawer(false)});
+
+function taskHTML(t){
+  const id=safeId(t.id);
+  return `<div class="taskrow">
+    <input class="check" type="checkbox" ${t.done?'checked':''} onchange="toggleTask('${id}')" aria-label="Complete ${esc(t.title)}">
+    <div class="tasktext ${t.done?'done':''}">${esc(t.title)}
+      <div class="taskmeta">${t.date?fmt(t.date)+' · ':''}${esc(t.category||'Personal')}${t.priority==='High'?' · <span class="tag">High</span>':''}</div>
+    </div>
+    <div class="row-actions">
+      <button class="iconbtn" type="button" onclick="openModal('task',null,'${id}')" aria-label="Edit task">✎</button>
+      <button class="iconbtn" type="button" onclick="deleteItem('tasks','${id}')" aria-label="Delete task">×</button>
+    </div>
+  </div>`;
+}
+
+function renderHome(){
+  const todayKey=today();
+  const tod=data.tasks.filter(t=>t.date===todayKey);
+  const doneToday=tod.filter(t=>t.done).length;
+  const upcomingItems=[
+    ...data.events.map(e=>({...e,kind:'Event',editType:'event'})),
+    ...data.assessments.filter(a=>!a.done).map(a=>({...a,kind:a.subject?`Uni · ${a.subject}`:'Uni assessment',editType:'assessment'}))
+  ].filter(e=>e.date&&e.date>=todayKey).sort((a,b)=>a.date.localeCompare(b.date));
+  const activeGoals=data.goals.filter(g=>g.status!=='Done').length;
+
+  if($('focusDate'))$('focusDate').textContent=`${dayName(todayKey)} · ${fmt(todayKey)}`;
+  if($('homeSummaryLine')){
+    const parts=[
+      `${tod.length-doneToday} open today`,
+      `${upcomingItems.length} upcoming`,
+      `${activeGoals} active goal${activeGoals===1?'':'s'}`
+    ];
+    $('homeSummaryLine').textContent=parts.join(' · ');
+  }
+  renderDailyIntention();
+
+  if($('todayTasks')){
+    $('todayTasks').innerHTML=tod.length
+      ? tod.map(taskHTML).join('')
+      : '<div class="empty">Nothing planned for today yet. Keep the page spacious.</div>';
+  }
+  if($('upcoming')){
+    const relLabel=dateStr=>{
+      if(dateStr===todayKey)return 'Today';
+      if(dateStr===addDays(todayKey,1))return 'Tomorrow';
+      const diff=Math.round((dateObj(dateStr)-dateObj(todayKey))/86400000);
+      return diff>1&&diff<=14?`In ${diff}d`:fmt(dateStr);
+    };
+    $('upcoming').innerHTML=upcomingItems.slice(0,5).map(e=>{
+      const id=safeId(e.id);
+      const isUni=e.editType==='assessment';
+      const rel=relLabel(e.date);
+      return `<div class="listitem listitem-row upcoming-row ${isUni?'is-uni':'is-event'}">
+        <div class="upcoming-body">
+          <strong>${esc(e.title)}</strong>
+          <div class="taskmeta"><span class="upcoming-badge ${rel==='Today'?'is-today':''}">${esc(rel)}</span> · ${esc(e.kind)}</div>
+        </div>
+        <button class="iconbtn" type="button" onclick="openModal('${e.editType}',null,'${id}')" aria-label="Edit ${esc(e.title)}">✎</button>
+      </div>`;
+    }).join('')||'<div class="empty">Your calendar is clear for now.</div>';
+  }
+
+  const ws=startWeek(todayKey);
+  if($('homeWeek')){
+    $('homeWeek').innerHTML=[
+      ...Array.from({length:7},(_,i)=>{
+        const d=addDays(ws,i),ts=data.tasks.filter(t=>t.date===d&&!t.done);
+        return `<article class="daycard"><div class="daytop"><strong>${dayName(d).slice(0,3)}</strong><span>${fmt(d)}</span></div>${ts.slice(0,2).map(t=>`<div class="taskmeta">· ${esc(t.title)}</div>`).join('')}${!ts.length?'<div class="taskmeta">A quiet day</div>':''}</article>`;
+      }),
+      `<article class="daycard summary"><div class="daytop"><strong>Weekly summary ✧</strong><span>${fmt(ws)}</span></div><div class="taskmeta">${data.tasks.filter(t=>t.date>=ws&&t.date<=addDays(ws,6)&&!t.done).length} open this week</div></article>`
+    ].join('');
+  }
+}
+
+function renderWeek(){
+  const ws=addDays(startWeek(today()),weekOffset*7),we=addDays(ws,6);
+  if($('weekLabel'))$('weekLabel').textContent=fmt(ws)+' – '+fmt(we);
+  if($('weekGrid'))$('weekGrid').innerHTML=Array.from({length:7},(_,i)=>{
+    const d=addDays(ws,i),ts=data.tasks.filter(t=>t.date===d),ev=data.events.filter(e=>e.date===d),as=data.assessments.filter(a=>a.date===d);
+    return `<div class="card daycard"><div class="daytop"><div><strong>${dayName(d)}</strong><div class="taskmeta">${fmt(d)}</div></div><button class="btn small" onclick="openModal('task','${d}')">＋</button></div>${ts.map(taskHTML).join('')}${ev.map(e=>`<div class="taskrow"><span>✧</span><div class="tasktext">${esc(e.title)}<div class="taskmeta">Event</div></div><button class="iconbtn" onclick="deleteItem('events','${safeId(e.id)}')">×</button></div>`).join('')}${as.map(e=>`<div class="taskrow"><span>⌑</span><div class="tasktext">${esc(e.title)}<div class="taskmeta">Assessment</div></div></div>`).join('')}${!ts.length&&!ev.length&&!as.length?'<div class="empty">A little breathing room.</div>':''}</div>`;
+  }).join('')+`<div class="card daycard summary"><div class="daytop"><strong>Weekly summary ✧</strong><span>${data.tasks.filter(t=>t.date>=ws&&t.date<=we&&t.done).length} done</span></div><div class="metric">${data.tasks.filter(t=>t.date>=ws&&t.date<=we&&!t.done).length}</div><div class="sub">open tasks this week</div><div class="progress"><i style="width:${weekPercent(ws,we)}%"></i></div><div class="taskmeta">${weekPercent(ws,we)}% of tasks completed</div></div>`;
+}
+function weekPercent(a,b){const x=data.tasks.filter(t=>t.date>=a&&t.date<=b);return x.length?Math.round(x.filter(t=>t.done).length/x.length*100):0}
+function shiftWeek(n){window.weekOffset+=n;renderWeek()}
+
+let uniView='date',journalTagFilter='all',selectedJournalMood='';
+const HABITS_KEY='diary75_habits';
+function readHabits(){try{const v=JSON.parse(localStorage.getItem(HABITS_KEY)||'[]');return Array.isArray(v)?v:[]}catch{return []}}
+function saveHabits(list){try{localStorage.setItem(HABITS_KEY,JSON.stringify(list))}catch{toast('Storage is full on this device.')}}
+function toggleHabitToday(id){
+  const list=readHabits();
+  const h=list.find(x=>x.id===id);
+  if(!h)return;
+  h.days=h.days||{};
+  const k=today();
+  if(h.days[k])delete h.days[k];
+  else h.days[k]=true;
+  saveHabits(list);
+  renderHabits();
+}
+function deleteHabit(id){
+  const list=readHabits().filter(x=>x.id!==id);
+  saveHabits(list);
+  renderHabits();
+}
+function renderHabits(){
+  const box=$('habitList');
+  if(!box)return;
+  const list=readHabits();
+  const t=today();
+  const ws=startWeek(t);
+  const weekDays=Array.from({length:7},(_,i)=>addDays(ws,i));
+  if(!list.length){
+    box.innerHTML=`<div class="habit-empty">
+      <div class="taskmeta">No daily habits yet — start gently:</div>
+      <div class="prompt-chips" style="margin-top:6px">
+        <button type="button" class="chip-btn" onclick="addHabitPreset('Drink water')">＋ Water</button>
+        <button type="button" class="chip-btn" onclick="addHabitPreset('Read 10 pages')">＋ Read</button>
+        <button type="button" class="chip-btn" onclick="addHabitPreset('Stretch 10m')">＋ Stretch</button>
+      </div>
+    </div>`;
+    return;
+  }
+  box.innerHTML=list.map(h=>{
+    const doneToday=Boolean(h.days?.[t]);
+    const id=safeId(h.id);
+    const dots=weekDays.map(d=>`<i class="habit-dot${h.days?.[d]?' is-done':''}${d===t?' is-today':''}" title="${d}"></i>`).join('');
+    return `<div class="habit-row">
+      <input class="check habit-check" type="checkbox" ${doneToday?'checked':''} onchange="toggleHabitToday('${id}')" aria-label="Complete habit ${esc(h.title)}">
+      <span class="habit-title${doneToday?' done':''}">${esc(h.title)}</span>
+      <span class="habit-dots" aria-hidden="true">${dots}</span>
+      <button type="button" class="iconbtn habit-del" onclick="deleteHabit('${id}')" aria-label="Remove habit ${esc(h.title)}">×</button>
+    </div>`;
+  }).join('');
+}
+function addHabitPreset(title){
+  const list=readHabits();
+  if(list.some(h=>h.title.toLowerCase()===title.toLowerCase()))return;
+  list.push({id:uid(),title,days:{}});
+  saveHabits(list);
+  renderHabits();
+}
+
+function renderCalendar(){
+  const base=new Date();base.setDate(1);base.setMonth(base.getMonth()+monthOffset);
+  const y=base.getFullYear(),m=base.getMonth(),first=new Date(y,m,1),offset=(first.getDay()+6)%7,days=new Date(y,m+1,0).getDate();
+  if($('monthLabel'))$('monthLabel').textContent=base.toLocaleDateString(undefined,{month:'long',year:'numeric'});
+  let cells=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(d=>`<div class="calday">${d}</div>`).join('');
+  for(let i=0;i<42;i++){
+    const n=i-offset+1,d=new Date(y,m,n,12,0,0),s=DIARY75Core.localDateString(d),inm=n>0&&n<=days;
+    const dayUni=data.assessments.filter(a=>a.date===s&&!a.done).map(a=>({title:a.title,cls:'cal-pill-uni'}));
+    const dayEv=data.events.filter(e=>e.date===s).map(e=>({title:e.title,cls:'cal-pill-event'}));
+    const dayTs=data.tasks.filter(t=>t.date===s&&!t.done).map(t=>({title:t.title,cls:'cal-pill-task'}));
+    const all=[...dayUni,...dayEv,...dayTs];
+    const pills=all.slice(0,2).map(p=>`<span class="cal-pill ${p.cls}">${esc(p.title)}</span>`).join('');
+    const extra=all.length>2?`<span class="cal-pill-more">+${all.length-2}</span>`:'';
+    cells+=`<button type="button" class="calcell ${inm?'':'muted'} ${s===today()?'today':''} ${s===selectedDate?'selected':''}" onclick="selectDate('${s}')"><div class="num">${d.getDate()}</div>${all.length?`<div class="cal-pills">${pills}${extra}</div>`:''}</button>`;
+  }
+  if($('calendarGrid'))$('calendarGrid').innerHTML=cells;
+  renderSelected();
+}
+function shiftMonth(n){monthOffset+=n;renderCalendar()}
+function selectDate(s){selectedDate=s;renderCalendar()}
+function renderSelected(){
+  if($('selectedDateTitle'))$('selectedDateTitle').textContent=`${dayName(selectedDate)}, ${fmt(selectedDate)}`;
+  const items=[
+    ...data.tasks.filter(x=>x.date===selectedDate).map(x=>({...x,kind:'Task',editType:'task',collection:'tasks'})),
+    ...data.events.filter(x=>x.date===selectedDate).map(x=>({...x,kind:'Event',editType:'event',collection:'events'})),
+    ...data.assessments.filter(x=>x.date===selectedDate).map(x=>({...x,kind:x.subject?`Uni · ${x.subject}`:'Assessment',editType:'assessment',collection:'assessments'}))
+  ];
+  if($('selectedEvents'))$('selectedEvents').innerHTML=items.length?items.map(x=>{
+    const id=safeId(x.id);
+    return `<div class="listitem listitem-row">
+      <div><strong>${esc(x.title)}</strong><div class="taskmeta">${esc(x.kind)}${x.done?' · Done':''}</div></div>
+      <div class="row-actions">
+        <button class="iconbtn" type="button" onclick="openModal('${x.editType}',null,'${id}')" aria-label="Edit ${esc(x.title)}">✎</button>
+        <button class="iconbtn" type="button" onclick="deleteItem('${x.collection}','${id}')" aria-label="Delete ${esc(x.title)}">×</button>
+      </div>
+    </div>`;
+  }).join(''):'<div class="empty">Nothing scheduled. Enjoy the space.</div>';
+}
+
+function applyJournalTemplate(kind){
+  const t={
+    morning:{title:`Morning pages · ${fmt(today())}`,body:"How I want to feel today:\n\nOne gentle priority:\n\nSomething I'm looking forward to:\n"},
+    evening:{title:`Evening reflection · ${fmt(today())}`,body:"What went well today:\n\nWhat drained me (and what I'll let go of):\n\nOne tiny win worth keeping:\n"},
+    gratitude:{title:`Little gratitudes · ${fmt(today())}`,body:"1. \n2. \n3. \n\nA small moment that made me smile:\n"},
+    dump:{title:`Brain dump · ${fmt(today())}`,body:"Everything swirling in my head:\n- \n- \n\nWhat can wait until tomorrow:\n"}
+  }[kind];
+  if(!t)return;
+  const jb=$('journalBody'),jt=$('journalTitle');
+  if(jb&&jb.value.trim()&&!confirm('Replace your current unsaved draft with this template?'))return;
+  if(jt)jt.value=t.title;
+  if(jb){jb.value=t.body;jb.focus();}
+  updateJournalWordCount();
+}
+
+function setJournalTagFilter(tag){journalTagFilter=tag;renderJournal();}
+
+function renderJournal(){
+  const q=($('journalSearch')?.value||'').trim().toLowerCase();
+  const sorted=[...data.journal].sort((a,b)=>String(b.created||b.date||'').localeCompare(String(a.created||a.date||'')));
+  const allTags=[...new Set(sorted.flatMap(j=>Array.isArray(j.tags)?j.tags:String(j.tags||'').split(',').map(x=>x.trim()).filter(Boolean)))];
+  if($('journalTagFilters')){
+    $('journalTagFilters').innerHTML=allTags.length
+      ? [`<button type="button" class="chip-btn${journalTagFilter==='all'?' active':''}" data-tag-filter="all" onclick="setJournalTagFilter(this.dataset.tagFilter)">All</button>`,
+         ...allTags.slice(0,8).map(tag=>`<button type="button" class="chip-btn${journalTagFilter===tag?' active':''}" data-tag-filter="${esc(tag)}" onclick="setJournalTagFilter(this.dataset.tagFilter)">#${esc(tag)}</button>`)].join('')
+      : '';
+  }
+  let visible=sorted;
+  if(journalTagFilter!=='all'){
+    visible=visible.filter(j=>{
+      const tags=Array.isArray(j.tags)?j.tags:String(j.tags||'').split(',').map(x=>x.trim()).filter(Boolean);
+      return tags.includes(journalTagFilter);
+    });
+  }
+  if(q)visible=visible.filter(j=>`${j.title||''} ${j.body||''} ${j.mood||''} ${j.tags||''}`.toLowerCase().includes(q));
+  if($('journalCount'))$('journalCount').textContent=`${visible.length} entr${visible.length===1?'y':'ies'}`;
+  if($('journalList'))$('journalList').innerHTML=visible.map(j=>{
+    const id=safeId(j.id),body=String(j.body||'');
+    const tags=Array.isArray(j.tags)?j.tags:String(j.tags||'').split(',').map(x=>x.trim()).filter(Boolean);
+    return `<div class="journalentry">
+      <div class="journal-entry-meta">
+        <span class="taskmeta">${j.date?fmt(j.date):''}</span>
+        ${j.mood?`<span class="mood-pill">${esc(j.mood)}</span>`:''}
+        ${tags.map(tg=>`<span class="tag-pill">#${esc(tg)}</span>`).join('')}
+      </div>
+      <strong>${esc(j.title)}</strong>
+      <p>${esc(body).slice(0,260)}${body.length>260?'…':''}</p>
+      <div class="toolbar">
+        <button class="btn small soft" type="button" onclick="openModal('journal',null,'${id}')">Edit</button>
+        <button class="btn small soft" type="button" onclick="deleteItem('journal','${id}')">Delete</button>
+      </div>
+    </div>`;
+  }).join('')||`<div class="empty">${q||journalTagFilter!=='all'?'No journal entries match this filter.':'Your first page is waiting.'}</div>`;
+}
+
+function scheduleRevisionForAssessment(id){
+  const a=data.assessments.find(x=>x.id===id);
+  if(!a)return;
+  const revDate=a.date&&addDays(a.date,-2)>=today()?addDays(a.date,-2):today();
+  const title=`Revise: ${a.title}`;
+  if(data.tasks.some(t=>!t.done&&t.title===title&&t.date===revDate)){toast('Revision session already scheduled.');return;}
+  data.tasks.push({id:uid(),title,date:revDate,category:'Uni',priority:'High',done:false,repeat:'none'});
+  save();toast(`Revision session added for ${fmt(revDate)}. ♡`);
+}
+
+function renderUni(){
+  const q=($('uniSearch')?.value||'').trim().toLowerCase();
+  const todayKey=today();
+  const upcoming=data.assessments.filter(a=>!a.done&&a.date>=todayKey).sort((a,b)=>a.date.localeCompare(b.date));
+  if($('uniCountdown')){
+    if(upcoming.length){
+      const next=upcoming[0];
+      const diff=Math.round((dateObj(next.date)-dateObj(todayKey))/86400000);
+      const countText=diff===0?'Due today!':diff===1?'Tomorrow':`In ${diff} days`;
+      $('uniCountdown').innerHTML=`<div class="card countdown-banner">
+        <div class="washi-tape washi-tape-mini" aria-hidden="true"></div>
+        <div>
+          <span class="eyebrow">Next up · ${esc(next.subject||next.type||'Uni')}</span>
+          <div class="countdown-title">${esc(next.title)}</div>
+          <div class="taskmeta">${fmt(next.date)} · ${esc(next.type||'Assessment')}</div>
+        </div>
+        <div class="countdown-right">
+          <span class="countdown-days">${countText}</span>
+          <button type="button" class="btn small" onclick="scheduleRevisionForAssessment('${safeId(next.id)}')">＋ Revise</button>
+        </div>
+      </div>`;
+    } else {
+      $('uniCountdown').innerHTML='';
+    }
+  }
+  if($('uniStats'))$('uniStats').innerHTML=[
+    ['Upcoming',upcoming.length],
+    ['This month',upcoming.filter(a=>a.date.slice(0,7)===todayKey.slice(0,7)).length],
+    ['Completed',data.assessments.filter(a=>a.done).length]
+  ].map(x=>`<div class="card"><div class="sub">${x[0]}</div><div class="metric">${x[1]}</div></div>`).join('');
+
+  let list=[...data.assessments].sort((a,b)=>String(a.date||'').localeCompare(String(b.date||'')));
+  if(uniFilter==='open')list=list.filter(a=>!a.done);
+  if(uniFilter==='done')list=list.filter(a=>a.done);
+  if(q)list=list.filter(a=>`${a.title||''} ${a.subject||''} ${a.type||''} ${a.notes||''}`.toLowerCase().includes(q));
+
+  const rowHTML=a=>{
+    const id=safeId(a.id);
+    return `<div class="taskrow entry-uni">
+      <input type="checkbox" class="check check-uni" ${a.done?'checked':''} onchange="toggleAssessment('${id}')" aria-label="Complete ${esc(a.title)}">
+      <div class="tasktext ${a.done?'done':''}">
+        <strong>${esc(a.title)}</strong>
+        <div class="taskmeta">${a.date?fmt(a.date)+' · ':''}${esc(a.subject||'General')} · ${esc(a.type||'Assessment')}</div>
+        ${a.notes?`<div class="taskmeta">${esc(a.notes)}</div>`:''}
+      </div>
+      <div class="row-actions">
+        ${!a.done?`<button class="textaction" type="button" onclick="scheduleRevisionForAssessment('${id}')">＋ Revise</button>`:''}
+        <button class="iconbtn" type="button" onclick="openModal('assessment',null,'${id}')" aria-label="Edit assessment">✎</button>
+        <button class="iconbtn" type="button" onclick="deleteItem('assessments','${id}')" aria-label="Delete assessment">×</button>
+      </div>
+    </div>`;
+  };
+
+  if($('assessmentList')){
+    if(!list.length){
+      $('assessmentList').innerHTML=`<div class="empty">${q||uniFilter!=='all'?'No assessments match this filter.':'No assessments added yet.'}</div>`;
+    } else if(uniView==='subject'){
+      const groups=new Map();
+      for(const a of list){const key=(a.subject||'General').trim()||'General';if(!groups.has(key))groups.set(key,[]);groups.get(key).push(a);}
+      $('assessmentList').innerHTML=[...groups.entries()].map(([subj,items])=>
+        `<div class="uni-group"><div class="uni-group-head"><strong>${esc(subj)}</strong><span class="meta-text">${items.filter(x=>!x.done).length} open</span></div>${items.map(rowHTML).join('')}</div>`
+      ).join('');
+    } else {
+      $('assessmentList').innerHTML=list.map(rowHTML).join('');
+    }
+  }
+}
+
+function addMilestone(goalId){
+  const g=data.goals.find(x=>x.id===goalId);if(!g)return;
+  const input=$('msInput_'+safeId(goalId));
+  const title=(input?input.value:'').trim();
+  if(!title)return;
+  if(!Array.isArray(g.milestones))g.milestones=[];
+  g.milestones.push({id:uid(),title,done:false});
+  if(input)input.value='';
+  recalcGoalProgress(g);
+  save();
+}
+function toggleMilestone(goalId,msId){
+  const g=data.goals.find(x=>x.id===goalId);if(!g||!Array.isArray(g.milestones))return;
+  const m=g.milestones.find(x=>x.id===msId);if(!m)return;
+  m.done=!m.done;
+  recalcGoalProgress(g);
+  save();
+}
+function deleteMilestone(goalId,msId){
+  const g=data.goals.find(x=>x.id===goalId);if(!g||!Array.isArray(g.milestones))return;
+  g.milestones=g.milestones.filter(x=>x.id!==msId);
+  recalcGoalProgress(g);
+  save();
+}
+function recalcGoalProgress(g){
+  if(Array.isArray(g.milestones)&&g.milestones.length){
+    const done=g.milestones.filter(m=>m.done).length;
+    g.progress=Math.round((done/g.milestones.length)*100);
+    g.status=g.progress===100?'Done':'In progress';
+  }
+}
+function sendMilestoneToWeek(goalId,msId){
+  const g=data.goals.find(x=>x.id===goalId);if(!g||!Array.isArray(g.milestones))return;
+  const m=g.milestones.find(x=>x.id===msId);if(!m)return;
+  const title=`${g.title}: ${m.title}`.slice(0,160);
+  if(data.tasks.some(t=>!t.done&&t.title===title)){toast('Already in your tasks.');return;}
+  data.tasks.push({id:uid(),title,date:today(),category:g.area==='Uni'?'Uni':'Personal',priority:'Normal',done:false,repeat:'none'});
+  save();toast('Added to today’s page & weekly folio. ♡');
+}
+
+function renderGoals(){
+  if($('goalGrid'))$('goalGrid').innerHTML=data.goals.map(g=>{
+    const id=safeId(g.id);
+    const ms=Array.isArray(g.milestones)?g.milestones:[];
+    return `<div class="card goal-card">
+      <div class="cardhead">
+        <div>
+          <h3>${esc(g.title)}</h3>
+          <div class="sub">${esc(g.area||'Personal')} · ${esc(g.status||'In progress')}</div>
+        </div>
+        <div class="row-actions">
+          <button class="iconbtn" type="button" onclick="openModal('goal',null,'${id}')" aria-label="Edit goal">✎</button>
+          <button class="iconbtn" type="button" onclick="deleteItem('goals','${id}')" aria-label="Delete goal">×</button>
+        </div>
+      </div>
+      ${g.notes?`<p class="sub">${esc(g.notes)}</p>`:''}
+      <div class="progress"><i style="width:${Math.max(0,Math.min(100,Number(g.progress)||0))}%"></i></div>
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+        <span class="taskmeta">${Number(g.progress)||0}% complete</span>
+        <button class="btn small soft" type="button" onclick="changeProgress('${id}')">Update progress</button>
+      </div>
+      <div class="milestones-box">
+        <div class="milestones-label">Milestones</div>
+        ${ms.map(m=>`<div class="milestone-row">
+          <input class="check" type="checkbox" ${m.done?'checked':''} onchange="toggleMilestone('${id}','${safeId(m.id)}')" aria-label="Complete ${esc(m.title)}">
+          <span class="tasktext${m.done?' done':''}">${esc(m.title)}</span>
+          ${!m.done?`<button type="button" class="textaction" onclick="sendMilestoneToWeek('${id}','${safeId(m.id)}')" title="Add to today & weekly folio">→ Week</button>`:''}
+          <button type="button" class="iconbtn habit-del" onclick="deleteMilestone('${id}','${safeId(m.id)}')" aria-label="Delete milestone">×</button>
+        </div>`).join('')||'<div class="taskmeta" style="margin-bottom:6px">Add small steps to make this feel doable.</div>'}
+        <form class="quickform" onsubmit="event.preventDefault();addMilestone('${id}')" style="margin-top:6px">
+          <input class="field" id="msInput_${id}" dir="auto" placeholder="Add a milestone…" maxlength="120">
+          <button class="btn small soft" type="submit">＋</button>
+        </form>
+      </div>
+    </div>`;
+  }).join('')||'<div class="card empty">No goals yet. Start with something that matters to you.</div>';
+}
+
+function quickLogWorkout(name,type,minutes){
+  data.workouts.push({id:uid(),name,date:today(),type,minutes:String(minutes),notes:''});
+  save();toast(`Logged “${name}” for today. ♡`);
+}
+
+function relogWorkout(id){
+  const w=data.workouts.find(x=>x.id===id);
+  if(!w)return;
+  quickLogWorkout(w.name||'Workout',w.type||'Movement',Number(w.minutes)||30);
+}
+
+function renderWorkouts(){
+  const todayKey=today();
+  const ws=startWeek(todayKey);
+  if($('workoutRoutine')){
+    $('workoutRoutine').innerHTML=Array.from({length:7},(_,i)=>{
+      const d=addDays(ws,i);
+      const count=data.workouts.filter(w=>w.date===d).length;
+      return `<div class="routine-day${count?' is-active':''}${d===todayKey?' is-today':''}">
+        <span class="routine-label">${dayName(d).slice(0,3)}</span>
+        <span class="routine-dot" aria-hidden="true">${count?'✿':'·'}</span>
+      </div>`;
+    }).join('');
+  }
+  if($('workoutStats'))$('workoutStats').innerHTML=[
+    ['Sessions logged',data.workouts.length],
+    ['This month',data.workouts.filter(w=>(w.date||'').slice(0,7)===todayKey.slice(0,7)).length],
+    ['Minutes logged',data.workouts.reduce((n,w)=>n+(+w.minutes||0),0)]
+  ].map(x=>`<div class="card"><div class="sub">${x[0]}</div><div class="metric">${x[1]}</div></div>`).join('');
+
+  if($('workoutList'))$('workoutList').innerHTML=[...data.workouts].sort((a,b)=>String(b.date||'').localeCompare(String(a.date||''))).map(w=>{
+    const id=safeId(w.id);
+    return `<div class="listitem">
+      <strong>${esc(w.name)}</strong>
+      <div class="taskmeta">${w.date?fmt(w.date)+' · ':''}${esc(w.type||'Movement')} · ${Number(w.minutes)||0} min</div>
+      ${w.notes?`<p>${esc(w.notes)}</p>`:''}
+      <div class="toolbar">
+        <button class="btn small soft" type="button" onclick="relogWorkout('${id}')">↻ Re-log today</button>
+        <button class="btn small soft" type="button" onclick="openModal('workout',null,'${id}')">Edit</button>
+        <button class="btn small soft" type="button" onclick="deleteItem('workouts','${id}')">Delete</button>
+      </div>
+    </div>`;
+  }).join('')||'<div class="empty">Your movement log starts whenever you are ready.</div>';
+}
+
+function renderResources(){
+  const q=($('resourceSearch')?.value||'').trim().toLowerCase();
+  const cat=$('resourceCategoryFilter')?.value||'all';
+  let list=[...data.resources];
+  if(cat!=='all')list=list.filter(r=>(r.category||'Other')===cat);
+  if(q)list=list.filter(r=>`${r.title||''} ${r.category||''} ${r.url||''} ${r.notes||''}`.toLowerCase().includes(q));
+
+  if($('resourceList'))$('resourceList').innerHTML=list.map(r=>{
+    const id=safeId(r.id),href=DIARY75Core.safeExternalUrl(r.url);
+    return `<div class="listitem">
+      <strong>${esc(r.title)}</strong>
+      <div class="taskmeta">${esc(r.category||'Saved')}</div>
+      ${href?`<p><a class="resource-link" href="${esc(href)}" target="_blank" rel="noopener noreferrer">${esc(r.url)}</a></p>`:''}
+      ${r.notes?`<p>${esc(r.notes)}</p>`:''}
+      <div class="toolbar">
+        <button class="btn small soft" type="button" onclick="openModal('resource',null,'${id}')">Edit</button>
+        <button class="btn small soft" type="button" onclick="deleteItem('resources','${id}')">Remove</button>
+      </div>
+    </div>`;
+  }).join('')||`<div class="empty">${q||cat!=='all'?'No resources match this filter.':'Save a useful link or reference here.'}</div>`;
+}
+
+function renderAll(){renderHome();renderHabits();renderWeek();renderCalendar();renderJournal();renderUni();renderGoals();renderWorkouts();renderResources()}
+
+function toggleTask(id){
+  const t=data.tasks.find(x=>x.id===id);
+  if(!t)return;
+  t.done=!t.done;
+  if(t.done&&t.repeat&&t.repeat!=='none'&&t.date){
+    const nextDate=addDays(t.date,t.repeat==='weekly'?7:1);
+    const exists=data.tasks.some(x=>x.title===t.title&&x.date===nextDate);
+    if(!exists){
+      data.tasks.push({id:uid(),title:t.title,date:nextDate,category:t.category||'Personal',priority:t.priority||'Normal',repeat:t.repeat,done:false,notes:t.notes||''});
+      toast(`Next ${t.repeat} repeat scheduled for ${fmt(nextDate)}. ♡`);
+    }
+  }
+  save();
+}
+function toggleAssessment(id){const a=data.assessments.find(x=>x.id===id);if(a)a.done=!a.done;save()}
+function deleteItem(type,id){
+  if(!confirm('Delete this item?'))return;
+  data[type]=(data[type]||[]).filter(x=>x.id!==id);
+  window.dispatchEvent(new CustomEvent('diary75:item-deleted',{detail:{collection:type,id}}));
+  save();toast('Removed.');
+}
+function changeProgress(id){
+  const g=data.goals.find(x=>x.id===id);if(!g)return;
+  const v=prompt('Progress percentage (0–100)',g.progress||0);
+  if(v!==null&&Number.isFinite(+v)&&+v>=0&&+v<=100){
+    g.progress=Math.round(+v);
+    if(g.progress===100)g.status='Done';
+    save();
+  }
+}
+
+const schemas={
+  task:{title:'Add a task',editTitle:'Edit task',fields:[['title','Task name','text',1],['date','Date','date',1],['category','Category','select',['Personal','Uni','Work','Wellness','Errands']],['priority','Priority','select',['Normal','High','Low']],['repeat','Repeat','select',['none','daily','weekly']],['notes','Notes','textarea']]},
+  event:{title:'Add an event',editTitle:'Edit event',fields:[['title','Event name','text',1],['date','Date','date',1],['notes','Details','textarea']]},
+  journal:{title:'New journal entry',editTitle:'Edit journal entry',fields:[['title','Title','text',1],['date','Date','date',1],['mood','Mood','select',['','Calm','Soft','Happy','Focused','Reflective']],['tags','Tags (comma separated)','text'],['body','Your entry','textarea',0,1]]},
+  assessment:{title:'Add an assessment',editTitle:'Edit assessment',fields:[['title','Assessment','text',1],['subject','Subject','text'],['date','Due date','date',1],['type','Type','select',['Exam','Quiz','Assignment','Project','Deadline']],['notes','Notes','textarea']]},
+  goal:{title:'Create a goal',editTitle:'Edit goal',fields:[['title','Goal name','text',1],['area','Area','select',['Personal','Uni','Career','Wellness','Creative','Other']],['status','Status','select',['In progress','Not started','On hold','Done']],['progress','Progress %','number'],['notes','Description','textarea']]},
+  workout:{title:'Log a workout',editTitle:'Edit workout',fields:[['name','Session name','text',1],['date','Date','date',1],['type','Workout type','select',['Strength','Pilates','Cardio','Stretching','Walk','Other']],['minutes','Duration (minutes)','number'],['notes','Notes','textarea']]},
+  resource:{title:'Save a resource',editTitle:'Edit resource',fields:[['title','Name','text',1],['category','Category','select',['Uni','Learning','Inspiration','Personal','Drive','Other']],['url','Link (optional)','url'],['notes','Notes','textarea']]}
+};
+
+function openModal(type,defaultDate,editItemId=null){
+  const sc=schemas[type];if(!sc)return;
+  modalType=type;
+  editingId=editItemId||null;
+  const coll=COLLECTION_FOR_TYPE[type];
+  const existing=editingId?(data[coll]||[]).find(x=>x.id===editingId):null;
+  if($('modalTitle'))$('modalTitle').textContent=existing?sc.editTitle:sc.title;
+  if($('modalFields'))$('modalFields').innerHTML=sc.fields.map(([name,label,kind,required,wide])=>{
+    const val=existing&&existing[name]!==undefined?String(existing[name]):'';
+    const el=kind==='select'
+      ? `<select class="field" name="${name}">${required.map(v=>`<option value="${esc(v)}" ${v===val?'selected':''}>${esc(v)}</option>`).join('')}</select>`
+      : kind==='textarea'
+      ? `<textarea class="field" name="${name}" placeholder="${esc(label)}" rows="4">${esc(val)}</textarea>`
+      : `<input class="field" name="${name}" type="${kind}" placeholder="${esc(label)}" value="${esc(val)}" ${required===1?'required':''}${kind==='number'?` min="0" max="${name==='progress'?'100':'1000'}"`:''}>`;
+    return `<label class="${kind==='textarea'||wide?'wide':''}" style="font-size:12px;color:var(--muted);display:grid;gap:5px">${esc(label)}${el}</label>`;
+  }).join('');
+  const d=$('modalFields')?.querySelector('[name=date]');
+  if(d&&!existing)d.value=defaultDate||selectedDate||today();
+  if($('modalBack'))$('modalBack').classList.add('show');
+  const firstInput=$('modalFields')?.querySelector('input,textarea');
+  if(firstInput)setTimeout(()=>firstInput.focus(),30);
+}
+function closeModal(){
+  editingId=null;
+  if($('modalBack'))$('modalBack').classList.remove('show');
+}
+
+$('modalForm')?.addEventListener('submit',e=>{
+  e.preventDefault();
+  const obj=Object.fromEntries(new FormData(e.target));
+  for(const k of Object.keys(obj)){if(typeof obj[k]==='string')obj[k]=obj[k].trim();}
+  const sc=schemas[modalType];
+  if(sc){
+    for(const [name,label,,required] of sc.fields){
+      if(required===1&&!obj[name]){alert(`${label} is required.`);return;}
+    }
+  }
+  if(modalType==='resource'&&obj.url&&!DIARY75Core.safeExternalUrl(obj.url)){
+    alert('Please use a valid http:// or https:// link.');
+    return;
+  }
+  const coll=COLLECTION_FOR_TYPE[modalType];
+  if(!coll)return;
+  if(editingId){
+    const existing=data[coll].find(x=>x.id===editingId);
+    if(existing){
+      Object.assign(existing,obj);
+      if(modalType==='goal'){existing.progress=Math.max(0,Math.min(100,Number(obj.progress)||0));if(existing.progress===100)existing.status='Done';}
+      existing.updatedAt=Date.now();
+    }
+    closeModal();e.target.reset();save();toast('Updated. ♡');
+    return;
+  }
+  obj.id=uid();
+  if(modalType==='task'){obj.done=false;data.tasks.push(obj)}
+  else if(modalType==='event')data.events.push(obj);
+  else if(modalType==='journal'){obj.created=new Date().toISOString();data.journal.push(obj)}
+  else if(modalType==='assessment'){obj.done=false;data.assessments.push(obj)}
+  else if(modalType==='goal'){obj.progress=Math.max(0,Math.min(100,Number(obj.progress)||0));data.goals.push(obj)}
+  else if(modalType==='workout')data.workouts.push(obj);
+  else if(modalType==='resource')data.resources.push(obj);
+  closeModal();e.target.reset();save();toast('Saved to your DIARY75. ♡');
+});
+
+$('quickForm')?.addEventListener('submit',e=>{
+  e.preventDefault();
+  const qi=$('quickInput');
+  const title=qi?qi.value.trim():'';
+  if(!title)return;
+  data.tasks.push({id:uid(),title,date:today(),category:'Personal',priority:'Normal',done:false});
+  if(qi)qi.value='';
+  save();toast('Task added. ♡');
+});
+
+$('journalForm')?.addEventListener('submit',e=>{
+  e.preventDefault();
+  const jt=$('journalTitle'),jb=$('journalBody'),jtags=$('journalTags');
+  const title=jt?jt.value.trim():'';
+  if(!title)return;
+  const tags=jtags?jtags.value.split(',').map(x=>x.trim().replace(/^#/,'')).filter(Boolean).slice(0,8):[];
+  data.journal.push({id:uid(),title,body:jb?jb.value:'',mood:selectedJournalMood||'',tags,date:today(),created:new Date().toISOString()});
+  selectedJournalMood='';
+  document.querySelectorAll('.mood-chip').forEach(b=>b.classList.remove('active'));
+  e.target.reset();save();toast('Entry saved. ♡');
+});
+
+$('habitForm')?.addEventListener('submit',e=>{
+  e.preventDefault();
+  const hi=$('habitInput');
+  const title=hi?hi.value.trim():'';
+  if(!title)return;
+  addHabitPreset(title);
+  if(hi)hi.value='';
+});
+document.querySelectorAll('.mood-chip').forEach(btn=>btn.addEventListener('click',()=>{
+  selectedJournalMood=selectedJournalMood===btn.dataset.jmood?'':btn.dataset.jmood;
+  document.querySelectorAll('.mood-chip').forEach(b=>b.classList.toggle('active',b.dataset.jmood===selectedJournalMood));
+}));
+document.querySelectorAll('[data-uni-view]').forEach(btn=>btn.addEventListener('click',()=>{
+  uniView=btn.dataset.uniView;
+  document.querySelectorAll('[data-uni-view]').forEach(b=>b.classList.toggle('active',b===btn));
+  renderUni();
+}));
+
+$('dailyIntention')?.addEventListener('input',e=>saveDailyIntention({note:e.target.value}));
+const SCRATCHPAD_KEY='diary75_scratchpad';
+const scratchpadEl=$('scratchpadInput');
+if(scratchpadEl){
+  try{scratchpadEl.value=localStorage.getItem(SCRATCHPAD_KEY)||''}catch{}
+  scratchpadEl.addEventListener('input',e=>{try{localStorage.setItem(SCRATCHPAD_KEY,e.target.value)}catch{}});
+}
+const journalBodyEl=$('journalBody'),journalWordCountEl=$('journalWordCount');
+function updateJournalWordCount(){
+  if(!journalBodyEl||!journalWordCountEl)return;
+  const words=(journalBodyEl.value||'').trim().split(/\s+/).filter(Boolean).length;
+  journalWordCountEl.textContent=`${words} word${words===1?'':'s'}`;
+}
+journalBodyEl?.addEventListener('input',updateJournalWordCount);
+$('journalForm')?.addEventListener('reset',()=>setTimeout(updateJournalWordCount,0));
+updateJournalWordCount();
+
+document.querySelectorAll('.mood-btn').forEach(btn=>btn.addEventListener('click',()=>{
+  const current=(readIntentions()[today()]||{}).mood;
+  const next=current===btn.dataset.mood?'':btn.dataset.mood;
+  saveDailyIntention({mood:next});
+  renderDailyIntention();
+}));
+
+$('journalSearch')?.addEventListener('input',renderJournal);
+$('uniSearch')?.addEventListener('input',renderUni);
+document.querySelectorAll('[data-uni-filter]').forEach(btn=>btn.addEventListener('click',()=>{
+  uniFilter=btn.dataset.uniFilter;
+  document.querySelectorAll('[data-uni-filter]').forEach(b=>b.classList.toggle('active',b===btn));
+  renderUni();
+}));
+$('resourceSearch')?.addEventListener('input',renderResources);
+$('resourceCategoryFilter')?.addEventListener('change',renderResources);
+
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeModal();setMobileDrawer(false)}});
+
+window.addEventListener('storage',e=>{
+  if(e.key===INTENTIONS_KEY)renderDailyIntention();
+  if(e.key===HABITS_KEY)renderHabits();
+  if(e.key===SCRATCHPAD_KEY&&scratchpadEl&&document.activeElement!==scratchpadEl){try{scratchpadEl.value=localStorage.getItem(SCRATCHPAD_KEY)||''}catch{}}
+  if(e.key==='diary75_data'){data=load();lastSavedSnapshot=JSON.parse(JSON.stringify(data));renderAll();}
+});
+
+function exportData(){
+  const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'}),a=document.createElement('a');
+  const url=URL.createObjectURL(blob);
+  a.href=url;a.download='DIARY75-backup-'+today()+'.json';document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);toast('Backup exported.');
+}
+function resetData(){
+  if(!confirm('This permanently clears all DIARY75 data stored in this browser. Export a backup first if you need one. Continue?'))return;
+  data=blank();save();toast('Planner reset.');
+}
+$('importFile')?.addEventListener('change',async e=>{
+  const f=e.target.files[0];if(!f)return;
+  try{
+    const restored=DIARY75Core.parseBackupText(await f.text());
+    if(confirm('Restore this backup and replace the planner data in this browser? Export your current data first if you want to keep it.')){
+      data=restored;save();toast('Backup restored.');
+    }
+  }catch(err){alert(err.message||'That file is not a valid DIARY75 backup.')}
+  e.target.value='';
+});
+function setAccent(c){
+  document.documentElement.style.setProperty('--rose',c);
+  document.documentElement.style.setProperty('--pink',c);
+  localStorage.setItem('diary75_accent',c);
+}
+const PAPER_KEY='diary75_paper';
+const DEFAULT_PAPER={pattern:'grid',size:24,opacity:55};
+function readPaperPrefs(){
+  try{
+    const parsed=JSON.parse(localStorage.getItem(PAPER_KEY)||'{}');
+    const pattern=['grid','dots','lines','blank'].includes(parsed.pattern)?parsed.pattern:'grid';
+    const size=Math.max(16,Math.min(40,Number(parsed.size)||24));
+    const opacity=Math.max(0,Math.min(100,Number.isFinite(Number(parsed.opacity))?Number(parsed.opacity):55));
+    return {pattern,size,opacity};
+  }catch{return {...DEFAULT_PAPER};}
+}
+function applyPaperPrefs(prefs){
+  const next={
+    pattern:['grid','dots','lines','blank'].includes(prefs.pattern)?prefs.pattern:'grid',
+    size:Math.max(16,Math.min(40,Number(prefs.size)||24)),
+    opacity:Math.max(0,Math.min(100,Number.isFinite(Number(prefs.opacity))?Number(prefs.opacity):55))
+  };
+  document.body.dataset.paperPattern=next.pattern;
+  document.documentElement.style.setProperty('--grid-size',`${next.size}px`);
+  document.documentElement.style.setProperty('--grid-major-size',`${next.size*4}px`);
+  document.documentElement.style.setProperty('--grid-opacity',(next.opacity/100).toFixed(2));
+  document.querySelectorAll('[data-paper-pattern-btn]').forEach(btn=>{
+    const active=btn.dataset.paperPatternBtn===next.pattern;
+    btn.classList.toggle('active',active);
+    btn.setAttribute('aria-pressed',active?'true':'false');
+  });
+  if($('paperSizeInput'))$('paperSizeInput').value=String(next.size);
+  if($('paperSizeValue'))$('paperSizeValue').textContent=`${next.size}px`;
+  if($('paperOpacityInput'))$('paperOpacityInput').value=String(next.opacity);
+  if($('paperOpacityValue'))$('paperOpacityValue').textContent=`${next.opacity}%`;
+  try{localStorage.setItem(PAPER_KEY,JSON.stringify(next));}catch{}
+}
+const paperState=readPaperPrefs();
+applyPaperPrefs(paperState);
+document.querySelectorAll('[data-paper-pattern-btn]').forEach(btn=>btn.addEventListener('click',()=>{
+  applyPaperPrefs({...readPaperPrefs(),pattern:btn.dataset.paperPatternBtn});
+}));
+$('paperSizeInput')?.addEventListener('input',e=>applyPaperPrefs({...readPaperPrefs(),size:Number(e.target.value)}));
+$('paperOpacityInput')?.addEventListener('input',e=>applyPaperPrefs({...readPaperPrefs(),opacity:Number(e.target.value)}));
+const ac=localStorage.getItem('diary75_accent');if(ac)setAccent(ac);
+if($('todaylabel'))$('todaylabel').textContent=new Date().toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric',year:'numeric'});
+renderAll();
 if('serviceWorker' in navigator && location.protocol!=='file:'){window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));}
 </script>
 <script src="./weekly-planner.js"></script>
-</body></html>
+</body>
+</html>
