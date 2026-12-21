@@ -54,6 +54,55 @@ function currentData() {
   if (!window.DIARY75?.getData) throw new Error('Planner data bridge is not ready. Refresh the page.');
   return window.DIARY75.getData();
 }
+function normalizeFirestoreData(value) {
+  if (value === null || value === undefined) return value;
+
+  if (value instanceof Date) {
+    return value.toISOString();
+  }
+
+  // Firestore Timestamp
+  if (
+    typeof value.toDate === 'function' &&
+    typeof value.toMillis === 'function'
+  ) {
+    return value.toDate().toISOString();
+  }
+
+  // Firestore GeoPoint
+  if (
+    typeof value.latitude === 'number' &&
+    typeof value.longitude === 'number'
+  ) {
+    return {
+      latitude: value.latitude,
+      longitude: value.longitude
+    };
+  }
+
+  if (Array.isArray(value)) {
+    return value.map(normalizeFirestoreData);
+  }
+
+  if (typeof value === 'object') {
+    const prototype = Object.getPrototypeOf(value);
+
+    if (prototype !== Object.prototype && prototype !== null) {
+      throw new Error(
+        `Unsupported Firestore value: ${value.constructor?.name || 'unknown'}`
+      );
+    }
+
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]) => [
+        key,
+        normalizeFirestoreData(item)
+      ])
+    );
+  }
+
+  return value;
+}
 function applyMergedData(incoming) {
   const local = currentData();
   for (const name of COLLECTIONS) {
