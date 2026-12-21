@@ -57,12 +57,35 @@
         if (!Number.isFinite(input)) throw new Error(`${context} contains an invalid number.`);
         return input;
       }
+  
       if (typeof input !== 'object') throw new Error(`${context} contains a non-JSON value.`);
+
+      // Convert native Dates and Firestore Timestamp instances into
+      // portable ISO strings before processing ordinary JSON objects.
+      if (input instanceof Date) {
+        if (!Number.isFinite(input.getTime())) {
+          throw new Error(`${context} contains an invalid date.`);
+        }
+        return input.toISOString();
+      }
+
+      if (
+        typeof input.toDate === 'function' &&
+        typeof input.seconds === 'number'
+      ) {
+        const date = input.toDate();
+        if (!(date instanceof Date) || !Number.isFinite(date.getTime())) {
+          throw new Error(`${context} contains an invalid Firestore timestamp.`);
+        }
+        return date.toISOString();
+      }
+
       if (seen.has(input)) throw new Error(`${context} contains a circular reference.`);
       seen.add(input);
 
       let output;
       if (Array.isArray(input)) {
+
         output = input.map(item => visit(item, depth + 1));
       } else {
         const proto = Object.getPrototypeOf(input);
