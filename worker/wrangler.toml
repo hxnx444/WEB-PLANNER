@@ -2,11 +2,14 @@ name = "web-planner"
 main = "index.js"
 compatibility_date = "2026-12-21"
 
-[vars]
-ALLOWED_ORIGIN = "https://hxnx444.github.io"
-GEMINI_MODEL = "gemini-2.5-flash"
 # Set GEMINI_API_KEY and FIREBASE_WEB_API_KEY as encrypted secrets.
 # Required: bind a KV namespace as RATE_LIMIT for per-user hourly limits.
+# ...
+[vars]
+ALLOWED_ORIGIN = "https://hxnx444.github.io"
+FIREBASE_WEB_API_KEY = "AIzaSyBy3egRwNlTZBSeDGlKBsYDgdj4gwmKNgI"
+GEMINI_MODEL = "gemini-2.5-flash"
+# ...
 
 [[kv_namespaces]]
 binding = "RATE_LIMIT"
