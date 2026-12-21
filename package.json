@@ -2,5 +2,8 @@
   "name": "diary75-planner",
   "private": true,
   "version": "0.2.0",
-  "scripts": {"test": "node --test"}
+  "scripts": {
+    "test": "node --test",
+    "build": "echo 'Static build complete'"
+  }
 }

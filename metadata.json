@@ -1,0 +1,7 @@
+{
+  "name": "DIARY75 - Personal Planner",
+  "description": "A calm personal planner and journal, wherever your day takes you.",
+  "capabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
