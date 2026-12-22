@@ -22,13 +22,50 @@ const $ = id => document.getElementById(id);
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = getFirestore(app, DATABASE_ID);
-window.DIARY75 = Object.assign(window.DIARY75 || {}, { getIdToken: () => auth.currentUser ? auth.currentUser.getIdToken() : Promise.reject(new Error('Sign in first.')), getUid: () => auth.currentUser?.uid || null });
+window.DIARY75 = Object.assign(window.DIARY75 || {}, {
+  getIdToken: async (forceRefresh = false) => {
+    const user = auth.currentUser;
+    if (!user) throw new Error('Please sign in first.');
+    const expMs = Number(user.stsTokenManager?.expirationTime || 0);
+    const nearExpiry = expMs > 0 && expMs - Date.now() < 60_000;
+    try {
+      return await user.getIdToken(Boolean(forceRefresh || nearExpiry));
+    } catch {
+      await new Promise(r => setTimeout(r, 250));
+      try {
+        return await user.getIdToken(true);
+      } catch {
+        throw new Error('Your sign-in session needs a quick refresh—try signing in again.');
+      }
+    }
+  },
+  getUid: () => auth.currentUser?.uid || null,
+});
+async function withFirestoreRetry(fn, attempts = 3) {
+  let lastErr;
+  for (let i = 0; i < attempts; i++) {
+    try {
+      return await fn();
+    } catch (err) {
+      lastErr = err;
+      const code = String(err?.code || '').toLowerCase();
+      const msg = String(err?.message || '').toLowerCase();
+      const transient = ['unavailable', 'deadline-exceeded', 'aborted', 'internal', 'resource-exhausted'].includes(code) || /network|timeout|offline|fetch/i.test(msg);
+      if (!transient || i === attempts - 1) throw err;
+      await new Promise(r => setTimeout(r, 300 * (i + 1)));
+    }
+  }
+  throw lastErr;
+}
 let appCheckReady = false;
 let syncTimer = null;
 let syncInProgress = false;
 let activeUid = null;
 let googleAccessToken = null;
 let extrasUnsubscribe = null;
+let collectionUnsubscribes = [];
+let liveMergeTimer = null;
+const pendingLiveSnapshots = new Map();
 const tombstoneKey = uid => `diary75_tombstones_${uid}`;
 function readTombstones(uid = activeUid) { try { return JSON.parse(localStorage.getItem(tombstoneKey(uid)) || '{}'); } catch { return {}; } }
 function writeTombstones(value, uid = activeUid) { if (uid) localStorage.setItem(tombstoneKey(uid), JSON.stringify(value)); }
@@ -123,13 +160,13 @@ async function pushExtras(user) {
   let batch = writeBatch(db);
   try {
     batch.set(doc(db, 'users', user.uid, 'extras', 'state'), payload, { merge: true });
-    await batch.commit();
+    await withFirestoreRetry(() => batch.commit());
   } catch (err) {
     if (err?.code === 'permission-denied') {
       // Fallback inside allowed resources collection until updated firestore.rules are deployed
       const fb = writeBatch(db);
       fb.set(doc(db, 'users', user.uid, 'resources', EXTRAS_DOC_ID), { id: EXTRAS_DOC_ID, _diary75Kind: 'extras', payload: JSON.stringify(payload), _diary75UpdatedAt: payload._diary75ExtrasUpdatedAt, _diary75Deleted: false }, { merge: true });
-      await fb.commit();
+      await withFirestoreRetry(() => fb.commit());
     } else {
       throw err;
     }
@@ -139,14 +176,14 @@ async function pullExtras(user) {
   if (!user || !window.DIARY75Extras?.mergeExtras) return false;
   let remote = null;
   try {
-    const snap = await getDoc(doc(db, 'users', user.uid, 'extras', 'state'));
+    const snap = await withFirestoreRetry(() => getDoc(doc(db, 'users', user.uid, 'extras', 'state')));
     if (snap.exists()) remote = normalizeFirestoreData(snap.data());
   } catch (err) {
     if (err?.code !== 'permission-denied') return false;
   }
   if (!remote) {
     try {
-      const snap = await getDoc(doc(db, 'users', user.uid, 'resources', EXTRAS_DOC_ID));
+      const snap = await withFirestoreRetry(() => getDoc(doc(db, 'users', user.uid, 'resources', EXTRAS_DOC_ID)));
       if (snap.exists()) {
         const d = normalizeFirestoreData(snap.data());
         if (typeof d.payload === 'string') remote = JSON.parse(d.payload);
@@ -168,7 +205,7 @@ async function pushCloud() {
   const tombstones = readTombstones(user.uid);
   let batch = writeBatch(db), writes = 0, skipped = 0;
   for (const name of COLLECTIONS) {
-    const remote = await getDocs(collection(db, 'users', user.uid, remoteName(name)));
+    const remote = await withFirestoreRetry(() => getDocs(collection(db, 'users', user.uid, remoteName(name))));
     const cloudById = new Map(remote.docs.map(d => [d.id, d.data()]));
     for (const item of data[name]) {
       if (name === 'resources' && item.id === EXTRAS_DOC_ID) continue;
@@ -180,20 +217,20 @@ async function pushCloud() {
       const safe = { ...item, _diary75UpdatedAt: Number(item.updatedAt || Date.now()), _diary75Deleted: false };
       batch.set(doc(db, 'users', user.uid, remoteName(name), item.id), safe, { merge: true });
       writes++;
-      if (writes % 450 === 0) { await batch.commit(); batch = writeBatch(db); }
+      if (writes % 450 === 0) { const commitBatch = batch; await withFirestoreRetry(() => commitBatch.commit()); batch = writeBatch(db); }
     }
   }
   for (const [key, deletedAt] of Object.entries(tombstones)) {
     const split = key.indexOf(':'); const collectionName = key.slice(0, split), id = key.slice(split + 1);
     if (!COLLECTIONS.some(name => remoteName(name) === collectionName)) continue;
     if (collectionName === 'resources' && id === EXTRAS_DOC_ID) continue;
-    const existing = await getDoc(doc(db, 'users', user.uid, collectionName, id));
+    const existing = await withFirestoreRetry(() => getDoc(doc(db, 'users', user.uid, collectionName, id)));
     const cloudEntry = existing.exists() ? existing.data() : null;
     if (cloudEntry && Number(cloudEntry._diary75UpdatedAt || 0) > Number(deletedAt || 0)) { skipped++; continue; }
     batch.set(doc(db, 'users', user.uid, collectionName, id), { id, _diary75Deleted: true, _diary75UpdatedAt: deletedAt }, { merge: true });
-    writes++; if (writes % 450 === 0) { await batch.commit(); batch = writeBatch(db); }
+    writes++; if (writes % 450 === 0) { const commitBatch = batch; await withFirestoreRetry(() => commitBatch.commit()); batch = writeBatch(db); }
   }
-  if (writes % 450) await batch.commit();
+  if (writes % 450) { const finalBatch = batch; await withFirestoreRetry(() => finalBatch.commit()); }
   await pushExtras(user);
   status(`Sync complete. ${writes} cloud changes uploaded (plus personal extras); ${skipped} newer cloud entries preserved.`);
 }
@@ -204,7 +241,7 @@ async function pullCloud() {
   const tombstones = readTombstones(user.uid);
   let checked = 0;
   for (const name of COLLECTIONS) {
-    const snap = await getDocs(collection(db, 'users', user.uid, remoteName(name)));
+    const snap = await withFirestoreRetry(() => getDocs(collection(db, 'users', user.uid, remoteName(name))));
     const cloudRows = snap.docs
       .filter(d => !(name === 'resources' && d.id === EXTRAS_DOC_ID))
       .map(d => {
@@ -255,7 +292,13 @@ function mapFirebaseAuthError(err) {
   if (code === 'auth/unauthorized-domain') {
     return new Error('This preview domain is not authorized in your Firebase console. Go to Firebase Console > Authentication > Settings > Authorized domains and add this domain.');
   }
-  return new Error(msg.replace(/^Firebase:\s*/i, '').replace(/\s*\([^)]+\)\.$/, '').trim() || 'Sign-in failed. Please try again.');
+  if (code === 'auth/user-token-expired' || code === 'auth/invalid-user-token' || code === 'auth/requires-recent-login') {
+    return new Error('Your sign-in session gently expired—sign back in to keep everything synced.');
+  }
+  if (code === 'auth/too-many-requests') {
+    return new Error('Too many quick attempts—give it a minute and try again gently.');
+  }
+  return new Error(msg.replace(/^Firebase:\s*/i, '').replace(/\s*\([^)]+\)\.$/, '').trim() || 'Sign-in hiccuped—please try again in a moment.');
 }
 
 async function signInWithEmail(email, password) {
@@ -467,11 +510,53 @@ async function searchDriveFiles(query = '') {
     modifiedTime: f.modifiedTime || ''
   }));
 }
+async function uploadFileToDrive(file) {
+  const token = getGoogleToken();
+  if (!token) throw new Error('Reconnect with Google to grant Drive file access.');
+  if (!file) throw new Error('Select a file first.');
+  if (file.size > 20 * 1024 * 1024) throw new Error('Please choose a file smaller than 20 MB.');
+  const metadata = { name: file.name, mimeType: file.type || 'application/octet-stream', description: 'Uploaded from DIARY75' };
+  const boundary = 'diary75_' + crypto.randomUUID();
+  const body = new Blob([`--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(metadata)}\r\n--${boundary}\r\nContent-Type: ${metadata.mimeType}\r\n\r\n`, file, `\r\n--${boundary}--`]);
+  const response = await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,mimeType,webViewLink,size', { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': `multipart/related; boundary=${boundary}` }, body });
+  if (!response.ok) {
+    if (response.status === 401) clearGoogleToken();
+    throw new Error(`Drive upload failed (${response.status}). Reconnect Google and confirm Drive access if authorization expired.`);
+  }
+  const uploaded = await response.json();
+  const saved = upsertDriveResource(uploaded);
+  return { file: uploaded, resource: saved };
+}
+async function downloadDriveFileBase64(fileId, mimeType = '') {
+  const token = getGoogleToken();
+  if (!token) throw new Error('Reconnect with Google to read Drive files.');
+  const isGoogleDoc = /^application\/vnd\.google-apps\./.test(mimeType);
+  const url = isGoogleDoc
+    ? `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}/export?mimeType=application/pdf`
+    : `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?alt=media`;
+  const resp = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
+  if (!resp.ok) {
+    if (resp.status === 401) clearGoogleToken();
+    throw new Error(`Could not read Drive file (${resp.status}).`);
+  }
+  const blob = await resp.blob();
+  if (blob.size > 7 * 1024 * 1024) throw new Error('Drive file exceeds 7 MB instant analysis limit.');
+  const b64 = await new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result || '').split(',')[1] || '');
+    r.onerror = () => reject(new Error('Failed to decode Drive file.'));
+    r.readAsDataURL(blob);
+  });
+  return { data: b64, mimeType: isGoogleDoc ? 'application/pdf' : (blob.type || mimeType || 'application/octet-stream') };
+}
 window.DIARY75Integrations = {
   hasGoogleToken: () => Boolean(getGoogleToken()),
+  connectGoogle,
   fetchCalendarEvents,
   findCalendarConflicts,
   searchDriveFiles,
+  uploadFileToDrive,
+  downloadDriveFileBase64,
   saveDriveResource: upsertDriveResource,
   getSyncState: () => ({
     signedIn: Boolean(auth.currentUser),
@@ -604,14 +689,47 @@ window.addEventListener('diary75:data-changed', queueAutomaticSync);
 window.addEventListener('diary75:extras-changed', queueAutomaticSync);
 window.addEventListener('online', () => { if (activeUid && localStorage.getItem(`diary75_sync_pending_${activeUid}`) === 'true') queueAutomaticSync(); });
 $('pushCloudBtn')?.addEventListener('click', async e => {
-  const button=e.currentTarget; if (!confirm('Back up the entries on this device to your DIARY75 cloud account? This adds or updates matching IDs and does not delete cloud-only entries.')) return;
-  busy(button,true,'Backing up…'); try { await pushCloud(); } catch(error) { status(error.message, true); } finally { busy(button,false); }
+  const button=e.currentTarget;
+  const ok = window.diaryConfirm
+    ? await window.diaryConfirm('Back up the entries on this device to your DIARY75 cloud account? This adds or updates matching IDs and does not delete cloud-only entries.', { title: 'Back up to cloud', confirmLabel: 'Back up' })
+    : confirm('Back up the entries on this device to your DIARY75 cloud account? This adds or updates matching IDs and does not delete cloud-only entries.');
+  if (!ok) return;
+  busy(button,true,'Backing up…'); try { await pushCloud(); } catch(error) { status(error.message, true); window.toast?.(error.message); } finally { busy(button,false); }
 });
 $('pullCloudBtn')?.addEventListener('click', async e => {
   const button=e.currentTarget; busy(button,true,'Merging…'); try { await pullCloud(); } catch(error) { status(error.message, true); } finally { busy(button,false); }
 });
-onAuthStateChanged(auth, async user => {
+function stopRealtimeListeners() {
   if (extrasUnsubscribe) { extrasUnsubscribe(); extrasUnsubscribe = null; }
+  while (collectionUnsubscribes.length) {
+    try { collectionUnsubscribes.pop()(); } catch {}
+  }
+  pendingLiveSnapshots.clear();
+  if (liveMergeTimer) { clearTimeout(liveMergeTimer); liveMergeTimer = null; }
+}
+function flushLiveSnapshots(uid) {
+  if (!uid || activeUid !== uid || !pendingLiveSnapshots.size) return;
+  const localData = currentData();
+  const tombstones = readTombstones(uid);
+  let changed = false;
+  for (const [name, cloudRows] of pendingLiveSnapshots.entries()) {
+    const resolved = window.DIARY75Core.resolveCollectionSync(localData[name] || [], cloudRows, tombstones, remoteName(name));
+    if (JSON.stringify(resolved.items) !== JSON.stringify(localData[name] || [])) {
+      localData[name] = resolved.items;
+      changed = true;
+    }
+    const prefix = `${remoteName(name)}:`;
+    for (const key of Object.keys(tombstones)) if (key.startsWith(prefix)) delete tombstones[key];
+    Object.assign(tombstones, resolved.tombstones);
+  }
+  pendingLiveSnapshots.clear();
+  writeTombstones(tombstones, uid);
+  if (changed && window.DIARY75?.replaceData) {
+    window.DIARY75.replaceData(localData);
+  }
+}
+onAuthStateChanged(auth, async user => {
+  stopRealtimeListeners();
   activeUid = user?.uid || null;
   window.dispatchEvent(new CustomEvent('diary75:auth-changed', { detail: { uid: activeUid, email: user?.email || '' } }));
   if (!user) { clearGoogleToken(); }
@@ -621,7 +739,7 @@ onAuthStateChanged(auth, async user => {
   if ($('syncControls')) $('syncControls').hidden = !user;
   if (user) {
     const hasGoogle = Boolean(getGoogleToken());
-    status(`Signed in as ${user.email || 'Google account'}${hasGoogle ? ' (Google Drive & Calendar connected)' : ''}. ${appCheckReady ? 'App Check initialized.' : 'App Check initialization failed. Check the site key and provider configuration.'}`);
+    status(`Signed in as ${user.email || 'Google account'}${hasGoogle ? ' · Google Drive & Calendar connected' : ''}. Live cross-device sync is active.`);
     extrasUnsubscribe = onSnapshot(doc(db, 'users', user.uid, 'extras', 'state'), snap => {
       if (snap.metadata.hasPendingWrites || !snap.exists()) return;
       try {
@@ -629,6 +747,25 @@ onAuthStateChanged(auth, async user => {
         if (remote && typeof remote === 'object') window.DIARY75Extras?.mergeExtras?.(remote);
       } catch { /* ignore malformed snapshot update */ }
     }, () => {});
+    for (const name of COLLECTIONS) {
+      const unsub = onSnapshot(collection(db, 'users', user.uid, remoteName(name)), snap => {
+        if (snap.metadata.hasPendingWrites) return;
+        const cloudRows = snap.docs
+          .filter(d => !(name === 'resources' && d.id === EXTRAS_DOC_ID))
+          .map(d => {
+            const value = normalizeFirestoreData(d.data());
+            if (value._diary75Deleted) return { id: d.id, _deleted: true, updatedAt: Number(value._diary75UpdatedAt || 0) };
+            const updatedAt = Number(value._diary75UpdatedAt || value.updatedAt || 0);
+            delete value._diary75UpdatedAt;
+            delete value._diary75Deleted;
+            return { ...value, id: d.id, updatedAt };
+          });
+        pendingLiveSnapshots.set(name, cloudRows);
+        if (liveMergeTimer) clearTimeout(liveMergeTimer);
+        liveMergeTimer = setTimeout(() => flushLiveSnapshots(user.uid), 180);
+      }, () => {});
+      collectionUnsubscribes.push(unsub);
+    }
     if (autoSyncEnabled() && !syncInProgress) {
       syncInProgress = true;
       try {

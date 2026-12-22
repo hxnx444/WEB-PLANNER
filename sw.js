@@ -1,4 +1,4 @@
-const CACHE = "diary75-shell-v25";
+const CACHE = "diary75-shell-v40";
 const CORE = [
   "./",
   "./index.html",
@@ -9,7 +9,9 @@ const CORE = [
   "./firebase-client.js",
   "./friday-actions.js",
   "./friday-client.js",
+  "./companion-faith.js",
   "./assets/pink-porsche.jpg",
+  "./assets/collage-sassy-cat.jpg",
   "./icon-192.png",
   "./icon-512.png",
 ];
@@ -52,8 +54,23 @@ self.addEventListener("fetch", (event) => {
     );
     return;
   }
+  const isCodeOrStyle = /\.(js|css|html|json|webmanifest)$/i.test(url.pathname) || url.pathname === "/";
+  if (isCodeOrStyle) {
+    event.respondWith(
+      fetch(request)
+        .then((response) => {
+          if (response.ok) {
+            const copy = response.clone();
+            caches.open(CACHE).then((cache) => cache.put(url.pathname === "/" ? "./index.html" : `.${url.pathname}`, copy));
+          }
+          return response;
+        })
+        .catch(() => caches.match(request, { ignoreSearch: true }).then((c) => c || caches.match("./index.html"))),
+    );
+    return;
+  }
   event.respondWith(
-    caches.match(request).then(
+    caches.match(request, { ignoreSearch: true }).then(
       (cached) =>
         cached ||
         fetch(request)

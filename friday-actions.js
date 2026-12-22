@@ -1,9 +1,9 @@
 (function(root){'use strict';
 const ALLOWED={
- create:['tasks','events','assessments','goals','workouts','habits','journal','resources','wellness','timetable','studyDecks'],
+ create:['tasks','events','assessments','goals','workouts','habits','journal','resources','wellness','timetable','studyDecks','alarms'],
  update:['tasks','events','assessments','goals','workouts','journal','resources','wellness'],
  complete:['tasks','assessments','goals','habits'],
- delete:['tasks','events','assessments','goals','workouts','habits','journal','resources','timetable','studyDecks']
+ delete:['tasks','events','assessments','goals','workouts','habits','journal','resources','timetable','studyDecks','alarms']
 };
 const cleanText=(v,max=240)=>typeof v==='string'?v.trim().slice(0,max):'';
 const validDate=value=>{if(!/^\d{4}-\d{2}-\d{2}$/.test(value))return false;const [y,m,d]=value.split('-').map(Number);const date=new Date(Date.UTC(y,m-1,d));return date.getUTCFullYear()===y&&date.getUTCMonth()===m-1&&date.getUTCDate()===d;};
@@ -14,11 +14,13 @@ const TASK_PRIORITIES=['Normal','High','Low'];
 const TASK_REPEATS=['none','daily','weekly'];
 const ASSESSMENT_TYPES=['Exam','Quiz','Assignment','Project','Deadline'];
 const GOAL_AREAS=['Personal','Uni','Career','Wellness','Creative','Other'];
-const GOAL_STATUSES=['In progress','Not started','On hold','Done'];
+const GOAL_STATUSES=['In progress','Not started','Paused','On hold','Done'];
 const WORKOUT_TYPES=['Strength','Pilates','Cardio','Stretching','Walk','Other'];
 const JOURNAL_MOODS=['Calm','Soft','Happy','Focused','Reflective','Energised'];
-const RESOURCE_CATS=['Uni','Reading','Career','Inspiration','Tools','Drive','Other'];
-const RESOURCE_STATUSES=['Saved','Reading','Done'];
+const RESOURCE_CATS=['Uni','Reading','Learning','Career','Inspiration','Tools','Personal','Drive','Other'];
+const RESOURCE_STATUSES=['To read','Saved','Reading','Done'];
+const ALARM_CATS=['workout','prayer','focus','custom'];
+const ALARM_REPEATS=['daily','weekdays','once'];
 const SLEEP_OPT=['<6h','6-7h','7-8h','8h+'];
 const CYCLE_OPT=['Rested','Follicular','Ovulation','Luteal','Menstrual'];
 const TT_DAYS=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
@@ -83,9 +85,17 @@ function validatePlannerAction(action){
   if(collection==='resources'){
    out.category=RESOURCE_CATS.includes(action.category)?action.category:'Other';
    out.subject=cleanText(action.subject,100);
+   out.folder=cleanText(action.folder,60);
+   const tags=normalizeTags(action.tags);
+   if(tags.length)out.tags=tags;
    out.status=RESOURCE_STATUSES.includes(action.status)?action.status:'Saved';
    const url=safeUrl(action.url);
    if(url)out.url=url;
+  }
+  if(collection==='alarms'){
+   out.time=validTime(cleanText(action.time,5))?cleanText(action.time,5):'07:00';
+   out.category=ALARM_CATS.includes(action.category)?action.category:'custom';
+   out.repeat=ALARM_REPEATS.includes(cleanText(action.repeat,12).toLowerCase())?cleanText(action.repeat,12).toLowerCase():'daily';
   }
   if(collection==='timetable'){
    out.subject=cleanText(action.subject||action.title,60)||title;
@@ -154,7 +164,7 @@ function applyPlannerActions(data,actions){
  const todayIso=new Date().toISOString().slice(0,10);
  for(const raw of actions){
   const a=validatePlannerAction(raw);
-  if(['habits','wellness','timetable','studyDecks'].includes(a.collection))continue;
+  if(['habits','wellness','timetable','studyDecks','alarms'].includes(a.collection))continue;
   const list=next[a.collection];
   if(!Array.isArray(list))throw Error(`Collection ${a.collection} is unavailable.`);
   if(a.op==='create'){
@@ -168,7 +178,7 @@ function applyPlannerActions(data,actions){
     list.push(item);changes.push({op:'created',collection:'journal',id:item.id,title:item.title});continue;
    }
    if(a.collection==='resources'){
-    const item={id,title:a.title,category:a.category||'Other',subject:a.subject||'',url:a.url||'',status:a.status||'Saved',pinned:'No',notes:a.notes||'',updatedAt:Date.now()};
+    const item={id,title:a.title,category:a.category||'Other',subject:a.subject||'',folder:a.folder||'',tags:a.tags||[],url:a.url||'',status:a.status||'Saved',pinned:'No',notes:a.notes||'',updatedAt:Date.now()};
     list.push(item);changes.push({op:'created',collection:'resources',id:item.id,title:item.title});continue;
    }
    const item={id,title:a.title,date:a.date||'',notes:a.notes||'',updatedAt:Date.now()};
@@ -235,7 +245,8 @@ function applyExtraActions(extrasState,actions,todayStr){
  const state={
   wellness:JSON.parse(JSON.stringify(extrasState?.wellness&&typeof extrasState.wellness==='object'?extrasState.wellness:{})),
   timetable:JSON.parse(JSON.stringify(Array.isArray(extrasState?.timetable)?extrasState.timetable:[])),
-  studyDecks:JSON.parse(JSON.stringify(Array.isArray(extrasState?.studyDecks)?extrasState.studyDecks:[]))
+  studyDecks:JSON.parse(JSON.stringify(Array.isArray(extrasState?.studyDecks)?extrasState.studyDecks:[])),
+  alarms:JSON.parse(JSON.stringify(Array.isArray(extrasState?.alarms)?extrasState.alarms:[]))
  };
  const changes=[];
  for(const raw of actions){
@@ -270,7 +281,7 @@ function applyExtraActions(extrasState,actions,todayStr){
      id:`friday_dk_${Date.now().toString(36)}_${Math.random().toString(36).slice(2,6)}`,
      title:a.title,
      subject:a.subject||'General',
-     cards:a.cards.map((c,i)=>({id:`c_${i}_${Math.random().toString(36).slice(2,5)}`,q:c.q,a:c.a,known:false})),
+     cards:a.cards.map((c,i)=>({id:`c_${i}_${Math.random().toString(36).slice(2,5)}`,front:c.q,back:c.a,q:c.q,a:c.a,known:false})),
      createdAt:Date.now(),
      updatedAt:Date.now()
     };
@@ -279,6 +290,15 @@ function applyExtraActions(extrasState,actions,todayStr){
    } else if(a.op==='delete'){
     const idx=state.studyDecks.findIndex(x=>x.id===a.id);
     if(idx>=0){const [rem]=state.studyDecks.splice(idx,1);changes.push({op:'deleted',collection:'studyDecks',id:a.id,title:rem.title||a.id});}
+   }
+  } else if(a.collection==='alarms'){
+   if(a.op==='create'){
+    const item={id:`friday_al_${Date.now().toString(36)}_${Math.random().toString(36).slice(2,6)}`,title:a.title,time:a.time||'07:00',category:a.category||'custom',repeat:a.repeat||'daily',enabled:true,createdAt:Date.now()};
+    state.alarms.push(item);
+    changes.push({op:'created',collection:'alarms',id:item.id,title:`${item.title} (${item.time})`});
+   } else if(a.op==='delete'){
+    const idx=state.alarms.findIndex(x=>x.id===a.id);
+    if(idx>=0){const [rem]=state.alarms.splice(idx,1);changes.push({op:'deleted',collection:'alarms',id:a.id,title:rem.title||a.id});}
    }
   }
  }

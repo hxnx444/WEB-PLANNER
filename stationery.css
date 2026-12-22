@@ -3,6 +3,8 @@
    washi tape strips, silk ribbon bookmark, punched-hole notebook margins,
    ruled & dot-grid spreads, warm sticky memo, and a compact 2×4 weekly folio. */
 
+[hidden] { display: none !important; }
+
 :root {
   --pink: #FF83B7;
   --blush: #FFB5D0;
@@ -412,12 +414,76 @@ a:focus-visible {
 .home-spread {
   display: grid;
   grid-template-columns: minmax(0, 1.32fr) minmax(0, .88fr);
-  gap: 22px;
+  gap: 20px;
   align-items: start;
 }
 .home-aside {
   display: grid;
-  gap: 20px;
+  gap: 18px;
+}
+.home-left-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+  align-items: stretch;
+}
+.home-left-pair > .card {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  min-width: 0;
+}
+.home-left-pair .memo-textarea {
+  flex: 1;
+  min-height: 92px;
+}
+.cover-plan-link {
+  font-size: 12px;
+  margin-left: 8px;
+}
+.home-faith-glance {
+  cursor: pointer;
+  background: linear-gradient(135deg, #fffafd 0%, #fff2f7 100%);
+  border-color: #ecd2df;
+  padding: 15px 18px;
+  transition: transform .18s ease, opacity .18s ease;
+}
+.home-faith-glance:hover {
+  transform: translateY(-1px);
+}
+.faith-glance-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+.faith-glance-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.faith-glance-body strong {
+  font-family: 'Playfair Display', 'Cairo', serif;
+  font-size: 19px;
+  font-weight: 600;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.faith-glance-body .meta-text {
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 1080px) {
+  .home-spread {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 680px) {
+  .home-left-pair {
+    grid-template-columns: 1fr;
+  }
 }
 
 /* Journal cover centerpiece with crisp pastel header band & rose margin rule */
@@ -427,8 +493,8 @@ a:focus-visible {
     linear-gradient(90deg, transparent 34px, rgba(218, 138, 174, .3) 34px, rgba(218, 138, 174, .3) 35px, transparent 35px);
   box-shadow: var(--shadow-cover);
   border-color: #ebd2df;
-  padding: 32px 26px 22px 48px;
-  margin-top: 8px;
+  padding: 30px 26px 22px 48px;
+  margin-top: 0;
 }
 .cover-top {
   display: flex;
@@ -3792,6 +3858,1747 @@ html[data-theme="matcha"] body {
   animation: pulseSoft 1.3s ease-in-out infinite;
 }
 
+/* ===== Home Main Stack & Aesthetic Moodboard Collage ===== */
+.home-main-stack {
+  display: grid;
+  gap: 18px;
+  align-content: start;
+  min-width: 0;
+}
+.home-collage-card {
+  position: relative;
+  overflow: hidden;
+  padding-top: 4px;
+}
+.home-collage-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+.collage-tile {
+  margin: 0;
+  background: #fffdfb;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  transition: transform .2s ease, opacity .2s ease;
+}
+.collage-tile:hover {
+  transform: translateY(-2px);
+}
+.collage-img-wrap {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  border-radius: 9px;
+  overflow: hidden;
+  background: #fff4f8;
+}
+.collage-img-wrap img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transition: transform .35s ease;
+}
+.collage-tile:hover .collage-img-wrap img {
+  transform: scale(1.03);
+}
+.collage-swap-btn {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 32px;
+  height: 32px;
+  min-height: 32px;
+  border: 1px solid rgba(255,255,255,0.9);
+  border-radius: 50%;
+  background: rgba(255,250,252,0.88);
+  color: var(--rose);
+  font-size: 13px;
+  display: grid;
+  place-items: center;
+  opacity: 0;
+  transition: opacity .18s ease, transform .18s ease;
+}
+.collage-tile:hover .collage-swap-btn,
+.collage-swap-btn:focus-visible {
+  opacity: 1;
+}
+.collage-cap {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 0 2px;
+}
+.collage-cap .handwritten-note {
+  font-size: 15px;
+  line-height: 1.1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.collage-meta {
+  font-size: 10.5px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+@media (max-width: 900px) {
+  .home-collage-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .collage-swap-btn { opacity: 0.9; }
+}
+
+/* ===== FRIDAY Single Voice Tag & Unboxed Resource Metadata ===== */
+.friday-voice-tag {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  white-space: nowrap;
+  padding-right: 4px;
+}
+.friday-sources {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--line);
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.friday-sources-label {
+  font-weight: 600;
+  color: var(--ink);
+}
+.friday-source-link {
+  color: var(--rose);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  word-break: break-word;
+}
+.friday-source-link:hover {
+  opacity: .8;
+}
+.friday-smart-suggestions {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 7px;
+  overflow-x: auto;
+  padding: 8px 2px 4px;
+  margin-bottom: 4px;
+  scrollbar-width: none;
+}
+.friday-smart-suggestions::-webkit-scrollbar {
+  display: none;
+}
+.friday-smart-chip {
+  flex: 0 0 auto;
+  min-height: 36px;
+  padding: 6px 12px;
+  border-radius: 10px;
+  border: 1px solid #ead1df;
+  background: #fff8fb;
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: transform .15s ease, background .15s ease, border-color .15s ease;
+}
+.friday-smart-chip:hover {
+  background: #fff0f6;
+  border-color: var(--rose);
+  color: var(--rose);
+  transform: translateY(-1px);
+}
+.friday-prompt-group + .friday-prompt-group {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--line);
+}
+.friday-prompt-cat {
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin-bottom: 6px;
+}
+.resource-meta-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.res-status-btn {
+  padding: 0;
+  min-height: auto;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--rose);
+}
+
+/* ===== Companion Mode (Redmi 13 Simplified Tracker) ===== */
+.mobilebar .comp-only { display: none; }
+body.companion-mode .sidebar { display: none !important; }
+body.companion-mode .app { grid-template-columns: 1fr !important; }
+body.companion-mode .main { padding: 14px 14px calc(86px + env(safe-area-inset-bottom)) !important; max-width: 560px; margin: 0 auto; }
+body.companion-mode .mobilehead { display: flex !important; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+body.companion-mode .mobilebar { display: flex !important; position: fixed; bottom: 0; left: 0; right: 0; background: rgba(255,250,252,.96); backdrop-filter: blur(12px); border-top: 1px solid var(--line); justify-content: space-around; padding: 6px 4px calc(6px + env(safe-area-inset-bottom)); z-index: 15; }
+body.companion-mode .mobilebar button { border: 0; background: transparent; color: var(--muted); font-size: 10.5px; display: grid; gap: 2px; justify-items: center; align-content: center; min-height: 48px; min-width: 56px; padding: 4px 6px; }
+body.companion-mode .mobilebar button.active { color: var(--rose); font-weight: 600; }
+body.companion-mode .mobilebar span { font-size: 18px; line-height: 1; }
+body.companion-mode .mobilebar .full-only { display: none !important; }
+body.companion-mode .mobilebar .comp-only { display: grid !important; }
+body.companion-mode .datepill { display: none; }
+body.companion-mode .topbar { margin-bottom: 12px; }
+body.companion-mode .quickadd-fab { display: none !important; }
+
+.companion-prayer-strip {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 16px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  margin-bottom: 14px;
+}
+.companion-prayer-strip strong { display: block; font-size: 15px; color: var(--ink); font-variant-numeric: tabular-nums; }
+.companion-prayer-strip span { font-size: 12px; color: var(--muted); }
+.companion-card { margin-bottom: 14px; }
+.companion-item-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 0;
+  border-bottom: 1px solid #f3e8ee;
+}
+.companion-item-row:last-child { border-bottom: 0; }
+.companion-item-row strong { display: block; font-size: 13.5px; color: var(--ink); }
+.companion-mood-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.companion-habits-grid {
+  display: grid;
+  gap: 8px;
+}
+.companion-habit-btn {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 48px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: #fff;
+  color: var(--ink);
+  font-weight: 500;
+  text-align: left;
+  transition: transform .15s ease, background .15s ease, border-color .15s ease;
+}
+.companion-habit-btn.is-done {
+  background: var(--pink3);
+  border-color: var(--rose);
+  color: var(--rose);
+}
+.companion-habit-btn:active { transform: scale(0.98); }
+
+/* ===== Faith, Prayer Times, Madina Athan, Azkar & Tasbih ===== */
+.ar-label { font-family: 'Cairo', sans-serif; font-weight: 600; }
+.faith-next-card {
+  padding: 16px;
+  border-radius: 14px;
+  background: var(--pink3);
+  border: 1px solid var(--line);
+  margin-bottom: 14px;
+}
+.faith-next-kicker { font-size: 11px; text-transform: uppercase; letter-spacing: 1px; color: var(--rose); font-weight: 600; }
+.faith-next-main { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin: 6px 0 4px; }
+.faith-next-main strong { font: 600 22px 'Playfair Display', 'Cairo', serif; }
+.faith-next-time { font-size: 20px; font-weight: 700; color: var(--rose); font-variant-numeric: tabular-nums; }
+.faith-next-count { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+.prayer-list { display: grid; gap: 6px; margin-bottom: 14px; }
+.prayer-row {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fff;
+}
+.prayer-row.is-done { background: #f8fbf9; opacity: 0.85; }
+.prayer-check-wrap { display: flex; align-items: center; gap: 10px; cursor: pointer; min-height: 36px; }
+.prayer-name strong { margin-right: 6px; }
+.prayer-time { font-variant-numeric: tabular-nums; font-weight: 600; font-size: 13px; color: var(--ink); }
+.prayer-bell-btn {
+  border: 1px solid var(--line);
+  background: #fff;
+  border-radius: 10px;
+  min-width: 44px;
+  min-height: 44px;
+  font-size: 15px;
+}
+.prayer-bell-btn.is-on { background: var(--pink3); border-color: var(--rose); }
+.faith-settings-box { border-top: 1px solid var(--line); padding-top: 14px; margin-top: 10px; }
+
+.tasbih-display {
+  text-align: center;
+  padding: 16px 10px;
+  background: var(--pink3);
+  border-radius: 14px;
+}
+.tasbih-display span { display: block; font-size: 13px; color: var(--muted); }
+.tasbih-display strong { display: block; font: 600 34px 'Playfair Display', serif; color: var(--rose); font-variant-numeric: tabular-nums; margin-top: 4px; }
+.tasbih-tap-btn { min-width: 160px; min-height: 48px; }
+.tasbih-pop { animation: stickerPop .22s ease; }
+
+.azkar-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+@media (max-width: 780px) { .azkar-grid { grid-template-columns: 1fr; } }
+.azkar-card {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 14px;
+  background: #fffdfb;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.azkar-card.is-done { background: #f5fbf7; border-color: #c5e3d1; }
+.azkar-ar { font-family: 'Cairo', sans-serif; font-size: 17px; line-height: 1.85; color: var(--ink); margin: 0; text-align: right; }
+.azkar-en { font-size: 12.5px; color: var(--muted); line-height: 1.5; margin: 0; }
+.azkar-foot { display: flex; justify-content: space-between; align-items: center; margin-top: auto; padding-top: 6px; border-top: 1px solid #f3e8ee; }
+
+/* ===== Alarms & Ring Banner ===== */
+.alarm-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 0;
+  border-bottom: 1px solid #f3e8ee;
+}
+.alarm-row:last-child { border-bottom: 0; }
+.alarm-row.is-off { opacity: 0.55; }
+.alarm-info strong { display: block; font-size: 14px; font-variant-numeric: tabular-nums; }
+.alarm-info span { font-size: 12px; color: var(--muted); }
+.alarm-row-actions { display: flex; gap: 6px; align-items: center; }
+
+.alarm-ring-banner {
+  position: fixed;
+  top: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(460px, calc(100vw - 24px));
+  background: #31252e;
+  color: #fff;
+  border-radius: 16px;
+  padding: 14px 16px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  z-index: 60;
+  box-shadow: 0 18px 46px rgba(46,29,40,0.35);
+  animation: pageBloom .25s ease;
+}
+.alarm-ring-body strong { display: block; font-size: 14px; }
+.alarm-ring-body span { font-size: 12px; opacity: 0.85; }
+.alarm-ring-actions { display: flex; gap: 6px; flex-wrap: nowrap; }
+
+/* ===== Install Guide & File Organizer / Drive Picker ===== */
+.install-panel { display: grid; gap: 8px; }
+.install-step {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: #fff;
+  font-size: 13px;
+  line-height: 1.5;
+  cursor: pointer;
+}
+.install-step input { width: 18px; height: 18px; margin-top: 2px; accent-color: var(--rose); flex: none; }
+.drive-picker-list { display: grid; gap: 8px; max-height: 360px; overflow-y: auto; }
+.drive-pick-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: #fff;
+}
+.drive-pick-row strong { display: block; font-size: 13px; }
+.org-result { display: grid; gap: 10px; }
+.org-deadlines { padding: 10px 12px; background: var(--pink3); border-radius: 10px; font-size: 12.5px; }
+.org-points { margin: 0; padding-left: 18px; font-size: 12.5px; color: var(--ink); line-height: 1.55; }
+
+/* ===== Uni More Dropdown, Settings Drawer & Companion One-Tap Hub ===== */
+.uni-more-wrap {
+  position: relative;
+  display: inline-flex;
+}
+.uni-more-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  min-width: 178px;
+  background: #fffdfb;
+  border: 1px solid #ebd2df;
+  border-radius: 13px;
+  padding: 6px;
+  box-shadow: 0 12px 30px rgba(169, 54, 102, 0.14);
+  display: grid;
+  gap: 2px;
+  z-index: 25;
+  animation: menuBloom .18s ease;
+}
+.uni-more-menu[hidden] { display: none; }
+.uni-more-menu button {
+  text-align: left;
+  border: 0;
+  background: transparent;
+  padding: 10px 12px;
+  border-radius: 9px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink);
+  cursor: pointer;
+  min-height: 40px;
+  transition: background .14s ease, color .14s ease;
+}
+.uni-more-menu button:hover,
+.uni-more-menu button.active {
+  background: #fff0f6;
+  color: var(--rose);
+}
+.settings-drawer {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--line);
+}
+.settings-drawer > summary {
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--rose);
+  padding: 4px 0;
+  list-style: none;
+}
+.settings-drawer > summary::-webkit-details-marker { display: none; }
+.settings-drawer > summary::after { content: ' ▾'; }
+.settings-drawer[open] > summary::after { content: ' ▴'; }
+.companion-quick-taps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.companion-quick-taps .btn {
+  padding: 10px 8px;
+  font-size: 12px;
+  min-height: 44px;
+  white-space: nowrap;
+}
+.companion-mini-mood {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+/* ===== Extra Soft Blush Micro-Animations (compositor-only) ===== */
+@keyframes pageBloom {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes menuBloom {
+  from { opacity: 0; transform: translateY(-4px) scale(0.97); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes stickerPop {
+  0% { transform: scale(0.88); }
+  60% { transform: scale(1.08); }
+  100% { transform: scale(1); }
+}
+@keyframes checkPop {
+  0% { transform: scale(1); }
+  45% { transform: scale(1.18); }
+  100% { transform: scale(1); }
+}
+@keyframes blushFloat {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-2.5px); }
+}
+.page.active { animation: pageBloom .24s ease; }
+.placed-sticker { animation: stickerPop .24s ease; transition: transform .2s ease; }
+.placed-sticker:hover { transform: scale(1.14) rotate(4deg); }
+.sticker-pick { transition: transform .16s ease; }
+.sticker-pick:hover { transform: scale(1.22); }
+.sticker-star, .title-sparkle { display: inline-block; animation: blushFloat 3.6s ease-in-out infinite; }
+.check:checked, .companion-habit-btn.is-done { animation: checkPop .22s ease; }
+.card { transition: transform .2s ease, opacity .2s ease; }
+.card:hover { transform: translateY(-1px); }
+
+/* ===== Pass 13: Goals Top 3 focus, Workout timer, and Calm FRIDAY voice call ===== */
+.goals-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.goals-filter-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.goal-card.is-paused {
+  opacity: .72;
+  background: #fdf8f9;
+  border-style: dashed;
+}
+.goal-card.is-focused {
+  border-color: var(--rose-border);
+  box-shadow: 0 10px 26px rgba(184, 61, 113, .08);
+}
+.goal-focus-btn.is-active {
+  color: #c87b16;
+}
+.workout-timer-card {
+  background: linear-gradient(145deg, #fffaf8 0%, #fff2f7 100%);
+}
+.workout-timer-body {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  padding: 6px 0 2px;
+}
+.workout-timer-display {
+  font-family: 'Playfair Display', serif;
+  font-size: clamp(2.25rem, 6vw, 3.1rem);
+  font-weight: 500;
+  color: var(--deep-rose);
+  letter-spacing: .04em;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.05;
+}
+.workout-timer-presets,
+.workout-timer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+.workout-timer-actions .btn {
+  min-height: 44px;
+}
+
+body.call-mode-open {
+  overflow: hidden;
+}
+.friday-call-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: max(20px, env(safe-area-inset-top)) 20px max(24px, env(safe-area-inset-bottom));
+  background:
+    radial-gradient(circle at 50% 34%, rgba(255, 212, 229, .78) 0%, rgba(255, 241, 246, .95) 42%, rgba(252, 246, 243, .98) 100%);
+  backdrop-filter: blur(18px);
+  animation: pageBloom .28s ease;
+}
+.friday-call-overlay[hidden] {
+  display: none !important;
+}
+.friday-call-sheet {
+  width: min(520px, 100%);
+  min-height: min(640px, 90vh);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: center;
+  text-align: center;
+  gap: 24px;
+}
+.friday-call-top {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+.friday-call-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+.friday-call-brand {
+  font-family: 'Playfair Display', serif;
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: .08em;
+  color: var(--ink);
+}
+.friday-call-timer {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 12.5px;
+  color: var(--rose);
+  background: rgba(255, 255, 255, .75);
+  border: 1px solid var(--rose-border);
+  border-radius: 999px;
+  padding: 2px 10px;
+  font-variant-numeric: tabular-nums;
+}
+.friday-call-center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 22px;
+}
+.friday-call-orb {
+  position: relative;
+  width: 168px;
+  height: 168px;
+  border-radius: 50%;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  padding: 0;
+}
+.friday-call-orb-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(240, 128, 174, .28) 0%, rgba(255, 198, 222, .16) 58%, transparent 72%);
+  transform: scale(1);
+  opacity: .85;
+  animation: orbBreathe 4.2s ease-in-out infinite;
+}
+.friday-call-orb-core {
+  position: relative;
+  width: 118px;
+  height: 118px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 32% 28%, #fff6fa 0%, #ffb4d2 40%, #d85a90 100%);
+  box-shadow: 0 18px 42px rgba(212, 75, 134, .26), inset 0 2px 14px rgba(255, 255, 255, .7);
+  animation: orbCoreBreathe 4.2s ease-in-out infinite;
+}
+.friday-call-orb.is-listening .friday-call-orb-ring {
+  animation: orbListen 1.8s ease-in-out infinite;
+}
+.friday-call-orb.is-thinking .friday-call-orb-core {
+  animation: orbThink 1.3s ease-in-out infinite;
+}
+.friday-call-orb.is-speaking .friday-call-orb-ring {
+  animation: orbSpeakRing 1.15s ease-in-out infinite;
+}
+.friday-call-orb.is-speaking .friday-call-orb-core {
+  animation: orbSpeakCore 1.15s ease-in-out infinite;
+}
+@keyframes orbBreathe {
+  0%, 100% { transform: scale(0.96); opacity: .68; }
+  50% { transform: scale(1.08); opacity: .95; }
+}
+@keyframes orbCoreBreathe {
+  0%, 100% { transform: scale(0.98); }
+  50% { transform: scale(1.03); }
+}
+@keyframes orbListen {
+  0%, 100% { transform: scale(1); opacity: .7; }
+  50% { transform: scale(1.22); opacity: 1; }
+}
+@keyframes orbThink {
+  0%, 100% { transform: scale(0.92); opacity: .82; }
+  50% { transform: scale(1.04); opacity: 1; }
+}
+@keyframes orbSpeakRing {
+  0%, 100% { transform: scale(1.04); opacity: .72; }
+  50% { transform: scale(1.28); opacity: 1; }
+}
+@keyframes orbSpeakCore {
+  0%, 100% { transform: scale(0.98); }
+  50% { transform: scale(1.09); }
+}
+.friday-call-status {
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--ink-soft);
+}
+.friday-call-captions {
+  width: 100%;
+  max-width: 440px;
+  min-height: 92px;
+  display: grid;
+  gap: 8px;
+  align-content: start;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: rgba(255, 253, 251, .76);
+  border: 1px solid rgba(227, 198, 212, .7);
+}
+.friday-call-cap-user {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+  min-height: 18px;
+}
+.friday-call-cap-bot {
+  margin: 0;
+  font-family: 'Playfair Display', 'Cairo', serif;
+  font-size: 17px;
+  line-height: 1.45;
+  color: var(--ink);
+  max-height: 130px;
+  overflow-y: auto;
+}
+.friday-call-controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+.friday-call-controls .btn {
+  min-height: 46px;
+  padding: 0 22px;
+}
+.friday-call-end {
+  background: #c83e6d !important;
+  box-shadow: 0 3px 0 #9f2e55 !important;
+}
+
+/* ===== Pass 14: Mobile speed, offline banner, Uni Target GPA, and Faith upgrades ===== */
+button,
+.btn,
+.chip-btn,
+.seg-btn,
+.iconbtn,
+.nav button,
+.mobilebar button {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+.page > .grid,
+#journalList,
+#assessmentList,
+#workoutList,
+#faithAzkarList {
+  content-visibility: auto;
+  contain-intrinsic-size: 320px;
+}
+.offline-banner {
+  margin: 0 0 12px;
+  padding: 9px 14px;
+  border-radius: 12px;
+  background: #fff3f7;
+  border: 1px dashed var(--rose-border);
+  color: var(--deep-rose);
+  font-size: 12.5px;
+  font-weight: 500;
+  text-align: center;
+}
+.uni-countdown-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 10px 0 4px;
+}
+.uni-countdown-chip {
+  font-size: 12px;
+  color: var(--ink-soft);
+  background: #fffaf8;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 4px 12px;
+}
+.uni-countdown-chip strong {
+  color: var(--rose);
+}
+.target-gpa-card {
+  margin-top: 12px;
+  padding: 14px 16px;
+  background: linear-gradient(135deg, #fffaf8 0%, #fff3f8 100%);
+  display: grid;
+  gap: 8px;
+}
+.target-gpa-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.target-gpa-input-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.target-gpa-input-wrap .field {
+  width: 72px;
+  padding: 6px 8px;
+  min-height: 36px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.target-gpa-result {
+  font-size: 13px;
+  color: var(--ink-soft);
+}
+.prayer-streak-line {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--deep-rose);
+  background: #fff3f7;
+  border: 1px solid rgba(226, 179, 200, .65);
+  border-radius: 10px;
+  padding: 6px 10px;
+  margin: 8px 0 10px;
+  text-align: center;
+}
+.quran-stats-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+}
+.quran-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+}
+.quran-page-input {
+  width: 68px;
+  min-height: 38px;
+  padding: 6px 8px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.quran-goal-select {
+  width: auto;
+  min-height: 38px;
+  padding: 6px 8px;
+}
+.qibla-body {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.qibla-dial {
+  width: 96px;
+  height: 96px;
+  flex: none;
+  border-radius: 50%;
+  background: #fffaf8;
+  border: 1px solid var(--line);
+  display: grid;
+  place-items: center;
+}
+.qibla-svg {
+  width: 90px;
+  height: 90px;
+}
+.qibla-meta {
+  display: grid;
+  gap: 4px;
+}
+.qibla-meta strong {
+  font-size: 16px;
+  color: var(--deep-rose);
+}
+.azkar-head-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+.azkar-ring-wrap {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+.azkar-ring-svg {
+  width: 44px;
+  height: 44px;
+}
+.azkar-ring-text {
+  position: absolute;
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--deep-rose);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ===== Pass 15: Elevated FRIDAY UI (especially mobile & Redmi 13) ===== */
+.friday-chat-card {
+  display: flex;
+  flex-direction: column;
+  padding: 16px;
+}
+.friday-messages {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 280px;
+  max-height: clamp(360px, 56dvh, 560px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  padding: 10px 4px 12px;
+  scroll-behavior: smooth;
+}
+.friday-msg {
+  max-width: 90%;
+  padding: 11px 14px;
+  border-radius: 18px;
+  border: 1px solid rgba(227, 200, 214, .65);
+  box-shadow: 0 2px 10px rgba(105, 52, 74, .04);
+}
+.friday-msg-assistant {
+  align-self: flex-start;
+  background: #fdf8fb;
+  margin-right: 0;
+  border-bottom-left-radius: 6px;
+}
+.friday-msg-user {
+  align-self: flex-end;
+  background: linear-gradient(135deg, #ffe7f0 0%, #ffedf4 100%);
+  border-color: #f0bdd2;
+  margin-left: 0;
+  border-bottom-right-radius: 6px;
+}
+.friday-msg p {
+  font-size: 14px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.friday-mini-act {
+  min-height: 32px;
+  padding: 4px 10px;
+}
+.friday-composer.quickform {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 10px;
+  border-radius: 18px;
+  background: #fffdfb;
+  border: 1px solid #ead1df;
+  box-shadow: 0 4px 18px rgba(169, 54, 102, .06);
+}
+.friday-composer.quickform:focus-within {
+  border-color: var(--rose);
+  box-shadow: 0 0 0 3px rgba(216, 75, 134, .12);
+}
+.friday-composer textarea.field {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  padding: 4px 6px;
+  min-height: 44px;
+  max-height: 140px;
+  box-shadow: none;
+  font-size: 14.5px;
+  line-height: 1.45;
+}
+.friday-composer textarea.field:focus {
+  outline: none;
+  box-shadow: none;
+}
+.friday-composer-btns {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 6px;
+  border-top: 1px dashed rgba(227, 200, 214, .7);
+}
+.friday-composer-tools {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+  min-width: 0;
+  padding-bottom: 1px;
+}
+.friday-composer-tools::-webkit-scrollbar {
+  display: none;
+}
+.friday-composer-tools .btn {
+  flex: 0 0 auto;
+  min-height: 36px;
+  padding: 0 11px;
+  font-size: 12px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+.friday-composer-submit {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+}
+.friday-composer-submit .voice-btn {
+  min-width: 40px;
+  min-height: 40px;
+  padding: 0;
+  border-radius: 999px;
+  font-size: 15px;
+  justify-content: center;
+}
+.friday-composer-submit .btn.primary {
+  min-height: 40px;
+  padding: 0 16px;
+  border-radius: 999px;
+  font-size: 13px;
+}
+.friday-threads-bar,
+.friday-persona-row,
+.friday-voice-bar {
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+.friday-threads-bar::-webkit-scrollbar,
+.friday-persona-row::-webkit-scrollbar,
+.friday-voice-bar::-webkit-scrollbar {
+  display: none;
+}
+.friday-prompt-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+.friday-prompt-btn {
+  text-align: left;
+  padding: 9px 10px;
+  font-size: 12px;
+  line-height: 1.3;
+  min-height: 40px;
+  display: flex;
+  align-items: center;
+}
+
+@media (max-width: 640px) {
+  #page-friday .sectiontitle {
+    margin-bottom: 10px;
+  }
+  #page-friday .sectiontitle p {
+    display: none;
+  }
+  #page-friday .sectiontitle h2 {
+    font-size: 24px;
+    margin: 2px 0 0;
+  }
+  .friday-chat-card {
+    padding: 12px;
+    border-radius: 18px;
+  }
+  .friday-mode-bar {
+    gap: 6px;
+    padding-bottom: 8px;
+    margin-bottom: 8px;
+    flex-wrap: nowrap;
+  }
+  .friday-mode-text {
+    font-size: 11px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    min-width: 0;
+  }
+  .friday-head-actions {
+    gap: 6px;
+    flex: 0 0 auto;
+  }
+  .friday-head-actions .btn.small {
+    min-height: 32px;
+    padding: 0 10px;
+    font-size: 11.5px;
+  }
+  .friday-threads-bar {
+    margin-bottom: 8px;
+    gap: 6px;
+  }
+  .friday-threads-bar #fridayNewThreadBtn {
+    flex: 0 0 auto;
+    min-height: 34px;
+    padding: 0 10px;
+    font-size: 11.5px;
+    white-space: nowrap;
+  }
+  .friday-persona-row {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    gap: 6px;
+    margin-bottom: 8px;
+    padding-bottom: 2px;
+  }
+  .friday-persona-row .chip-btn {
+    flex: 0 0 auto;
+    min-height: 34px;
+    padding: 0 12px;
+    font-size: 12px;
+    white-space: nowrap;
+  }
+  .friday-voice-bar {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    gap: 6px;
+    padding: 7px 8px;
+    margin-bottom: 8px;
+    border-radius: 14px;
+  }
+  .friday-voice-tag,
+  .friday-voice-bar .btn {
+    flex: 0 0 auto;
+    white-space: nowrap;
+    min-height: 34px;
+  }
+  .friday-voice-tag {
+    font-size: 11px;
+    padding: 0 4px;
+  }
+  .friday-wake-status {
+    flex: 1 0 100%;
+    font-size: 11.5px;
+    line-height: 1.35;
+    padding: 2px 4px 0;
+    color: var(--rose);
+  }
+  .friday-messages {
+    min-height: 44dvh;
+    max-height: 58dvh;
+    padding: 6px 2px 10px;
+    gap: 9px;
+  }
+  .friday-msg {
+    max-width: 92%;
+    padding: 10px 12px;
+    border-radius: 16px;
+  }
+  .friday-msg p {
+    font-size: 14.5px;
+    line-height: 1.5;
+  }
+  .friday-smart-suggestions {
+    padding: 6px 0 2px;
+    gap: 6px;
+  }
+  .friday-smart-chip {
+    min-height: 34px;
+    padding: 5px 11px;
+    font-size: 12px;
+  }
+  .friday-composer.quickform {
+    padding: 8px;
+    border-radius: 16px;
+  }
+  .friday-composer textarea.field {
+    font-size: 16px;
+    min-height: 42px;
+    padding: 4px;
+  }
+  .friday-composer-tools .btn {
+    min-height: 38px;
+    padding: 0 10px;
+    font-size: 11.5px;
+  }
+  .friday-composer-submit .voice-btn {
+    min-width: 42px;
+    min-height: 42px;
+  }
+  .friday-composer-submit .btn.primary {
+    min-height: 42px;
+    padding: 0 16px;
+  }
+  .friday-chat-card > .toolbar {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin-top: 10px !important;
+  }
+  .friday-chat-card > .toolbar .btn {
+    width: 100%;
+    min-height: 40px;
+    font-size: 12px;
+    justify-content: center;
+  }
+  .friday-side {
+    gap: 12px;
+    margin-top: 4px;
+  }
+  .friday-quick-drawer {
+    left: 8px;
+    right: 8px;
+    bottom: calc(74px + env(safe-area-inset-bottom));
+    width: auto;
+    max-height: 74dvh;
+    border-radius: 22px;
+    padding: 14px;
+  }
+  .friday-quick-form .field {
+    font-size: 16px;
+    min-height: 42px;
+  }
+  .friday-call-sheet {
+    min-height: calc(100dvh - 44px);
+    gap: 16px;
+  }
+  .friday-call-orb {
+    width: 144px;
+    height: 144px;
+  }
+  .friday-call-orb-core {
+    width: 100px;
+    height: 100px;
+  }
+  .friday-call-captions {
+    min-height: 78px;
+    padding: 12px 14px;
+  }
+  .friday-call-cap-bot {
+    font-size: 15.5px;
+  }
+}
+
+/* ===== Pass 16: App-wide Mobile UI Polish (Redmi 13 & phones) ===== */
+html,
+body {
+  overflow-x: clip;
+}
+@media (max-width: 900px) {
+  .main {
+    padding: 0 12px calc(104px + env(safe-area-inset-bottom));
+  }
+  .mobilehead {
+    position: sticky;
+    top: 0;
+    z-index: 18;
+    margin: 0 -12px 12px;
+    padding: calc(10px + env(safe-area-inset-top)) 14px 10px;
+    background: rgba(255, 249, 251, .92);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border-bottom: 1px solid rgba(231, 204, 217, .68);
+  }
+  .mobilehead-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .mobilehead-actions .iconbtn {
+    min-width: 42px;
+    min-height: 42px;
+    border-radius: 12px;
+    background: rgba(255, 240, 246, .75);
+    border: 1px solid rgba(232, 198, 214, .65);
+  }
+  /* Search & Focus already live in sticky .mobilehead — remove duplicate topbar row on phones */
+  .topbar-actions {
+    display: none;
+  }
+  .topbar {
+    margin-bottom: 12px;
+    padding-top: 2px;
+  }
+  .mobilebar {
+    background: rgba(255, 250, 252, .96);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    border-top: 1px solid rgba(231, 204, 217, .82);
+    box-shadow: 0 -6px 24px rgba(105, 52, 74, .07);
+    padding: 5px 6px calc(6px + env(safe-area-inset-bottom));
+  }
+  .mobilebar button {
+    border-radius: 14px;
+    min-height: 50px;
+    min-width: 52px;
+    transition: background-color .16s ease, color .16s ease;
+  }
+  .mobilebar button.active {
+    background: rgba(255, 226, 238, .68);
+    color: var(--deep-rose);
+  }
+  .mobilebar button.active::after {
+    display: none;
+  }
+  .toast {
+    bottom: calc(82px + env(safe-area-inset-bottom));
+    border-radius: 16px;
+    box-shadow: 0 12px 30px rgba(48, 24, 38, .22);
+  }
+}
+
+@media (max-width: 640px) {
+  /* Prevent mobile browser auto-zoom on form focus */
+  .field,
+  input[type="text"],
+  input[type="email"],
+  input[type="password"],
+  input[type="search"],
+  input[type="number"],
+  input[type="date"],
+  input[type="time"],
+  select,
+  textarea {
+    font-size: 16px;
+  }
+
+  .card {
+    padding: 14px;
+    border-radius: 18px;
+  }
+  .hello {
+    font-size: 25px;
+    line-height: 1.15;
+  }
+  .sectiontitle {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+    margin-bottom: 14px;
+  }
+  .sectiontitle h2 {
+    font-size: 24px;
+  }
+  .sectiontitle > .btn,
+  .sectiontitle > .toolbar > .btn,
+  .sectiontitle > .toolbar > label.btn {
+    min-height: 44px;
+    justify-content: center;
+  }
+  .sectiontitle > .toolbar {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  /* Compact 2-column stat cards instead of huge single-column stack */
+  .cols3 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .cols3 > .card {
+    padding: 12px;
+  }
+  .cols3 > .card:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+  .metric {
+    font-size: 24px;
+  }
+
+  /* Swipeable single-line chip/tab bars across all pages */
+  .quick-shelf,
+  .uni-tabs,
+  .goals-filter-pills,
+  .prompt-chips,
+  .tag-filter-row {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+    padding-bottom: 3px;
+  }
+  .quick-shelf::-webkit-scrollbar,
+  .uni-tabs::-webkit-scrollbar,
+  .goals-filter-pills::-webkit-scrollbar,
+  .prompt-chips::-webkit-scrollbar,
+  .tag-filter-row::-webkit-scrollbar {
+    display: none;
+  }
+  .quick-shelf > *,
+  .uni-tabs > *,
+  .goals-filter-pills > *,
+  .prompt-chips > *,
+  .tag-filter-row > * {
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
+  .filter-bar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+  .filter-bar .segmented {
+    width: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .filter-bar .seg-btn {
+    flex: 1 0 auto;
+    min-height: 40px;
+  }
+
+  /* Bottom-sheet modals for comfortable one-hand reach */
+  .modalback {
+    align-items: flex-end;
+    padding: 0;
+  }
+  .modal {
+    width: 100%;
+    max-width: 100%;
+    max-height: 88dvh;
+    border-radius: 24px 24px 0 0;
+    padding: 18px 16px calc(22px + env(safe-area-inset-bottom));
+    border-bottom: 0;
+    animation: sheetRise .22s cubic-bezier(.22, .61, .36, 1);
+  }
+  .modal::before {
+    content: '';
+    display: block;
+    width: 40px;
+    height: 4px;
+    border-radius: 999px;
+    background: rgba(168, 120, 142, .32);
+    margin: -6px auto 12px;
+  }
+  .modalactions {
+    display: grid;
+    grid-template-columns: 1fr 1.4fr;
+    gap: 8px;
+  }
+  .modalactions .btn {
+    min-height: 46px;
+    width: 100%;
+    justify-content: center;
+  }
+
+  /* Faith, Workouts & Companion mobile spacing polish */
+  .qibla-body {
+    gap: 12px;
+  }
+  .qibla-dial {
+    width: 84px;
+    height: 84px;
+  }
+  .qibla-svg {
+    width: 78px;
+    height: 78px;
+  }
+  .quran-controls .btn,
+  .quran-page-input,
+  .quran-goal-select {
+    min-height: 40px;
+  }
+  .alarm-add-form .btn[type="submit"] {
+    width: 100%;
+    min-height: 44px;
+  }
+  .workout-timer-actions {
+    width: 100%;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  #workoutTimerStartBtn {
+    grid-column: 1 / -1;
+  }
+  .goals-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  #pauseRestGoalsBtn {
+    width: 100%;
+    min-height: 42px;
+    justify-content: center;
+  }
+  .companion-quick-taps {
+    gap: 6px;
+  }
+  .companion-quick-taps .btn {
+    font-size: 11.5px;
+    padding: 8px 6px;
+    min-height: 46px;
+    white-space: normal;
+    line-height: 1.2;
+  }
+  .friday-fab {
+    bottom: calc(74px + env(safe-area-inset-bottom));
+    min-height: 44px;
+    box-shadow: 0 8px 20px color-mix(in srgb, var(--rose) 32%, transparent);
+  }
+  .focus-mini-pill {
+    bottom: calc(128px + env(safe-area-inset-bottom));
+  }
+  /* Keep Home mini keepsake cards crisp side-by-side */
+  .home-mini-keepsakes {
+    gap: 10px;
+  }
+}
+
+@keyframes sheetRise {
+  from { transform: translateY(28px); opacity: .7; }
+  to { transform: translateY(0); opacity: 1; }
+}
+
+/* ===== Pass 17: Cute Blush Mobile Stationery Polish & Cleaner Rows ===== */
+.friday-voice-tag {
+  display: none !important;
+}
+.friday-wake-status[hidden] {
+  display: none !important;
+}
+@media (max-width: 640px) {
+  .mobilehead {
+    background: linear-gradient(180deg, rgba(255, 244, 249, .95) 0%, rgba(255, 250, 252, .92) 100%);
+    border-bottom: 1px dashed rgba(226, 179, 200, .75);
+  }
+  .mobilehead-brand b::after {
+    content: ' ♡';
+    color: var(--rose);
+    font-family: 'Plus Jakarta Sans', sans-serif;
+    font-size: 16px;
+    font-weight: 500;
+  }
+  .card {
+    border-radius: 22px;
+    border-color: #f0d3e1;
+    box-shadow: 0 8px 22px rgba(196, 84, 134, .07);
+  }
+  .btn.primary {
+    border-radius: 16px;
+    box-shadow: 0 3px 0 #b83d71, 0 6px 16px rgba(212, 75, 134, .18);
+  }
+  .btn:active,
+  .chip-btn:active,
+  .iconbtn:active,
+  .mobilebar button:active {
+    transform: scale(0.96);
+  }
+  .mobilebar {
+    border-top: 1px dashed rgba(226, 179, 200, .85);
+    border-radius: 22px 22px 0 0;
+  }
+  .mobilebar button.active {
+    background: linear-gradient(180deg, #ffe7f1 0%, #ffdbe9 100%);
+    box-shadow: inset 0 0 0 1px rgba(228, 162, 192, .55);
+  }
+  .mobilebar button.active span {
+    transform: scale(1.1);
+    transition: transform .18s cubic-bezier(.22, .61, .36, 1);
+  }
+  .friday-voice-bar {
+    justify-content: center;
+    background: linear-gradient(135deg, #fff6fa 0%, #fffaf7 100%);
+    border: 1px solid #f0d3e1;
+    padding: 8px;
+  }
+  .friday-voice-bar .btn {
+    flex: 1 1 0;
+    justify-content: center;
+    border-radius: 999px;
+    font-size: 12px;
+  }
+  .friday-fab {
+    background: linear-gradient(135deg, #e76aa0 0%, #cc447c 100%);
+    border-color: #bd3b72;
+    box-shadow: 0 8px 22px rgba(204, 68, 124, .32);
+  }
+  .shelf-tab {
+    border-radius: 999px;
+    box-shadow: 0 3px 10px rgba(169, 54, 102, .08);
+  }
+  .modal::before {
+    background: rgba(216, 114, 158, .38);
+  }
+  .friday-msg-assistant {
+    background: #fff9fc;
+    border-color: #f1d9e5;
+  }
+  .companion-quick-taps .btn {
+    border-radius: 16px;
+    box-shadow: 0 4px 12px rgba(196, 84, 134, .08);
+  }
+  .home-mini-keepsakes .card,
+  .mini-keepsake-card {
+    border-radius: 18px;
+  }
+}
+
+/* ===== Pass 18: Final Redmi 13 Tap-Target & 4-Icon Bottom Nav Polish ===== */
+:is(button, a, input, select, textarea, label.btn):focus-visible {
+  outline: 2px solid var(--rose);
+  outline-offset: 2px;
+}
+
+@keyframes navActivePulse {
+  0%, 100% { transform: scale(1.06); opacity: 1; }
+  50% { transform: scale(1.16); opacity: .9; }
+}
+
+@media (max-width: 900px) {
+  .mobilebar {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 8px;
+    padding: 7px 10px calc(7px + env(safe-area-inset-bottom));
+    align-items: stretch;
+  }
+  .mobilebar button {
+    width: 100%;
+    min-width: 0;
+    min-height: 54px;
+    padding: 6px 8px;
+    gap: 4px;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: .01em;
+    border-radius: 16px;
+  }
+  .mobilebar button span {
+    font-size: 19px;
+    line-height: 1.05;
+    display: inline-block;
+  }
+  .mobilebar button.active span {
+    animation: navActivePulse 2.8s ease-in-out infinite;
+  }
+  .mobilehead-actions .iconbtn {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 8px;
+    font-size: 18px;
+  }
+  .mobile-drawer-grid {
+    gap: 10px;
+  }
+  .mobile-drawer-grid button {
+    min-height: 54px;
+    padding: 12px 14px;
+    font-size: 13.5px;
+    border-radius: 16px;
+  }
+
+  /* Universal >= 44px tap targets across mobile viewports (zero mis-taps on Redmi 13) */
+  .btn,
+  .btn.small,
+  .chip-btn,
+  .seg-btn,
+  .iconbtn,
+  .textaction,
+  .shelf-tab,
+  .friday-mini-act,
+  .friday-smart-chip,
+  .friday-prompt-btn,
+  .friday-composer-tools .btn,
+  .friday-voice-bar .btn,
+  .friday-head-actions .btn.small,
+  .friday-threads-bar #fridayNewThreadBtn,
+  .friday-persona-row .chip-btn,
+  .thread-pill-btn,
+  .thread-pill-del,
+  .prayer-bell-btn,
+  .companion-habit-btn,
+  .tasbih-tap-btn,
+  .quran-controls .btn,
+  .quran-page-input,
+  .quran-goal-select,
+  .friday-call-controls .btn {
+    min-height: 44px;
+    padding-top: 8px;
+    padding-bottom: 8px;
+  }
+  .iconbtn,
+  .prayer-bell-btn,
+  .thread-pill-del {
+    min-width: 44px;
+  }
+  .friday-composer-submit .voice-btn,
+  .friday-composer-submit .btn.primary {
+    min-height: 46px;
+  }
+  .friday-composer-submit .voice-btn {
+    min-width: 46px;
+  }
+  .friday-prompt-btn {
+    padding: 10px 12px;
+    font-size: 12.5px;
+  }
+  .friday-composer-tools .btn {
+    padding-left: 13px;
+    padding-right: 13px;
+    font-size: 12.5px;
+  }
+  .chip-btn,
+  .seg-btn,
+  .shelf-tab {
+    padding-left: 14px;
+    padding-right: 14px;
+  }
+  .btn.small {
+    padding-left: 13px;
+    padding-right: 13px;
+  }
+  .textaction {
+    display: inline-flex;
+    align-items: center;
+    padding-left: 8px;
+    padding-right: 8px;
+  }
+  input.check {
+    width: 24px;
+    height: 24px;
+    flex: none;
+  }
+  .taskrow,
+  .milestone-row,
+  .prayer-row,
+  .alarm-row {
+    min-height: 48px;
+    gap: 10px;
+  }
+  .friday-messages {
+    padding-bottom: 14px;
+  }
+  .main {
+    padding-bottom: calc(112px + env(safe-area-inset-bottom));
+  }
+  .friday-fab {
+    bottom: calc(80px + env(safe-area-inset-bottom));
+    min-height: 48px;
+    padding: 0 18px;
+  }
+  .friday-quick-drawer {
+    bottom: calc(82px + env(safe-area-inset-bottom));
+  }
+  .toast {
+    bottom: calc(88px + env(safe-area-inset-bottom));
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: .01ms !important;
@@ -3799,3 +5606,127 @@ html[data-theme="matcha"] body {
     scroll-behavior: auto !important;
   }
 }
+
+/* ===== Pass 20: Layering fixes, custom confirm dialog, call controls & PWA install CTA ===== */
+.modalback {
+  z-index: 1100;
+}
+.toast {
+  z-index: 1850;
+}
+.confirm-modalback {
+  z-index: 1750;
+}
+.confirm-modal {
+  width: min(420px, 100%);
+}
+.confirm-message {
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 13.5px;
+  line-height: 1.6;
+  white-space: pre-line;
+}
+.friday-call-mute.is-muted {
+  background: #fde8ef;
+  color: #a93666;
+  border-color: #e6acc3;
+}
+.friday-call-text-form {
+  width: 100%;
+  max-width: 440px;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.friday-call-text-form .field {
+  flex: 1;
+  background: rgba(255, 255, 255, .92);
+  min-height: 44px;
+}
+.friday-call-text-form .btn {
+  min-height: 44px;
+  flex: none;
+}
+.install-app-cta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 14px;
+  margin-bottom: 12px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #fff4f8, #fffaf6);
+  border: 1px solid var(--rose-border);
+}
+.install-app-cta-copy {
+  display: grid;
+  gap: 2px;
+  flex: 1;
+  min-width: 210px;
+}
+.install-app-cta-copy strong {
+  font-size: 13.5px;
+  color: var(--ink);
+}
+.install-app-cta-copy span {
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.45;
+}
+.friday-nudge-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 11px 14px;
+  margin: 0 0 14px;
+  border-radius: 14px;
+  border: 1px solid var(--rose-border);
+  background: linear-gradient(135deg, #fff5f9, #fffdf9);
+  box-shadow: 0 6px 16px rgba(173, 52, 102, 0.07);
+}
+.friday-nudge-copy {
+  flex: 1;
+  min-width: 210px;
+  display: grid;
+  gap: 2px;
+}
+.friday-nudge-kicker {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--deep-rose);
+}
+.friday-nudge-copy p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--ink);
+}
+.friday-nudge-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.friday-nudge-close {
+  width: 36px;
+  min-width: 36px;
+  height: 36px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: #fff;
+  color: var(--muted);
+  font-size: 16px;
+  line-height: 1;
+}
+.friday-nudge-close:hover {
+  border-color: var(--rose-border);
+  color: var(--deep-rose);
+}
+
+

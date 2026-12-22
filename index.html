@@ -4,6 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#FFF0F6">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="DIARY75">
 <meta name="description" content="A calm personal planner, stationery journal and weekly spread, wherever your day takes you.">
 <meta property="og:title" content="DIARY75 · Personal Stationery &amp; Journal">
 <meta property="og:description" content="A calm personal planner, stationery journal and weekly spread, wherever your day takes you.">
@@ -92,9 +96,9 @@ button{cursor:pointer;min-height:44px}
 .metric{font:600 26px 'Playfair Display',serif;color:var(--rose);font-variant-numeric:tabular-nums}
 .toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .mobilehead{display:none}
-.toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:#34242f;color:#fff;padding:12px 18px;border-radius:14px;font-size:12.5px;opacity:0;pointer-events:none;transition:opacity .2s ease;z-index:30;max-width:calc(100vw - 32px);text-align:center}
+.toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:#34242f;color:#fff;padding:12px 18px;border-radius:14px;font-size:12.5px;opacity:0;pointer-events:none;transition:opacity .2s ease;z-index:1850;max-width:calc(100vw - 32px);text-align:center}
 .toast.show{opacity:1}
-.modalback{position:fixed;inset:0;background:rgba(46,29,40,.42);display:none;align-items:center;justify-content:center;padding:16px;z-index:25}
+.modalback{position:fixed;inset:0;background:rgba(46,29,40,.42);display:none;align-items:center;justify-content:center;padding:16px;z-index:1100}
 .modalback.show{display:flex}
 .modal{width:min(540px,100%);max-height:90vh;overflow:auto;background:#fffdfb;border-radius:20px;padding:22px;box-shadow:0 24px 70px rgba(48,24,38,.22);border:1px solid var(--line)}
 .modal h3{font:600 24px 'Playfair Display',serif;margin:0}
@@ -145,6 +149,7 @@ button{cursor:pointer;min-height:44px}
       <button data-page="uni"><span class="ico" aria-hidden="true">⌑</span>Uni</button>
       <button data-page="goals"><span class="ico" aria-hidden="true">♡</span>Goals &amp; projects</button>
       <button data-page="workouts"><span class="ico" aria-hidden="true">✿</span>Workouts</button>
+      <button data-page="faith"><span class="ico" aria-hidden="true">☾</span>Faith &amp; Azkar</button>
       <button data-page="resources"><span class="ico" aria-hidden="true">⌁</span>Resources</button>
       <button data-page="friday"><span class="ico" aria-hidden="true">✧</span>FRIDAY</button>
     </nav>
@@ -184,11 +189,19 @@ button{cursor:pointer;min-height:44px}
           <button class="iconbtn" type="button" id="mobileDrawerClose" aria-label="Close menu">✕</button>
         </div>
         <div class="mobile-drawer-grid">
+          <button type="button" data-page="calendar"><span aria-hidden="true">▣</span>Calendar</button>
+          <button type="button" data-page="uni"><span aria-hidden="true">⌑</span>Uni</button>
+          <button type="button" data-page="goals"><span aria-hidden="true">♡</span>Goals</button>
+          <button type="button" data-page="faith"><span aria-hidden="true">☾</span>Faith &amp; Azkar</button>
           <button type="button" data-page="workouts"><span aria-hidden="true">✿</span>Workouts</button>
           <button type="button" data-page="resources"><span aria-hidden="true">⌁</span>Resources</button>
           <button type="button" data-page="settings"><span aria-hidden="true">⚙</span>Settings &amp; backup</button>
         </div>
       </div>
+    </div>
+
+    <div id="offlineStatusBanner" class="offline-banner no-print" role="status" aria-live="polite" hidden>
+      Offline right now — changes save on this device and sync when you reconnect.
     </div>
 
     <header class="topbar">
@@ -215,6 +228,7 @@ button{cursor:pointer;min-height:44px}
       </nav>
 
       <div class="home-spread">
+        <div class="home-main-stack">
         <article class="card journal-cover">
           <div class="washi-tape" aria-hidden="true"></div>
           <div class="ribbon-bookmark" aria-hidden="true"></div>
@@ -233,6 +247,17 @@ button{cursor:pointer;min-height:44px}
             </svg>
           </div>
           <p class="cover-summary" id="homeSummaryLine"></p>
+          <div class="friday-nudge-banner" id="fridayNudgeBanner" hidden role="region" aria-label="FRIDAY smart nudge">
+            <div class="friday-nudge-copy">
+              <span class="friday-nudge-kicker" id="fridayNudgeKicker">FRIDAY heads-up</span>
+              <p id="fridayNudgeText"></p>
+            </div>
+            <div class="friday-nudge-actions">
+              <button type="button" class="btn small primary" id="fridayNudgeAction">Check in</button>
+              <button type="button" class="btn small soft" id="fridayNudgeTriageBtn" hidden>🧹 Weekly triage</button>
+              <button type="button" class="friday-nudge-close" id="fridayNudgeDismiss" aria-label="Dismiss nudge for today">×</button>
+            </div>
+          </div>
           <div class="home-briefing" id="homeBriefingCard" data-home-section="briefing" hidden></div>
 
           <div class="intention-block">
@@ -271,6 +296,7 @@ button{cursor:pointer;min-height:44px}
               <circle cx="17.6" cy="18" r="1.1" fill="#fff" opacity=".75"/>
             </svg>
             <span class="handwritten-note">one small thing at a time <span class="pixel-heart" aria-hidden="true">♥</span></span>
+            <button type="button" class="textaction cover-plan-link no-print" onclick="window.DIARY75Friday?.askGamePlan?.()">Game plan with FRIDAY →</button>
             <button type="button" class="sticker-toggle-btn no-print" id="stickerTrayBtn" onclick="toggleStickerTray()" aria-expanded="false" aria-controls="stickerTray">✧ Stickers</button>
           </div>
           <div class="sticker-tray no-print" id="stickerTray" hidden role="group" aria-label="Pick a stationery sticker">
@@ -278,14 +304,54 @@ button{cursor:pointer;min-height:44px}
             <button type="button" class="sticker-pick" onclick="addHomeSticker('✧')" aria-label="Add sparkle sticker">✧</button>
             <button type="button" class="sticker-pick" onclick="addHomeSticker('✿')" aria-label="Add flower sticker">✿</button>
             <button type="button" class="sticker-pick" onclick="addHomeSticker('🎀')" aria-label="Add bow sticker">🎀</button>
+            <button type="button" class="sticker-pick" onclick="addHomeSticker('🦢')" aria-label="Add swan sticker">🦢</button>
+            <button type="button" class="sticker-pick" onclick="addHomeSticker('🐱')" aria-label="Add sassy cat sticker">🐱</button>
+            <button type="button" class="sticker-pick" onclick="addHomeSticker('🏎️')" aria-label="Add pink coupe sticker">🏎️</button>
+            <button type="button" class="sticker-pick" onclick="addHomeSticker('🌷')" aria-label="Add tulip sticker">🌷</button>
+            <button type="button" class="sticker-pick" onclick="addHomeSticker('🌺')" aria-label="Add hibiscus sticker">🌺</button>
+            <button type="button" class="sticker-pick" onclick="addHomeSticker('🌸')" aria-label="Add lily blossom sticker">🌸</button>
+            <button type="button" class="sticker-pick" onclick="addHomeSticker('💻')" aria-label="Add coding laptop sticker">💻</button>
+            <button type="button" class="sticker-pick" onclick="addHomeSticker('🌙')" aria-label="Add crescent moon sticker">🌙</button>
+            <button type="button" class="sticker-pick" onclick="addHomeSticker('💖')" aria-label="Add sparkling heart sticker">💖</button>
             <button type="button" class="sticker-pick" onclick="addHomeSticker('🍒')" aria-label="Add cherry sticker">🍒</button>
             <button type="button" class="sticker-pick" onclick="addHomeSticker('⭐')" aria-label="Add star sticker">⭐</button>
             <button type="button" class="sticker-pick" onclick="addHomeSticker('☕')" aria-label="Add coffee sticker">☕</button>
             <button type="button" class="sticker-pick" onclick="addHomeSticker('🧸')" aria-label="Add teddy sticker">🧸</button>
+            <button type="button" class="sticker-pick" onclick="addHomeSticker('🦋')" aria-label="Add butterfly sticker">🦋</button>
+            <button type="button" class="sticker-pick" onclick="addHomeSticker('🍓')" aria-label="Add strawberry sticker">🍓</button>
+            <button type="button" class="sticker-pick" onclick="addHomeSticker('🩰')" aria-label="Add ballet shoes sticker">🩰</button>
+            <button type="button" class="sticker-pick" onclick="addHomeSticker('💌')" aria-label="Add love letter sticker">💌</button>
+            <button type="button" class="sticker-pick" onclick="addHomeSticker('🫧')" aria-label="Add bubbles sticker">🫧</button>
+            <button type="button" class="sticker-pick" onclick="addHomeSticker('🎵')" aria-label="Add music note sticker">🎵</button>
+            <button type="button" class="sticker-pick" onclick="addHomeSticker('🫶')" aria-label="Add heart hands sticker">🫶</button>
             <button type="button" class="textaction" onclick="clearHomeStickers()">Clear</button>
           </div>
           <div class="home-stickers-layer" id="homeStickersLayer" aria-label="Placed stickers"></div>
         </article>
+
+        <div class="home-left-pair">
+          <article class="card upcoming-card" data-home-card="upcoming">
+            <div class="cardhead" style="margin-bottom:8px">
+              <h3>Upcoming deadlines</h3>
+              <button class="textaction" type="button" onclick="go('calendar')">Calendar →</button>
+            </div>
+            <div id="upcoming"></div>
+          </article>
+
+          <article class="card memo-note" data-home-card="memo">
+            <div class="memo-tape" aria-hidden="true"></div>
+            <div class="cardhead" style="margin-bottom:6px">
+              <h3>Desk memo</h3>
+              <span class="handwritten-note">little note</span>
+            </div>
+            <textarea class="memo-textarea" id="scratchpadInput" dir="auto" rows="4" maxlength="1000" placeholder="Errands, thoughts, links to remember…"></textarea>
+          </article>
+        </div>
+
+        <section class="home-collage-card home-mini-keepsakes" data-home-card="collage" aria-label="Favorite keepsakes">
+          <div class="home-collage-grid" id="homeCollageGrid"></div>
+        </section>
+        </div>
 
         <div class="home-aside" id="homeAside">
           <article class="card quick-capture-card" data-home-card="quick">
@@ -302,6 +368,17 @@ button{cursor:pointer;min-height:44px}
               <button class="textaction" type="button" onclick="openModal('event', today())">＋ Event</button>
               <button class="textaction" type="button" onclick="openModal('assessment', today())">＋ Uni deadline</button>
               <button class="textaction" type="button" onclick="openModal('journal', today())">＋ Diary page</button>
+            </div>
+          </article>
+
+          <article class="card home-faith-glance" id="homeFaithGlance" data-home-card="faith" role="button" tabindex="0" onclick="go('faith')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();go('faith');}" aria-label="Open Faith and prayer times">
+            <div class="faith-glance-head">
+              <span class="eyebrow">Next prayer</span>
+              <span class="textaction">Faith →</span>
+            </div>
+            <div class="faith-glance-body" id="homeFaithGlanceBody">
+              <strong>Loading prayer times…</strong>
+              <span class="meta-text">Tap to open Athan &amp; Azkar</span>
             </div>
           </article>
 
@@ -344,37 +421,6 @@ button{cursor:pointer;min-height:44px}
               </div>
             </div>
           </article>
-
-          <article class="card upcoming-card" data-home-card="upcoming">
-            <div class="cardhead" style="margin-bottom:8px">
-              <h3>Upcoming deadlines</h3>
-              <button class="textaction" type="button" onclick="go('calendar')">Calendar →</button>
-            </div>
-            <div id="upcoming"></div>
-          </article>
-
-          <article class="card memo-note" data-home-card="memo">
-            <div class="memo-tape" aria-hidden="true"></div>
-            <div class="cardhead" style="margin-bottom:6px">
-              <h3>Desk memo</h3>
-              <span class="handwritten-note">little note</span>
-            </div>
-            <textarea class="memo-textarea" id="scratchpadInput" dir="auto" rows="3" maxlength="1000" placeholder="Errands, thoughts, links to remember…"></textarea>
-          </article>
-
-          <figure class="card keepsake-card keepsake-compact" data-home-card="keepsake">
-            <div class="washi-tape washi-tape-leopard" aria-hidden="true"></div>
-            <div class="keepsake-frame">
-              <img id="keepsakeImg" src="./assets/pink-porsche.jpg" alt="Pastel blush pink Porsche coupe illustration beside cherry blossoms on warm cream paper" loading="lazy">
-            </div>
-            <figcaption class="keepsake-caption">
-              <span class="handwritten-note" id="keepsakeCaption">soft life &amp; big dreams</span>
-              <span class="keepsake-right">
-                <span class="keepsake-code" id="keepsakeCode">NO. 075</span>
-                <button type="button" class="textaction keepsake-edit-btn" onclick="openKeepsakeModal()" aria-label="Customize cover keepsake">✎</button>
-              </span>
-            </figcaption>
-          </figure>
         </div>
       </div>
 
@@ -567,14 +613,20 @@ button{cursor:pointer;min-height:44px}
       </div>
       <div class="uni-tabs no-print" role="tablist" aria-label="Uni workspace tabs">
         <button type="button" class="chip-btn active" role="tab" aria-selected="true" data-uni-tab="assessments" onclick="switchUniTab('assessments')">Assessments</button>
-        <button type="button" class="chip-btn" role="tab" aria-selected="false" data-uni-tab="timetable" onclick="switchUniTab('timetable')">Class timetable</button>
-        <button type="button" class="chip-btn" role="tab" aria-selected="false" data-uni-tab="subjects" onclick="switchUniTab('subjects')">Subject folders</button>
-        <button type="button" class="chip-btn" role="tab" aria-selected="false" data-uni-tab="decks" onclick="switchUniTab('decks')">Study decks</button>
+        <div class="uni-more-wrap">
+          <button type="button" class="chip-btn" id="uniMoreBtn" aria-expanded="false" aria-controls="uniMoreMenu" onclick="toggleUniMoreMenu()">More ▾</button>
+          <div class="uni-more-menu" id="uniMoreMenu" hidden role="menu" aria-label="More Uni views">
+            <button type="button" role="menuitem" data-uni-tab="timetable" onclick="switchUniTab('timetable')">Class timetable</button>
+            <button type="button" role="menuitem" data-uni-tab="subjects" onclick="switchUniTab('subjects')">Subject folders</button>
+            <button type="button" role="menuitem" data-uni-tab="decks" onclick="switchUniTab('decks')">Study decks</button>
+          </div>
+        </div>
       </div>
       <div id="uniAssessmentsPanel">
         <div id="uniCountdown"></div>
         <div class="grid cols3" id="uniStats"></div>
         <div id="uniGradeSummary"></div>
+        <div id="uniTargetGpaCard"></div>
         <div class="card" style="margin-top:16px">
           <div class="cardhead">
             <h3>Assessments &amp; deadlines</h3>
@@ -657,6 +709,15 @@ button{cursor:pointer;min-height:44px}
         <button type="button" class="chip-btn" role="tab" aria-selected="false" data-goals-tab="vision" onclick="switchGoalsTab('vision')">Vision board</button>
       </div>
       <div id="goalsMainPanel">
+        <div class="goals-toolbar no-print" role="toolbar" aria-label="Goal focus filters">
+          <div class="goals-filter-pills" role="group" aria-label="Filter goals">
+            <button type="button" class="chip-btn active" data-goals-filter="focus" onclick="setGoalsFilter('focus')">Top 3 focus</button>
+            <button type="button" class="chip-btn" data-goals-filter="active" onclick="setGoalsFilter('active')">Active</button>
+            <button type="button" class="chip-btn" data-goals-filter="paused" onclick="setGoalsFilter('paused')">Paused</button>
+            <button type="button" class="chip-btn" data-goals-filter="all" onclick="setGoalsFilter('all')">All</button>
+          </div>
+          <button type="button" class="btn small soft" id="pauseRestGoalsBtn" onclick="pauseRestGoals()">Pause rest (keep top 3)</button>
+        </div>
         <div class="grid cols2" id="goalGrid"></div>
       </div>
       <div id="visionBoardPanel" hidden>
@@ -697,7 +758,7 @@ button{cursor:pointer;min-height:44px}
       <div class="card workout-routine-card" style="margin-bottom:16px">
         <div class="cardhead" style="margin-bottom:8px">
           <h3>This week's rhythm</h3>
-          <span class="handwritten-note">move at your pace</span>
+          <span class="handwritten-note" id="workoutStreakLine">move at your pace</span>
         </div>
         <div class="routine-week" id="workoutRoutine"></div>
         <div class="prompt-chips" style="margin-top:12px" aria-label="Quick workout templates">
@@ -705,6 +766,26 @@ button{cursor:pointer;min-height:44px}
           <button type="button" class="chip-btn" onclick="quickLogWorkout('Hot girl walk','Walk',40)">＋ Walk · 40m</button>
           <button type="button" class="chip-btn" onclick="quickLogWorkout('Strength session','Strength',45)">＋ Strength · 45m</button>
           <button type="button" class="chip-btn" onclick="quickLogWorkout('Gentle stretch','Stretching',15)">＋ Stretch · 15m</button>
+        </div>
+      </div>
+      <div class="card workout-timer-card" id="workoutTimerCard" style="margin-bottom:16px">
+        <div class="cardhead" style="margin-bottom:8px">
+          <h3>Workout timer</h3>
+          <span class="sub" id="workoutTimerStatus">Ready when you are</span>
+        </div>
+        <div class="workout-timer-body">
+          <div class="workout-timer-display" id="workoutTimerDisplay" aria-live="off">20:00</div>
+          <div class="workout-timer-presets" role="group" aria-label="Timer duration presets">
+            <button type="button" class="chip-btn" data-wt-min="10" onclick="setWorkoutTimer(10)">10m</button>
+            <button type="button" class="chip-btn" data-wt-min="15" onclick="setWorkoutTimer(15)">15m</button>
+            <button type="button" class="chip-btn active" data-wt-min="20" onclick="setWorkoutTimer(20)">20m</button>
+            <button type="button" class="chip-btn" data-wt-min="30" onclick="setWorkoutTimer(30)">30m</button>
+          </div>
+          <div class="workout-timer-actions">
+            <button type="button" class="btn primary" id="workoutTimerStartBtn" onclick="toggleWorkoutTimer()">▶ Start</button>
+            <button class="btn soft" type="button" onclick="resetWorkoutTimer()">↺ Reset</button>
+            <button type="button" class="btn soft" id="workoutLogTimerBtn" onclick="logTimedWorkout()">✓ Log finished workout</button>
+          </div>
         </div>
       </div>
       <div class="grid cols3" id="workoutStats"></div>
@@ -721,7 +802,14 @@ button{cursor:pointer;min-height:44px}
           <h2>Resources <em class="script-inline">reading shelf</em></h2>
           <p>Save, pin, tag by subject, and track reading progress across all your references.</p>
         </div>
-        <button class="btn primary" type="button" onclick="openModal('resource')">＋ Add resource</button>
+        <div class="toolbar">
+          <label class="btn soft" for="resDeviceUpload" title="Upload and analyze a file from this device">＋ File</label>
+          <input id="resDeviceUpload" type="file" accept="*/*" hidden>
+          <label class="btn soft" for="resCameraUpload" title="Snap notes or a handout with your camera">◎ Camera</label>
+          <input id="resCameraUpload" type="file" accept="image/*" capture="environment" hidden>
+          <button class="btn soft" id="resDrivePickBtn" type="button" title="Import and organize a file from Google Drive">⌁ Drive</button>
+          <button class="btn primary" type="button" onclick="openModal('resource')">＋ Link / note</button>
+        </div>
       </div>
       <div class="card">
         <div class="cardhead">
@@ -759,7 +847,6 @@ button{cursor:pointer;min-height:44px}
         <div>
           <div class="eyebrow">Your sharp, human companion</div>
           <h2>FRIDAY <span style="color:var(--rose)">✧</span></h2>
-          <p>Honest opinions, real talk, and zero generic fluff—she reads your whole planner and asks before touching anything.</p>
         </div>
       </div>
       <div class="card friday-auth-gate" id="fridayAuthGate">
@@ -783,8 +870,7 @@ button{cursor:pointer;min-height:44px}
             <span class="friday-mode-text" id="fridayModeStatus">Checking FRIDAY connection…</span>
             <div class="friday-head-actions">
               <button class="btn small soft friday-speak-btn" id="fridaySpeakToggle" type="button" aria-pressed="false" title="Read FRIDAY replies aloud">🔈 Speak</button>
-              <button class="textaction" id="fridaySyncNowBtn" type="button" title="Sync chats &amp; memories across devices">Sync now</button>
-              <button class="textaction" type="button" onclick="go('settings')">Connection</button>
+              <button class="textaction" id="fridaySyncNowBtn" type="button" title="Sync chats &amp; memories across devices">Sync</button>
             </div>
           </div>
           <div class="friday-threads-bar" aria-label="Saved chat threads">
@@ -798,30 +884,35 @@ button{cursor:pointer;min-height:44px}
             <button type="button" class="chip-btn" data-friday-mode="direct">Real talk</button>
           </div>
           <div class="friday-voice-bar" aria-label="FRIDAY voice and wake word">
-            <select class="field friday-voice-select" id="fridayVoiceSelect" aria-label="FRIDAY voice">
-              <option value="Zephyr">Zephyr · Airy &amp; Sassy UK</option>
-              <option value="Kore">Kore · Warm Bestie UK</option>
-              <option value="Luna">Luna · Smooth Melodic</option>
-            </select>
+            <button type="button" class="btn small primary" id="fridayCallBtn" title="Open calm full-screen voice call with FRIDAY">📞 Call</button>
             <button type="button" class="btn small soft friday-wake-btn" id="fridayWakeToggle" aria-pressed="false" title="Listen for &quot;Hey FRIDAY&quot; or &quot;Hey FRIDAY, wake up&quot;">🎙️ Hey FRIDAY</button>
-            <button type="button" class="btn small soft friday-talk-btn" id="fridayVoiceLoopBtn" aria-pressed="false" title="Have a continuous spoken conversation with FRIDAY">💬 Talk to me</button>
+            <button type="button" class="btn small soft friday-talk-btn" id="fridayVoiceLoopBtn" aria-pressed="false" title="Have a continuous spoken conversation with FRIDAY">💬 Talk</button>
             <button type="button" class="btn small primary" id="fridayWakeArmBtn" hidden>Tap to arm mic</button>
-            <span class="friday-wake-status" id="fridayWakeStatus">Say “Hey FRIDAY” or “Hey FRIDAY, wake up” when armed</span>
+            <span class="friday-wake-status" id="fridayWakeStatus" hidden></span>
           </div>
           <div id="fridayMessages" class="friday-messages" aria-live="polite">
             <div class="friday-msg friday-msg-assistant">
               <strong>FRIDAY</strong>
-              <p>Hey, it's me. Tell me what's actually on your plate today—or drop in a syllabus PDF or messy brain dump—and I'll give you my honest take before we touch a single box.</p>
+              <p>Hey darling, it's me. English, عربي, or Franco-Arab—drop whatever's on your mind, snap a photo of your notes, or throw a Drive file at me and I'll sort it out with you.</p>
             </div>
           </div>
+          <div id="fridaySmartSuggestions" class="friday-smart-suggestions" role="group" aria-label="Smart suggestions right now"></div>
           <div id="fridayAttachmentChip" class="friday-attachment-chip" hidden></div>
           <form id="fridayForm" class="quickform friday-composer">
-            <textarea class="field" id="fridayPrompt" dir="auto" rows="2" maxlength="4000" placeholder="Ask naturally, upload a syllabus PDF / photo of notes, or use voice…"></textarea>
+            <textarea class="field" id="fridayPrompt" dir="auto" rows="2" maxlength="4000" placeholder="Ask in English, Arabic, or Franco-Arab…"></textarea>
             <div class="friday-composer-btns">
-              <label class="btn soft" for="fridayFileInput" title="Upload syllabus PDF or study notes photo">＋ File</label>
-              <input id="fridayFileInput" type="file" accept="application/pdf,image/*,.txt,.md" hidden>
-              <button class="btn soft voice-btn" id="fridayVoiceBtn" type="button" aria-label="Voice dictation" aria-pressed="false" title="Speak your message">◉ Mic</button>
-              <button class="btn primary" id="fridaySend" type="submit">Send</button>
+              <div class="friday-composer-tools">
+                <label class="btn soft" for="fridayFileInput" title="Upload PDF, image, audio, code, or any document">＋ File</label>
+                <input id="fridayFileInput" type="file" accept="*/*" hidden>
+                <label class="btn soft" for="fridayCameraInput" title="Attach a photo using your camera">◎ Cam</label>
+                <input id="fridayCameraInput" type="file" accept="image/*" capture="environment" hidden>
+                <button class="btn soft" id="fridayDrivePickBtn" type="button" title="Attach a file from Google Drive">⌁ Drive</button>
+                <button class="btn soft" id="fridayWebSearchBtn" type="button" title="Search the live web with cited sources">⊕ Web</button>
+              </div>
+              <div class="friday-composer-submit">
+                <button class="btn soft voice-btn" id="fridayVoiceBtn" type="button" aria-label="Voice dictation" aria-pressed="false" title="Speak your message">◉</button>
+                <button class="btn primary" id="fridaySend" type="submit">Send</button>
+              </div>
             </div>
           </form>
           <div id="fridayProposal" hidden class="proposal-box">
@@ -838,11 +929,10 @@ button{cursor:pointer;min-height:44px}
               <button class="btn soft" id="fridayCancel" type="button">Cancel</button>
             </div>
           </div>
-          <div class="toolbar" style="margin-top:14px">
-            <button class="btn soft" id="fridayUndo" type="button" disabled>↶ Undo last FRIDAY change</button>
+          <div class="toolbar" style="margin-top:12px">
+            <button class="btn soft" id="fridayUndo" type="button" disabled>↶ Undo</button>
             <button class="btn soft" id="fridayClear" type="button">Clear thread</button>
           </div>
-          <p class="sub" style="margin-top:10px">Threads &amp; unified memory sync with your cloud account when signed in. Planner changes always require your approval.</p>
         </article>
 
         <aside class="friday-side">
@@ -880,15 +970,32 @@ button{cursor:pointer;min-height:44px}
               <h3>Quick asks</h3>
               <span class="sub" style="margin:0">Tap to ask</span>
             </div>
-            <div class="friday-prompt-list">
-              <button type="button" class="friday-prompt-btn" data-friday-prompt="Extract all dated Uni exams, assignments and deadlines with weights from my uploaded syllabus PDF or photo">Extract syllabus deadlines</button>
-              <button type="button" class="friday-prompt-btn" data-friday-prompt="Quiz me with 5 study questions and answers based on my uploaded notes">Quiz me on uploaded notes</button>
-              <button type="button" class="friday-prompt-btn" data-friday-prompt="Help me organise my week and spot overloaded days">Organise my week</button>
-              <button type="button" class="friday-prompt-btn" data-friday-prompt="Analyse my 7-day completion, mood, focus and Uni deadlines — what's my smartest move right now?">Smart decision check-in</button>
-              <button type="button" class="friday-prompt-btn" data-friday-prompt="I have assignments due. Help me decide what to work on first">Prioritise my deadlines</button>
-              <button type="button" class="friday-prompt-btn" data-friday-prompt="I haven't made progress on my goals. Help me get back on track">Break down a goal into steps</button>
-              <button type="button" class="friday-prompt-btn" data-friday-prompt="Help me reflect on my week gently">Reflect on my week</button>
-              <button type="button" class="friday-prompt-btn" data-friday-prompt="Tidy my overdue tasks to today">Move overdue tasks to today</button>
+            <div class="friday-prompt-group">
+              <div class="friday-prompt-cat">Plan &amp; rescue</div>
+              <div class="friday-prompt-list">
+                <button type="button" class="btn small primary" id="fridayTriageBtn">🧹 1-tap Weekly triage</button>
+                <button type="button" class="friday-prompt-btn" data-friday-prompt="Give me a crisp morning briefing: top 3 priorities today, overdue triage, next prayer buffer, and one gentle win.">Morning briefing</button>
+                <button type="button" class="friday-prompt-btn" data-friday-prompt="Help me organise my week and spot overloaded days">Organise my week</button>
+                <button type="button" class="friday-prompt-btn" data-friday-prompt="Tidy my overdue tasks to today and drop low-impact noise">Triage overdue</button>
+                <button type="button" class="friday-prompt-btn" data-friday-prompt="I haven't made progress on my goals. Pick 1 stalled goal and break it into 3 tiny steps this week.">Unfreeze a goal</button>
+              </div>
+            </div>
+            <div class="friday-prompt-group">
+              <div class="friday-prompt-cat">Uni &amp; files</div>
+              <div class="friday-prompt-list">
+                <button type="button" class="friday-prompt-btn" data-friday-prompt="Extract all dated Uni exams, assignments and deadlines with weights from my uploaded syllabus PDF or photo">Syllabus deadlines</button>
+                <button type="button" class="friday-prompt-btn" data-friday-prompt="Quiz me with 5 study questions and answers based on my uploaded notes">Quiz my notes</button>
+                <button type="button" class="friday-prompt-btn" data-friday-prompt="I have assignments due. Help me decide what to work on first by weight and effort">Prioritise exams</button>
+                <button type="button" class="friday-prompt-btn" data-friday-prompt="Analyse my 7-day completion, mood, focus and Uni deadlines — what's my smartest move right now?">Smart decision</button>
+              </div>
+            </div>
+            <div class="friday-prompt-group">
+              <div class="friday-prompt-cat">Life, faith &amp; language</div>
+              <div class="friday-prompt-list">
+                <button type="button" class="friday-prompt-btn" data-friday-prompt="Schedule a calm 20-minute workout today that respects my prayer times and add a reminder alarm">Workout + alarm</button>
+                <button type="button" class="friday-prompt-btn" data-friday-prompt="Help me reflect on my week gently and notice one pattern">Gentle reflection</button>
+                <button type="button" class="friday-prompt-btn" data-friday-prompt="Hey FRIDAY, 3amla eh? Check on my week in Franco-Arab and tell me honestly what to focus on.">Franco check-in</button>
+              </div>
             </div>
           </article>
         </aside>
@@ -900,7 +1007,6 @@ button{cursor:pointer;min-height:44px}
         <div>
           <div class="eyebrow">Make it yours</div>
           <h2>Settings &amp; backup</h2>
-          <p>Your information stays in this browser unless you export it or sign in to cloud sync.</p>
         </div>
       </div>
       <div class="grid cols2">
@@ -951,30 +1057,33 @@ button{cursor:pointer;min-height:44px}
         </div>
         <div class="card">
           <h3>Data &amp; privacy</h3>
-          <p class="sub" style="line-height:1.7">DIARY75 saves your entries locally on this device using browser storage. Export a backup regularly. Clearing browser data may erase your planner.</p>
-          <div class="toolbar" style="margin-top:17px">
+          <p class="sub" style="line-height:1.7">DIARY75 keeps your entries saved locally on this device and syncs privately when signed in.</p>
+          <div class="toolbar" style="margin-top:14px">
             <button class="btn primary" type="button" onclick="exportData()">↓ Export backup</button>
             <label class="btn soft" for="importFile" style="cursor:pointer;min-height:44px">↑ Import backup</label>
             <input type="file" id="importFile" accept="application/json" hidden>
           </div>
-          <div class="pin-settings-box">
-            <strong>Journal PIN lock</strong>
-            <div class="sub" id="journalPinStatus">No PIN set — Journal opens immediately.</div>
-            <div class="toolbar" style="margin-top:8px">
-              <input class="field lock-pin-input" id="newJournalPin" type="password" inputmode="numeric" pattern="[0-9]{4,6}" maxlength="6" placeholder="4–6 digits" aria-label="New Journal PIN">
-              <button class="btn small soft" id="setJournalPinBtn" type="button" onclick="setupJournalPin()">Set PIN</button>
-              <button class="btn small soft" id="removeJournalPinBtn" type="button" hidden onclick="removeJournalPin()">Remove</button>
+          <details class="settings-drawer">
+            <summary>Privacy, PIN lock &amp; reminders</summary>
+            <div class="pin-settings-box">
+              <strong>Journal PIN lock</strong>
+              <div class="sub" id="journalPinStatus">No PIN set — Journal opens immediately.</div>
+              <div class="toolbar" style="margin-top:8px">
+                <input class="field lock-pin-input" id="newJournalPin" type="password" inputmode="numeric" pattern="[0-9]{4,6}" maxlength="6" placeholder="4–6 digits" aria-label="New Journal PIN">
+                <button class="btn small soft" id="setJournalPinBtn" type="button" onclick="setupJournalPin()">Set PIN</button>
+                <button class="btn small soft" id="removeJournalPinBtn" type="button" hidden onclick="removeJournalPin()">Remove</button>
+              </div>
             </div>
-          </div>
-          <div class="pin-settings-box">
-            <strong>Browser deadline &amp; event reminders</strong>
-            <div class="sub" id="remindersStatus">Off — turn on gentle browser notifications 15 min before timed events and on Uni deadline days.</div>
-            <div class="toolbar" style="margin-top:8px">
-              <button class="btn small soft" id="remindersToggleBtn" type="button" onclick="toggleBrowserReminders()">Enable reminders</button>
-              <button class="btn small soft" type="button" onclick="testReminderNotification()">Send test alert</button>
+            <div class="pin-settings-box">
+              <strong>Browser deadline &amp; event reminders</strong>
+              <div class="sub" id="remindersStatus">Off — turn on gentle browser notifications 15 min before timed events and on Uni deadline days.</div>
+              <div class="toolbar" style="margin-top:8px">
+                <button class="btn small soft" id="remindersToggleBtn" type="button" onclick="toggleBrowserReminders()">Enable reminders</button>
+                <button class="btn small soft" type="button" onclick="testReminderNotification()">Send test alert</button>
+              </div>
             </div>
-          </div>
-          <button class="btn soft" type="button" style="margin-top:12px" onclick="resetData()">Reset all planner data</button>
+            <button class="btn soft" type="button" style="margin-top:12px" onclick="resetData()">Reset all planner data</button>
+          </details>
         </div>
         <div class="card">
           <h3>Appearance</h3>
@@ -991,36 +1100,328 @@ button{cursor:pointer;min-height:44px}
             <button class="btn soft" type="button" onclick="setAccent('#498467')">Sage</button>
           </div>
           <div class="paper-controls">
-            <label class="sub paper-label">Canvas paper pattern</label>
+            <label class="sub paper-label">Paper pattern</label>
             <div class="segmented" role="group" aria-label="Paper pattern">
               <button type="button" class="seg-btn active" data-paper-pattern-btn="grid">Grid</button>
               <button type="button" class="seg-btn" data-paper-pattern-btn="dots">Dots</button>
               <button type="button" class="seg-btn" data-paper-pattern-btn="lines">Lines</button>
               <button type="button" class="seg-btn" data-paper-pattern-btn="blank">Blank</button>
             </div>
-            <div class="paper-slider-row">
-              <label class="sub" for="paperSizeInput">Grid spacing <strong id="paperSizeValue">24px</strong></label>
-              <input class="paper-slider" id="paperSizeInput" type="range" min="16" max="40" step="2" value="24">
-            </div>
-            <div class="paper-slider-row">
-              <label class="sub" for="paperOpacityInput">Line subtlety <strong id="paperOpacityValue">55%</strong></label>
-              <input class="paper-slider" id="paperOpacityInput" type="range" min="0" max="100" step="5" value="55">
-            </div>
           </div>
           <p class="sub" style="margin-top:16px">DIARY75 · Personal stationery &amp; journal edition</p>
         </div>
+        <div class="card">
+          <h3>Device layout &amp; Companion Mode</h3>
+          <p class="sub" style="line-height:1.65">Phones like your Redmi 13 automatically open in simplified <strong>Companion Mode</strong> (Quick Capture, Faith &amp; Athan, Habits, Mood, Workout Alarms, and FRIDAY upcoming). Laptops open the full studio.</p>
+          <label class="sub" for="deviceModeSelect" style="display:block;margin-top:10px">Layout on this device</label>
+          <select class="field" id="deviceModeSelect" style="margin-top:4px">
+            <option value="auto">Automatic (Companion on phone, Full on laptop)</option>
+            <option value="companion">Always Companion Mode (simplified tracker)</option>
+            <option value="full">Always Full DIARY75 Studio</option>
+          </select>
+        </div>
+        <div class="card install-guide-card" style="grid-column:1/-1">
+          <div class="cardhead">
+            <div>
+              <h3>Step-by-step installation guide</h3>
+              <div class="taskmeta">Install DIARY75 cleanly on both your Redmi 13 phone and your laptop</div>
+            </div>
+            <div class="segmented" role="group" aria-label="Installation platform">
+              <button type="button" class="seg-btn active" data-install-tab="phone">Redmi 13 (Android)</button>
+              <button type="button" class="seg-btn" data-install-tab="laptop">Laptop (Chrome / Edge)</button>
+            </div>
+          </div>
+          <div class="install-app-cta" id="installAppBanner">
+            <div class="install-app-cta-copy">
+              <strong id="installAppTitle">Install DIARY75 on this device</strong>
+              <span id="installAppHint">Add DIARY75 to your Home screen or Desktop for full-screen voice calls and offline access.</span>
+            </div>
+            <button type="button" class="btn primary" id="installAppBtn" hidden>📲 Install DIARY75 App</button>
+          </div>
+          <div class="install-panel" data-install-panel="phone">
+            <label class="install-step"><input type="checkbox" data-install-check="p1"> <span><strong>1. Open in Google Chrome</strong> on your Redmi 13 and sign in with the exact same Google account used on your laptop so live sync stays connected.</span></label>
+            <label class="install-step"><input type="checkbox" data-install-check="p2"> <span><strong>2. Install as an app:</strong> Tap the <strong>⋮ menu</strong> (top-right) → <strong>Add to Home screen</strong> → <strong>Install</strong>. The blush DIARY75 icon appears on your home screen.</span></label>
+            <label class="install-step"><input type="checkbox" data-install-check="p3"> <span><strong>3. Allow notifications &amp; microphone:</strong> Tap the lock/site icon next to the URL → allow <strong>Notifications</strong> (for reminders) and <strong>Microphone</strong> (for “Hey FRIDAY” voice).</span></label>
+            <label class="install-step"><input type="checkbox" data-install-check="p4"> <span><strong>4. HyperOS / MIUI battery setup:</strong> Long-press the installed DIARY75 / Chrome icon → <strong>App info → Battery saver → No restrictions</strong>, and turn on <strong>Autostart</strong> if shown.</span></label>
+            <label class="install-step"><input type="checkbox" data-install-check="p5"> <span><strong>5. Add your Madina Athan MP3:</strong> Open the <strong>Faith</strong> tab → upload your favorite Madina Athan MP3 once so it plays offline on your phone.</span></label>
+            <p class="sub" style="margin-top:10px"><strong>Honest Android note:</strong> Web apps cannot override Android Doze / lock-screen like the native Clock app. Prayer &amp; workout reminders play your Madina Athan reliably while the app is open or recently active; for critical wake-ups like Fajr, keep a backup alarm in your Redmi Clock app too.</p>
+          </div>
+          <div class="install-panel" data-install-panel="laptop" hidden>
+            <label class="install-step"><input type="checkbox" data-install-check="l1"> <span><strong>1. Open in Chrome or Edge</strong> on your laptop and sign in with your Google account.</span></label>
+            <label class="install-step"><input type="checkbox" data-install-check="l2"> <span><strong>2. Install desktop app:</strong> Click the <strong>Install icon</strong> (monitor with arrow) on the right side of the address bar → click <strong>Install</strong>. DIARY75 launches in its own calm window.</span></label>
+            <label class="install-step"><input type="checkbox" data-install-check="l3"> <span><strong>3. Enable Google Drive &amp; Calendar:</strong> In Settings → Cloud sync, click <strong>Connect Google</strong> so Drive file imports and Calendar conflict checks stay ready.</span></label>
+            <label class="install-step"><input type="checkbox" data-install-check="l4"> <span><strong>4. Test FRIDAY voice &amp; sync:</strong> Open <strong>FRIDAY</strong>, tap <strong>Hey FRIDAY</strong> to arm your mic, and confirm any task checked off on your Redmi 13 pops up on your laptop immediately.</span></label>
+            <p class="sub" style="margin-top:10px">If Google Sign-In ever shows <code>auth/unauthorized-domain</code> on a preview link, add that hostname under Firebase Console (project <code>gen-lang-client-0458754000</code>) → Authentication → Settings → Authorized domains.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="page" id="page-companion" aria-label="Redmi 13 Companion Today">
+      <div class="companion-prayer-strip" id="companionPrayerStrip"></div>
+      <div class="companion-quick-taps" role="group" aria-label="One-tap check-ins">
+        <button type="button" class="btn soft" id="compWaterBtn">💧 +1 Water</button>
+        <button type="button" class="btn soft" id="compWorkoutBtn">♡ 20m workout</button>
+        <button type="button" class="btn primary" id="companionWakeBtn">🎙️ Ask FRIDAY</button>
+      </div>
+      <div class="card companion-card">
+        <div class="cardhead" style="margin-bottom:8px">
+          <h3>Quick capture</h3>
+          <span class="handwritten-note" id="compWaterMeta">0 / 8 cups</span>
+        </div>
+        <form id="companionQuickForm" class="quickform">
+          <input class="field" id="companionQuickInput" dir="auto" placeholder="Task or reminder (syncs live)…" required>
+          <button class="btn primary" type="submit">Add</button>
+        </form>
+        <div class="companion-mini-mood" role="group" aria-label="Quick mood">
+          <button type="button" class="chip-btn mini-chip" data-comp-mood="Calm">Calm</button>
+          <button type="button" class="chip-btn mini-chip" data-comp-mood="Focused">Focused</button>
+          <button type="button" class="chip-btn mini-chip" data-comp-mood="Soft">Soft</button>
+          <button type="button" class="chip-btn mini-chip" data-comp-mood="Energised">Energised</button>
+        </div>
+      </div>
+      <div class="card companion-card">
+        <div class="cardhead" style="margin-bottom:6px">
+          <h3>Today's habits</h3>
+          <button type="button" class="textaction" onclick="go('track')">All →</button>
+        </div>
+        <div class="companion-habits-grid" id="companionTodayHabits"></div>
+      </div>
+      <div class="card companion-card">
+        <div class="cardhead" style="margin-bottom:6px">
+          <h3>Next up</h3>
+          <button type="button" class="textaction" onclick="go('friday')">FRIDAY →</button>
+        </div>
+        <div id="companionUpcomingList"></div>
+      </div>
+    </section>
+
+    <section class="page" id="page-track" aria-label="Daily Tracker">
+      <div class="card companion-card">
+        <div class="cardhead" style="margin-bottom:8px">
+          <h3>Mood check-in</h3>
+          <span class="handwritten-note">how are you?</span>
+        </div>
+        <div class="companion-mood-grid" role="group" aria-label="Select today's mood">
+          <button type="button" class="chip-btn" data-comp-mood="Calm">Calm</button>
+          <button type="button" class="chip-btn" data-comp-mood="Focused">Focused</button>
+          <button type="button" class="chip-btn" data-comp-mood="Soft">Soft</button>
+          <button type="button" class="chip-btn" data-comp-mood="Energised">Energised</button>
+        </div>
+      </div>
+      <div class="card companion-card">
+        <div class="cardhead" style="margin-bottom:8px">
+          <h3>Daily habits</h3>
+          <span class="meta-text">Synced live</span>
+        </div>
+        <div class="companion-habits-grid" id="companionHabitsList"></div>
+      </div>
+      <div class="card companion-card">
+        <div class="cardhead" style="margin-bottom:8px">
+          <h3>Workout reminders &amp; alarms</h3>
+        </div>
+        <div id="companionAlarmList"></div>
+        <form class="alarm-add-form" style="margin-top:10px">
+          <div class="formgrid">
+            <input class="field" name="alarmTitle" placeholder="e.g. Pilates / Walk / Study" required>
+            <input class="field" name="alarmTime" type="time" value="18:00" required>
+            <select class="field" name="alarmCat">
+              <option value="workout">Workout</option>
+              <option value="focus">Study / Focus</option>
+              <option value="prayer">Prayer backup</option>
+              <option value="custom">Custom</option>
+            </select>
+            <select class="field" name="alarmRepeat">
+              <option value="daily">Daily</option>
+              <option value="weekdays">Weekdays</option>
+              <option value="once">Once</option>
+            </select>
+          </div>
+          <button type="submit" class="btn primary" style="margin-top:10px;width:100%">＋ Add reminder</button>
+        </form>
+      </div>
+    </section>
+
+    <section class="page" id="page-faith" aria-label="Faith, Prayer Times and Azkar">
+      <div class="sectiontitle">
+        <div>
+          <div class="eyebrow">Calm &amp; devotion</div>
+          <h2>Faith &amp; Azkar <span class="ar-label" dir="rtl" style="color:var(--rose)">الذكر والصلاة</span></h2>
+          <p>Prayer schedule, offline Madina Athan reminders, daily Azkar, and tasbih — synced across all devices.</p>
+        </div>
+      </div>
+      <div class="grid cols2">
+        <div class="card">
+          <div class="faith-next-card" id="faithNextPrayer"></div>
+          <div class="prayer-streak-line" id="faithPrayerStreak">0/5 prayed today</div>
+          <div id="faithPrayerList" class="prayer-list"></div>
+          <div class="faith-settings-box">
+            <div class="formgrid">
+              <label class="sub">City
+                <select class="field" id="faithCitySelect">
+                  <option value="cairo">Cairo, Egypt</option>
+                  <option value="alex">Alexandria, Egypt</option>
+                  <option value="makkah">Makkah, Saudi Arabia</option>
+                  <option value="madinah">Madinah, Saudi Arabia</option>
+                  <option value="riyadh">Riyadh, Saudi Arabia</option>
+                  <option value="dubai">Dubai, UAE</option>
+                  <option value="amman">Amman, Jordan</option>
+                  <option value="doha">Doha, Qatar</option>
+                  <option value="istanbul">Istanbul, Türkiye</option>
+                  <option value="london">London, UK</option>
+                  <option value="ny">New York, USA</option>
+                  <option value="kl">Kuala Lumpur, Malaysia</option>
+                </select>
+              </label>
+              <label class="sub">Calculation method
+                <select class="field" id="faithMethodSelect">
+                  <option value="egypt">Egyptian General Authority</option>
+                  <option value="makkah">Umm al-Qura</option>
+                  <option value="mwl">Muslim World League</option>
+                  <option value="isna">ISNA (North America)</option>
+                  <option value="karachi">Karachi (Hanafi)</option>
+                </select>
+              </label>
+            </div>
+            <div class="toolbar" style="margin-top:10px">
+              <button type="button" class="btn small soft" id="faithGpsBtn">Use my GPS</button>
+              <label class="btn small primary" for="faithAthanInput">♫ Upload Madina Athan MP3</label>
+              <input id="faithAthanInput" type="file" accept="audio/*" hidden>
+              <button type="button" class="btn small soft" id="faithTestAthanBtn">▶ Test sound</button>
+              <button type="button" class="btn small soft" id="faithStopAthanBtn">■ Stop</button>
+              <button type="button" class="textaction" id="faithResetAthanBtn">Reset chime</button>
+            </div>
+            <div class="taskmeta" id="faithAthanStatus" style="margin-top:8px"></div>
+          </div>
+        </div>
+        <div style="display:grid;gap:18px;align-content:start">
+          <div class="card tasbih-card">
+            <div class="cardhead" style="margin-bottom:8px">
+              <h3>Tasbih counter</h3>
+              <select class="field" id="tasbihPhraseSelect" style="width:auto;min-width:150px">
+                <option value="SubhanAllah">سُبْحَانَ اللَّهِ · SubhanAllah</option>
+                <option value="Alhamdulillah">الْحَمْدُ لِلَّهِ · Alhamdulillah</option>
+                <option value="Allahu Akbar">اللَّهُ أَكْبَرُ · Allahu Akbar</option>
+                <option value="Astaghfirullah">أَسْتَغْفِرُ اللَّهَ · Astaghfirullah</option>
+              </select>
+            </div>
+            <div class="tasbih-display">
+              <span id="tasbihPhrase">SubhanAllah</span>
+              <strong id="tasbihCount">0 / 33</strong>
+            </div>
+            <div class="toolbar" style="justify-content:center;margin-top:10px">
+              <button type="button" class="btn primary tasbih-tap-btn" id="tasbihTapBtn">Tap to count</button>
+              <button type="button" class="btn soft" id="tasbihResetBtn">Reset</button>
+            </div>
+          </div>
+          <div class="card quran-card" id="faithQuranCard">
+            <div class="cardhead" style="margin-bottom:8px">
+              <h3>Quran bookmark <span class="ar-label" dir="rtl" style="color:var(--rose)">القرآن</span></h3>
+              <span class="handwritten-note" id="quranJuzMeta">Juz 1 · 0%</span>
+            </div>
+            <div class="quran-stats-row">
+              <strong id="quranPageLabel">Page 1 / 604</strong>
+              <span class="taskmeta" id="quranTodayMeta">0 / 4 pages today</span>
+            </div>
+            <div class="progress" style="margin:8px 0"><i id="quranTodayBar" style="width:0%"></i></div>
+            <div class="quran-controls">
+              <button type="button" class="btn small primary" id="quranPlus1Btn">＋1 page</button>
+              <button type="button" class="btn small soft" id="quranPlus5Btn">＋5 pages</button>
+              <input class="field quran-page-input" id="quranPageInput" type="number" min="1" max="604" value="1" aria-label="Set current Quran page">
+              <button type="button" class="btn small soft" id="quranSavePageBtn">Set</button>
+              <select class="field quran-goal-select" id="quranGoalSelect" aria-label="Daily Quran pages goal">
+                <option value="2">2/day</option>
+                <option value="4" selected>4/day</option>
+                <option value="10">10/day</option>
+                <option value="20">20/day</option>
+              </select>
+            </div>
+          </div>
+          <div class="card qibla-card" id="faithQiblaCard">
+            <div class="cardhead" style="margin-bottom:8px">
+              <h3>Qibla direction <span class="ar-label" dir="rtl" style="color:var(--rose)">القبلة</span></h3>
+              <button type="button" class="btn small soft" id="qiblaSensorBtn">Live compass</button>
+            </div>
+            <div class="qibla-body">
+              <div class="qibla-dial" id="qiblaDial" aria-hidden="true">
+                <svg viewBox="0 0 120 120" class="qibla-svg">
+                  <circle cx="60" cy="60" r="54" fill="none" stroke="rgba(184,61,113,0.22)" stroke-width="2" />
+                  <circle cx="60" cy="60" r="46" fill="none" stroke="rgba(184,61,113,0.12)" stroke-width="1" stroke-dasharray="3 3" />
+                  <text x="60" y="18" text-anchor="middle" font-size="10" fill="#8d5e72" font-weight="700">N</text>
+                  <text x="104" y="63" text-anchor="middle" font-size="9" fill="#a88b98">E</text>
+                  <text x="60" y="108" text-anchor="middle" font-size="9" fill="#a88b98">S</text>
+                  <text x="16" y="63" text-anchor="middle" font-size="9" fill="#a88b98">W</text>
+                  <g id="qiblaNeedle" style="transform-origin:60px 60px;transition:transform .25s ease">
+                    <polygon points="60,22 66,60 60,54 54,60" fill="#c83e6d" />
+                    <polygon points="60,98 64,60 60,64 56,60" fill="#e6c3d2" />
+                    <circle cx="60" cy="60" r="4" fill="#c83e6d" />
+                  </g>
+                </svg>
+              </div>
+              <div class="qibla-meta">
+                <strong id="qiblaBearingLabel">136° from North</strong>
+                <span class="meta-text" id="qiblaCityHint">Based on your selected city. Tap Live compass on phone to rotate.</span>
+              </div>
+            </div>
+          </div>
+          <div class="card">
+            <div class="cardhead" style="margin-bottom:8px;flex-wrap:wrap;gap:6px">
+              <h3>Alarms &amp; workout reminders</h3>
+              <button type="button" class="btn small soft" id="morningBriefingAlarmBtn" aria-pressed="false">＋ 8:00 AM briefing</button>
+            </div>
+            <div id="faithAlarmList"></div>
+            <form class="alarm-add-form" style="margin-top:10px">
+              <div class="formgrid">
+                <input class="field" name="alarmTitle" placeholder="Reminder label" required>
+                <input class="field" name="alarmTime" type="time" value="07:00" required>
+                <select class="field" name="alarmCat">
+                  <option value="workout">Workout</option>
+                  <option value="prayer">Prayer</option>
+                  <option value="focus">Study / Focus</option>
+                  <option value="custom">Custom</option>
+                </select>
+                <select class="field" name="alarmRepeat">
+                  <option value="daily">Daily</option>
+                  <option value="weekdays">Weekdays</option>
+                  <option value="once">Once</option>
+                </select>
+              </div>
+              <button type="submit" class="btn small primary" style="margin-top:10px">＋ Add alarm</button>
+            </form>
+          </div>
+        </div>
+      </div>
+      <div class="card" style="margin-top:18px">
+        <div class="cardhead" style="flex-wrap:wrap;gap:10px">
+          <div class="azkar-head-left">
+            <div class="azkar-ring-wrap" id="faithAzkarRing" aria-live="polite">
+              <svg viewBox="0 0 44 44" class="azkar-ring-svg" aria-hidden="true">
+                <circle cx="22" cy="22" r="18" fill="none" stroke="rgba(184,61,113,0.16)" stroke-width="4" />
+                <circle id="faithAzkarRingArc" cx="22" cy="22" r="18" fill="none" stroke="#c83e6d" stroke-width="4" stroke-linecap="round" stroke-dasharray="113.1" stroke-dashoffset="113.1" style="transform:rotate(-90deg);transform-origin:22px 22px;transition:stroke-dashoffset .3s ease" />
+              </svg>
+              <span class="azkar-ring-text" id="faithAzkarRingText">0/0</span>
+            </div>
+            <h3>Daily Azkar <span class="ar-label" dir="rtl">الأذكار</span></h3>
+          </div>
+          <div class="segmented" role="group" aria-label="Azkar collection">
+            <button type="button" class="seg-btn active" data-azkar-tab="morning">Morning</button>
+            <button type="button" class="seg-btn" data-azkar-tab="evening">Evening</button>
+            <button type="button" class="seg-btn" data-azkar-tab="after">After prayer</button>
+          </div>
+        </div>
+        <div id="faithAzkarList" class="azkar-grid"></div>
       </div>
     </section>
   </main>
 </div>
 
 <nav class="mobilebar" id="mobilebar" aria-label="Primary mobile navigation">
-  <button class="active" data-page="home"><span aria-hidden="true">⌂</span>Home</button>
-  <button data-page="week"><span aria-hidden="true">▦</span>Week</button>
-  <button data-page="calendar"><span aria-hidden="true">▣</span>Cal</button>
-  <button data-page="journal"><span aria-hidden="true">✎</span>Journal</button>
-  <button data-page="uni"><span aria-hidden="true">⌑</span>Uni</button>
-  <button data-page="goals"><span aria-hidden="true">♡</span>Goals</button>
+  <button class="full-only active" data-page="home"><span aria-hidden="true">⌂</span>Home</button>
+  <button class="full-only" data-page="week"><span aria-hidden="true">▦</span>Week</button>
+  <button class="full-only" data-page="journal"><span aria-hidden="true">✎</span>Journal</button>
+  <button class="comp-only" data-page="companion"><span aria-hidden="true">⌂</span>Today</button>
+  <button class="comp-only" data-page="faith"><span aria-hidden="true">☾</span>Faith</button>
+  <button class="comp-only" data-page="track"><span aria-hidden="true">♡</span>Track</button>
   <button data-page="friday"><span aria-hidden="true">✧</span>FRIDAY</button>
 </nav>
 
@@ -1166,33 +1567,6 @@ button{cursor:pointer;min-height:44px}
   <button type="button" role="menuitem" onclick="quickAddAction('habit')">＋ Habit</button>
 </div>
 
-<div class="modalback" id="keepsakeModal" onclick="if(event.target===this)closeKeepsakeModal()">
-  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="keepsakeModalTitle">
-    <div class="cardhead" style="margin-bottom:10px">
-      <h3 id="keepsakeModalTitle">Cover keepsake <em class="script-inline">make it yours</em></h3>
-      <button class="iconbtn" type="button" onclick="closeKeepsakeModal()" aria-label="Close keepsake editor">✕</button>
-    </div>
-    <form id="keepsakeForm" style="display:grid;gap:10px">
-      <label class="sub" style="display:grid;gap:4px">Handwritten caption
-        <input class="field" id="keepsakeCaptionInput" dir="auto" maxlength="60" placeholder="soft life &amp; big dreams">
-      </label>
-      <label class="sub" style="display:grid;gap:4px">Little code / label
-        <input class="field" id="keepsakeCodeInput" maxlength="16" placeholder="NO. 075">
-      </label>
-      <label class="sub" style="display:grid;gap:4px">Upload cover photo (optional)
-        <input class="field" id="keepsakeFileInput" type="file" accept="image/*">
-      </label>
-      <div class="modalactions" style="justify-content:space-between">
-        <button type="button" class="btn soft" onclick="resetKeepsake()">Reset default</button>
-        <div class="toolbar">
-          <button type="button" class="btn soft" onclick="closeKeepsakeModal()">Cancel</button>
-          <button type="submit" class="btn primary">Save keepsake</button>
-        </div>
-      </div>
-    </form>
-  </div>
-</div>
-
 <div class="modalback" id="homeLayoutModal" onclick="if(event.target===this)closeHomeLayoutModal()">
   <div class="modal" role="dialog" aria-modal="true" aria-labelledby="homeLayoutModalTitle">
     <div class="cardhead" style="margin-bottom:10px">
@@ -1210,16 +1584,109 @@ button{cursor:pointer;min-height:44px}
   </div>
 </div>
 
+<div class="modalback" id="collageEditModal" onclick="if(event.target===this)this.classList.remove('show')">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="collageEditTitle">
+    <div class="cardhead" style="margin-bottom:10px">
+      <h3 id="collageEditTitle">Customize collage tile</h3>
+      <button class="iconbtn" type="button" onclick="document.getElementById('collageEditModal').classList.remove('show')" aria-label="Close collage editor">✕</button>
+    </div>
+    <form id="collageEditForm" style="display:grid;gap:10px">
+      <label class="sub">Caption<input class="field" id="collageCapInput" dir="auto" maxlength="60" placeholder="soft life &amp; big dreams"></label>
+      <label class="sub">Short label<input class="field" id="collageTagInput" maxlength="24" placeholder="dream car"></label>
+      <label class="sub">Upload your own photo (optional)<input class="field" id="collageFileInput" type="file" accept="image/*"></label>
+      <div class="modalactions" style="justify-content:space-between">
+        <button type="button" class="btn soft" id="collageResetBtn">Reset all defaults</button>
+        <div class="toolbar">
+          <button type="button" class="btn soft" onclick="document.getElementById('collageEditModal').classList.remove('show')">Cancel</button>
+          <button type="submit" class="btn primary">Save tile</button>
+        </div>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="modalback" id="fileOrganizerModal" onclick="if(event.target===this)this.classList.remove('show')">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="fileOrgTitle">
+    <div class="cardhead" style="margin-bottom:10px">
+      <h3 id="fileOrgTitle">FRIDAY File Organizer</h3>
+      <button class="iconbtn" type="button" onclick="document.getElementById('fileOrganizerModal').classList.remove('show')" aria-label="Close organizer">✕</button>
+    </div>
+    <div id="fileOrganizerBody"></div>
+  </div>
+</div>
+
+<div class="modalback" id="drivePickerModal" onclick="if(event.target===this)this.classList.remove('show')">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="drivePickerTitle">
+    <div class="cardhead" style="margin-bottom:10px">
+      <h3 id="drivePickerTitle">Pick a file from Google Drive</h3>
+      <button class="iconbtn" type="button" onclick="document.getElementById('drivePickerModal').classList.remove('show')" aria-label="Close Drive picker">✕</button>
+    </div>
+    <form id="drivePickerSearchForm" class="quickform" style="margin-bottom:10px">
+      <input class="field" id="drivePickerSearch" type="search" placeholder="Search Drive files…">
+      <button class="btn soft" type="submit">Search</button>
+    </form>
+    <div id="drivePickerList" class="drive-picker-list"></div>
+  </div>
+</div>
+
+<div class="modalback confirm-modalback" id="confirmModalBack">
+  <div class="modal confirm-modal" role="alertdialog" aria-modal="true" aria-labelledby="confirmModalTitle" aria-describedby="confirmModalMsg">
+    <div class="cardhead" style="margin-bottom:8px">
+      <h3 id="confirmModalTitle">Confirm</h3>
+      <button class="iconbtn" type="button" id="confirmModalClose" aria-label="Cancel">✕</button>
+    </div>
+    <p id="confirmModalMsg" class="confirm-message"></p>
+    <div class="modalactions">
+      <button type="button" class="btn soft" id="confirmCancelBtn">Cancel</button>
+      <button type="button" class="btn primary" id="confirmOkBtn">Confirm</button>
+    </div>
+  </div>
+</div>
+
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script src="./planner-core.js"></script>
 <script src="./friday-actions.js"></script>
 <script type="module" src="./firebase-client.js"></script>
-<script type="module" src="./friday-client.js"></script>
+<script type="module" src="./friday-client.js?v=40"></script>
+<script src="./companion-faith.js"></script>
 <script>
 const $=id=>document.getElementById(id),
   today=()=>DIARY75Core.localDateString(),
   uid=()=>Math.random().toString(36).slice(2,10);
+window.diaryConfirm=function(message,opts={}){
+  const back=$('confirmModalBack'),titleEl=$('confirmModalTitle'),msgEl=$('confirmModalMsg'),okBtn=$('confirmOkBtn'),cancelBtn=$('confirmCancelBtn'),closeBtn=$('confirmModalClose');
+  if(!back||!msgEl||!okBtn||!cancelBtn)return Promise.resolve(true);
+  if(titleEl)titleEl.textContent=opts.title||'Confirm action';
+  msgEl.textContent=String(message||'Are you sure?');
+  okBtn.textContent=opts.confirmLabel||'Continue';
+  cancelBtn.textContent=opts.cancelLabel||'Cancel';
+  back.classList.add('show');
+  return new Promise(resolve=>{
+    let settled=false;
+    const done=val=>{
+      if(settled)return;
+      settled=true;
+      back.classList.remove('show');
+      okBtn.removeEventListener('click',onOk);
+      cancelBtn.removeEventListener('click',onCancel);
+      closeBtn?.removeEventListener('click',onCancel);
+      back.removeEventListener('click',onBack);
+      document.removeEventListener('keydown',onKey,true);
+      resolve(val);
+    };
+    const onOk=()=>done(true);
+    const onCancel=()=>done(false);
+    const onBack=e=>{if(e.target===back)done(false);};
+    const onKey=e=>{if(e.key==='Escape'){e.stopPropagation();done(false);}else if(e.key==='Enter'){e.preventDefault();e.stopPropagation();done(true);}};
+    okBtn.addEventListener('click',onOk);
+    cancelBtn.addEventListener('click',onCancel);
+    closeBtn?.addEventListener('click',onCancel);
+    back.addEventListener('click',onBack);
+    document.addEventListener('keydown',onKey,true);
+    setTimeout(()=>okBtn.focus(),20);
+  });
+};
 const dateObj=s=>DIARY75Core.parseLocalDate(s)||new Date(NaN);
 const fmt=s=>Number.isNaN(dateObj(s).getTime())?'':dateObj(s).toLocaleDateString(undefined,{month:'short',day:'numeric'});
 const dayName=s=>Number.isNaN(dateObj(s).getTime())?'':dateObj(s).toLocaleDateString(undefined,{weekday:'long'});
@@ -1336,8 +1803,8 @@ function go(p){
     x.classList.toggle('active',isTarget);
   });
   document.querySelectorAll('[data-page]').forEach(x=>x.classList.toggle('active',x.dataset.page===p));
-  const names={home:'A fresh page',week:'The weekly folio',calendar:'The big picture',journal:'A space to unload',uni:'Lectures & deadlines',goals:'Small steps add up',workouts:'Move with kindness',resources:'Your digital desk',friday:'Your planning companion',settings:'Make it yours'};
-  const greets={home:'Make today count <em>♡</em>',week:'A week with room to breathe <em>✧</em>',calendar:'See what is ahead <em>♡</em>',journal:'A page just for you <em>✎</em>',uni:'One deadline at a time <em>♡</em>',goals:'Your bigger picture <em>✧</em>',workouts:'Progress, not pressure <em>♡</em>',resources:'Keep the good things close <em>⌁</em>',friday:'Let’s make a little room <em>✧</em>',settings:'A little personal touch <em>✧</em>'};
+  const names={home:'A fresh page',companion:'Your companion',track:'Daily tracker',faith:'Calm & devotion',week:'The weekly folio',calendar:'The big picture',journal:'A space to unload',uni:'Lectures & deadlines',goals:'Small steps add up',workouts:'Move with kindness',resources:'Your digital desk',friday:'Your planning companion',settings:'Make it yours'};
+  const greets={home:'Make today count <em>♡</em>',companion:'Quick check-in <em>♡</em>',track:'Gentle rhythm <em>✿</em>',faith:'Peace in remembrance <em>☾</em>',week:'A week with room to breathe <em>✧</em>',calendar:'See what is ahead <em>♡</em>',journal:'A page just for you <em>✎</em>',uni:'One deadline at a time <em>♡</em>',goals:'Your bigger picture <em>✧</em>',workouts:'Progress, not pressure <em>♡</em>',resources:'Keep the good things close <em>⌁</em>',friday:'Let’s make a little room <em>✧</em>',settings:'A little personal touch <em>✧</em>'};
   if($('eyebrow'))$('eyebrow').textContent=names[p]||'A fresh page';
   if($('greeting'))$('greeting').innerHTML=greets[p]||'Make today count <em>♡</em>';
   const topbar=document.querySelector('.topbar');
@@ -1600,7 +2067,7 @@ function renderSelected(){
   }
 }
 
-function applyJournalTemplate(kind){
+async function applyJournalTemplate(kind){
   const t={
     morning:{title:`Morning pages · ${fmt(today())}`,body:"How I want to feel today:\n\nOne gentle priority:\n\nSomething I'm looking forward to:\n"},
     evening:{title:`Evening reflection · ${fmt(today())}`,body:"What went well today:\n\nWhat drained me (and what I'll let go of):\n\nOne tiny win worth keeping:\n"},
@@ -1609,7 +2076,7 @@ function applyJournalTemplate(kind){
   }[kind];
   if(!t)return;
   const jb=$('journalBody'),jt=$('journalTitle');
-  if(jb&&jb.value.trim()&&!confirm('Replace your current unsaved draft with this template?'))return;
+  if(jb&&jb.value.trim()&&!(await window.diaryConfirm('Replace your current unsaved draft with this template?',{title:'Replace draft',confirmLabel:'Replace'})))return;
   if(jt)jt.value=t.title;
   if(jb){jb.value=t.body;jb.focus();}
   updateJournalWordCount();
@@ -1618,12 +2085,12 @@ function applyJournalTemplate(kind){
 function setJournalTagFilter(tag){journalTagFilter=tag;renderJournal();}
 
 /* ===== One-Tap Carry Over Unfinished Tasks to Tomorrow ===== */
-function carryOverTodayTasks(){
+async function carryOverTodayTasks(){
   const tKey=today();
   const tom=addDays(tKey,1);
   const open=data.tasks.filter(t=>!t.done&&t.date&&t.date<=tKey);
   if(!open.length){toast('Nothing unfinished to carry over. ♡');return;}
-  if(!confirm(`Move ${open.length} unfinished task${open.length===1?'':'s'} to tomorrow (${fmt(tom)})?`))return;
+  if(!(await window.diaryConfirm(`Move ${open.length} unfinished task${open.length===1?'':'s'} to tomorrow (${fmt(tom)})?`,{title:'Carry over tasks',confirmLabel:'Move tasks'})))return;
   const stamp=Date.now();
   for(const t of open){t.date=tom;t.updatedAt=stamp;}
   save();
@@ -1714,8 +2181,8 @@ async function setupJournalPin(){
   applyJournalLockUI();
   toast('Journal PIN saved. ♡');
 }
-function removeJournalPin(){
-  if(!confirm('Remove the PIN lock from your Journal?'))return;
+async function removeJournalPin(){
+  if(!(await window.diaryConfirm('Remove the PIN lock from your Journal?',{title:'Remove PIN',confirmLabel:'Remove'})))return;
   localStorage.removeItem(JOURNAL_PIN_KEY);
   journalSessionUnlocked=true;
   applyJournalLockUI();
@@ -1810,6 +2277,50 @@ function scheduleRevisionForAssessment(id){
   save();toast(`Revision session added for ${fmt(revDate)}. ♡`);
 }
 
+function readTargetGrade(){
+  try{
+    const n=Number(localStorage.getItem('diary75_target_grade'));
+    return Number.isFinite(n)&&n>=1&&n<=100?n:85;
+  }catch{return 85;}
+}
+function saveTargetGrade(val){
+  const n=Math.max(1,Math.min(100,Number(val)||85));
+  try{localStorage.setItem('diary75_target_grade',String(n));}catch{}
+  renderUni();
+}
+function calcGpa4(pct){
+  if(pct>=90)return '4.0';if(pct>=85)return '3.7';if(pct>=80)return '3.3';
+  if(pct>=75)return '3.0';if(pct>=70)return '2.7';if(pct>=65)return '2.3';
+  if(pct>=60)return '2.0';if(pct>=50)return '1.0';return '0.0';
+}
+function renderTargetGpaCard(weightedSum,totalWeight){
+  const box=$('uniTargetGpaCard');if(!box)return;
+  const target=readTargetGrade();
+  const remWeight=Math.max(0,100-totalWeight);
+  const currentPts=weightedSum/100;
+  let resultHtml='';
+  if(totalWeight<=0){
+    resultHtml=`<span class="meta-text">Add weighted scores above to see what you need on remaining exams for <strong>${target}%</strong> (~${calcGpa4(target)} GPA).</span>`;
+  }else if(remWeight<=0){
+    const finalPct=weightedSum/totalWeight;
+    resultHtml=`<span class="meta-text">Syllabus is 100% graded · Final average: <strong>${finalPct.toFixed(1)}%</strong> (~${calcGpa4(finalPct)} GPA).</span>`;
+  }else{
+    const needed=(target-currentPts)/(remWeight/100);
+    const tone=needed<=0?'Already locked in!':needed<=80?'Totally doable':needed<=95?'Focused push':'Stretch goal';
+    resultHtml=`<span class="meta-text">Need <strong>${Math.max(0,needed).toFixed(1)}%</strong> average across the remaining <strong>${remWeight.toFixed(0)}%</strong> to hit <strong>${target}%</strong> (~${calcGpa4(target)} GPA) · <em>${tone}</em></span>`;
+  }
+  box.innerHTML=`<div class="card target-gpa-card">
+    <div class="target-gpa-row">
+      <label class="eyebrow" for="uniTargetGradeInput">Target grade planner</label>
+      <div class="target-gpa-input-wrap">
+        <input id="uniTargetGradeInput" class="field" type="number" min="50" max="100" step="1" value="${target}" onchange="saveTargetGrade(this.value)" aria-label="Target percentage grade">
+        <span class="meta-text">% (~${calcGpa4(target)} GPA)</span>
+      </div>
+    </div>
+    <div class="target-gpa-result">${resultHtml}</div>
+  </div>`;
+}
+
 function renderUni(){
   const q=($('uniSearch')?.value||'').trim().toLowerCase();
   const todayKey=today();
@@ -1819,6 +2330,11 @@ function renderUni(){
       const next=upcoming[0];
       const diff=Math.round((dateObj(next.date)-dateObj(todayKey))/86400000);
       const countText=diff===0?'Due today!':diff===1?'Tomorrow':`In ${diff} days`;
+      const moreChips=upcoming.slice(1,3).map(a=>{
+        const d2=Math.round((dateObj(a.date)-dateObj(todayKey))/86400000);
+        const lbl=d2===0?'Today':d2===1?'Tomorrow':`in ${d2}d`;
+        return `<span class="uni-countdown-chip"><strong>${lbl}</strong> · ${esc(a.subject||a.type||'Uni')}: ${esc(a.title)}</span>`;
+      }).join('');
       $('uniCountdown').innerHTML=`<div class="card countdown-banner">
         <div class="washi-tape washi-tape-mini" aria-hidden="true"></div>
         <div>
@@ -1830,7 +2346,7 @@ function renderUni(){
           <span class="countdown-days">${countText}</span>
           <button type="button" class="btn small" onclick="scheduleRevisionForAssessment('${safeId(next.id)}')">＋ Revise</button>
         </div>
-      </div>`;
+      </div>${moreChips?`<div class="uni-countdown-pills">${moreChips}</div>`:''}`;
     } else {
       $('uniCountdown').innerHTML='';
     }
@@ -1869,6 +2385,7 @@ function renderUni(){
       : `<div class="card grade-summary-card is-empty">
           <span class="taskmeta">Tip: add optional <strong>Weight %</strong> and <strong>Score %</strong> on any assessment to track your weighted average automatically.</span>
         </div>`;
+    renderTargetGpaCard(weightedSum,totalWeight);
   }
 
   let list=[...data.assessments].sort((a,b)=>String(a.date||'').localeCompare(String(b.date||'')));
@@ -1952,17 +2469,78 @@ function sendMilestoneToWeek(goalId,msId){
   save();toast('Added to today’s page & weekly folio. ♡');
 }
 
+let goalsFilter='focus';
+function setGoalsFilter(f){
+  goalsFilter=['focus','active','paused','all'].includes(f)?f:'focus';
+  document.querySelectorAll('[data-goals-filter]').forEach(b=>b.classList.toggle('active',b.dataset.goalsFilter===goalsFilter));
+  renderGoals();
+}
+function toggleGoalFocus(id){
+  const g=data.goals.find(x=>x.id===id);if(!g)return;
+  if(!g.focused&&g.status==='Paused')g.status='In progress';
+  g.focused=!g.focused;
+  save();
+  toast(g.focused?'Pinned to Top 3 focus. ★':'Removed from focus.');
+}
+function toggleGoalPaused(id){
+  const g=data.goals.find(x=>x.id===id);if(!g)return;
+  const pausing=g.status!=='Paused';
+  g.status=pausing?'Paused':'In progress';
+  if(pausing)g.focused=false;
+  save();
+  toast(pausing?'Goal paused — breathe easy.':'Goal resumed. ♡');
+}
+function pauseRestGoals(){
+  const nonDone=data.goals.filter(g=>g.status!=='Done');
+  if(nonDone.length<=3){toast('You already have 3 or fewer active goals. ♡');return;}
+  const ranked=[...nonDone].sort((a,b)=>{
+    if(Boolean(b.focused)!==Boolean(a.focused))return (b.focused?1:0)-(a.focused?1:0);
+    const ap=a.status==='Paused'?0:1,bp=b.status==='Paused'?0:1;
+    if(bp!==ap)return bp-ap;
+    return (Number(b.progress)||0)-(Number(a.progress)||0);
+  });
+  const keepIds=new Set(ranked.slice(0,3).map(g=>g.id));
+  let pausedCount=0;
+  for(const g of nonDone){
+    if(keepIds.has(g.id)){g.focused=true;if(g.status==='Paused')g.status='In progress';}
+    else if(g.status!=='Paused'){g.status='Paused';g.focused=false;pausedCount++;}
+  }
+  goalsFilter='focus';
+  document.querySelectorAll('[data-goals-filter]').forEach(b=>b.classList.toggle('active',b.dataset.goalsFilter==='focus'));
+  save();
+  toast(pausedCount?`Kept your top 3 active and paused ${pausedCount} goal${pausedCount===1?'':'s'}. ♡`:'Top 3 focus updated. ★');
+}
+function getDisplayedGoals(){
+  const all=data.goals||[];
+  const nonDone=all.filter(g=>g.status!=='Done');
+  if(goalsFilter==='paused')return all.filter(g=>g.status==='Paused');
+  if(goalsFilter==='active')return nonDone.filter(g=>g.status!=='Paused');
+  if(goalsFilter==='focus'){
+    const starred=nonDone.filter(g=>g.focused&&g.status!=='Paused');
+    if(starred.length)return starred.slice(0,3);
+    const active=nonDone.filter(g=>g.status!=='Paused');
+    return [...active].sort((a,b)=>(Number(b.progress)||0)-(Number(a.progress)||0)).slice(0,3);
+  }
+  return all;
+}
 function renderGoals(){
-  if($('goalGrid'))$('goalGrid').innerHTML=data.goals.map(g=>{
+  const shown=getDisplayedGoals();
+  const activeCount=(data.goals||[]).filter(g=>g.status!=='Done'&&g.status!=='Paused').length;
+  const pauseBtn=$('pauseRestGoalsBtn');
+  if(pauseBtn)pauseBtn.hidden=activeCount<=3;
+  if($('goalGrid'))$('goalGrid').innerHTML=shown.map(g=>{
     const id=safeId(g.id);
     const ms=Array.isArray(g.milestones)?g.milestones:[];
-    return `<div class="card goal-card">
+    const isPaused=g.status==='Paused';
+    return `<div class="card goal-card${isPaused?' is-paused':''}${g.focused&&!isPaused?' is-focused':''}">
       <div class="cardhead">
         <div>
           <h3>${esc(g.title)}</h3>
-          <div class="sub">${esc(g.area||'Personal')} · ${esc(g.status||'In progress')}</div>
+          <div class="sub">${esc(g.area||'Personal')} · ${esc(g.status||'In progress')}${g.focused&&!isPaused?' · Top 3':''}</div>
         </div>
         <div class="row-actions">
+          <button class="iconbtn goal-focus-btn${g.focused?' is-active':''}" type="button" onclick="toggleGoalFocus('${id}')" aria-label="${g.focused?'Remove from focus':'Pin to Top 3 focus'}" title="${g.focused?'Pinned to Top 3':'Pin to Top 3'}">${g.focused?'★':'☆'}</button>
+          <button class="iconbtn" type="button" onclick="toggleGoalPaused('${id}')" aria-label="${isPaused?'Resume goal':'Pause goal'}" title="${isPaused?'Resume goal':'Pause goal'}">${isPaused?'▶':'⏸'}</button>
           <button class="iconbtn" type="button" onclick="openModal('goal',null,'${id}')" aria-label="Edit goal">✎</button>
           <button class="iconbtn" type="button" onclick="deleteItem('goals','${id}')" aria-label="Delete goal">×</button>
         </div>
@@ -1987,7 +2565,7 @@ function renderGoals(){
         </form>
       </div>
     </div>`;
-  }).join('')||'<div class="card empty">No goals yet. Start with something that matters to you.</div>';
+  }).join('')||`<div class="card empty">${goalsFilter==='paused'?'No paused goals right now.':'No goals in this view yet. Add a goal or switch to All.'}</div>`;
 }
 
 function quickLogWorkout(name,type,minutes){
@@ -2001,9 +2579,75 @@ function relogWorkout(id){
   quickLogWorkout(w.name||'Workout',w.type||'Movement',Number(w.minutes)||30);
 }
 
+let workoutTimerTotalSec=20*60,workoutTimerLeftSec=20*60,workoutTimerHandle=null,workoutTimerRunning=false;
+function fmtWorkoutClock(sec){
+  const s=Math.max(0,Math.floor(sec));
+  return `${String(Math.floor(s/60)).padStart(2,'0')}:${String(s%60).padStart(2,'0')}`;
+}
+function updateWorkoutTimerUI(){
+  const disp=$('workoutTimerDisplay'),btn=$('workoutTimerStartBtn'),st=$('workoutTimerStatus');
+  if(disp)disp.textContent=fmtWorkoutClock(workoutTimerLeftSec);
+  if(btn)btn.textContent=workoutTimerRunning?'⏸ Pause':workoutTimerLeftSec===0?'↻ Restart':'▶ Start';
+  if(st)st.textContent=workoutTimerRunning?'Moving nicely — stay gentle':workoutTimerLeftSec===0?'Session complete — log it below!':workoutTimerLeftSec<workoutTimerTotalSec?'Paused':'Ready when you are';
+  document.querySelectorAll('[data-wt-min]').forEach(b=>b.classList.toggle('active',Number(b.dataset.wtMin)*60===workoutTimerTotalSec));
+}
+function setWorkoutTimer(mins){
+  const m=Math.max(1,Math.min(180,Number(mins)||20));
+  if(workoutTimerHandle){clearInterval(workoutTimerHandle);workoutTimerHandle=null;}
+  workoutTimerRunning=false;
+  workoutTimerTotalSec=m*60;
+  workoutTimerLeftSec=m*60;
+  updateWorkoutTimerUI();
+}
+function toggleWorkoutTimer(){
+  if(workoutTimerRunning){
+    clearInterval(workoutTimerHandle);workoutTimerHandle=null;workoutTimerRunning=false;
+    updateWorkoutTimerUI();
+    return;
+  }
+  if(workoutTimerLeftSec<=0)workoutTimerLeftSec=workoutTimerTotalSec;
+  workoutTimerRunning=true;
+  updateWorkoutTimerUI();
+  workoutTimerHandle=setInterval(()=>{
+    workoutTimerLeftSec=Math.max(0,workoutTimerLeftSec-1);
+    updateWorkoutTimerUI();
+    if(workoutTimerLeftSec<=0){
+      clearInterval(workoutTimerHandle);workoutTimerHandle=null;workoutTimerRunning=false;
+      updateWorkoutTimerUI();
+      if(navigator.vibrate)try{navigator.vibrate([120,80,120]);}catch{}
+      toast('Workout timer done! Tap Log finished workout. ♡');
+    }
+  },1000);
+}
+function resetWorkoutTimer(){
+  if(workoutTimerHandle){clearInterval(workoutTimerHandle);workoutTimerHandle=null;}
+  workoutTimerRunning=false;
+  workoutTimerLeftSec=workoutTimerTotalSec;
+  updateWorkoutTimerUI();
+}
+function logTimedWorkout(){
+  const elapsedMin=Math.max(1,Math.round((workoutTimerTotalSec-workoutTimerLeftSec)/60));
+  const mins=workoutTimerLeftSec===0||workoutTimerLeftSec===workoutTimerTotalSec?Math.round(workoutTimerTotalSec/60):elapsedMin;
+  quickLogWorkout('Timed movement','Movement',mins);
+  resetWorkoutTimer();
+}
+function computeWorkoutStreak(todayKey){
+  const days=new Set((data.workouts||[]).map(w=>w.date).filter(Boolean));
+  let streak=0;
+  let cursor=days.has(todayKey)?todayKey:addDays(todayKey,-1);
+  while(days.has(cursor)&&streak<365){streak++;cursor=addDays(cursor,-1);}
+  const weekStart=addDays(todayKey,-6);
+  const weekDays=new Set((data.workouts||[]).filter(w=>w.date>=weekStart&&w.date<=todayKey).map(w=>w.date)).size;
+  const weekMins=(data.workouts||[]).filter(w=>w.date>=weekStart&&w.date<=todayKey).reduce((n,w)=>n+(Number(w.minutes)||0),0);
+  return {streak,weekDays,weekMins};
+}
+
 function renderWorkouts(){
   const todayKey=today();
   const ws=startWeek(todayKey);
+  const {streak,weekDays,weekMins}=computeWorkoutStreak(todayKey);
+  const streakEl=$('workoutStreakLine');
+  if(streakEl)streakEl.textContent=streak?`${streak}-day streak · ${weekDays}/7 days · ${weekMins}m`:`${weekDays}/7 days · ${weekMins}m this week`;
   if($('workoutRoutine')){
     $('workoutRoutine').innerHTML=Array.from({length:7},(_,i)=>{
       const d=addDays(ws,i);
@@ -2014,10 +2658,11 @@ function renderWorkouts(){
       </div>`;
     }).join('');
   }
+  updateWorkoutTimerUI();
   if($('workoutStats'))$('workoutStats').innerHTML=[
     ['Sessions logged',data.workouts.length],
-    ['This month',data.workouts.filter(w=>(w.date||'').slice(0,7)===todayKey.slice(0,7)).length],
-    ['Minutes logged',data.workouts.reduce((n,w)=>n+(+w.minutes||0),0)]
+    ['Weekly streak',streak?`${streak}d`:'0d'],
+    ['Minutes (7d)',weekMins]
   ].map(x=>`<div class="card"><div class="sub">${x[0]}</div><div class="metric">${x[1]}</div></div>`).join('');
 
   if($('workoutList'))$('workoutList').innerHTML=[...data.workouts].sort((a,b)=>String(b.date||'').localeCompare(String(a.date||''))).map(w=>{
@@ -2081,16 +2726,15 @@ function renderResources(){
     if(href){try{host=new URL(href).hostname.replace(/^www\./,'')}catch{}}
     return `<article class="resource-card${isPinned?' is-pinned':''}">
       <div class="resource-card-top">
-        <div class="resource-badges">
-          <span class="tag-pill">${esc(r.category||'Saved')}</span>
-          ${r.subject?`<span class="mood-pill">${esc(r.subject)}</span>`:''}
-          <button type="button" class="status-pill ${stCls}" onclick="cycleResourceStatus('${id}')" title="Tap to change reading status">${esc(st)}</button>
+        <div class="resource-meta-line">
+          <span>${esc(r.category||'Saved')}</span>${r.folder||r.subject?` · <span>${esc(r.folder||r.subject)}</span>`:''} · <button type="button" class="textaction res-status-btn ${stCls}" onclick="cycleResourceStatus('${id}')" title="Tap to change reading status">${esc(st)}</button>
         </div>
         <button type="button" class="iconbtn pin-btn${isPinned?' active':''}" onclick="toggleResourcePin('${id}')" aria-label="${isPinned?'Unpin':'Pin'} ${esc(r.title)}" title="${isPinned?'Unpin':'Pin to top'}">${isPinned?'★':'☆'}</button>
       </div>
       <strong class="resource-title">${esc(r.title)}</strong>
       ${href?`<a class="resource-link" href="${esc(href)}" target="_blank" rel="noopener noreferrer">↗ ${esc(host||r.url)}</a>`:''}
       ${r.notes?`<p class="resource-notes">${esc(r.notes)}</p>`:''}
+      ${Array.isArray(r.tags)&&r.tags.length?`<div class="taskmeta">${r.tags.map(t=>'#'+esc(t)).join(' · ')}</div>`:''}
       <div class="toolbar" style="margin-top:auto">
         <button class="btn small soft" type="button" onclick="openModal('resource',null,'${id}')">Edit</button>
         <button class="btn small soft" type="button" onclick="deleteItem('resources','${id}')">Remove</button>
@@ -2116,20 +2760,20 @@ function toggleTask(id){
   save();
 }
 function toggleAssessment(id){const a=data.assessments.find(x=>x.id===id);if(a)a.done=!a.done;save()}
-function deleteItem(type,id){
-  if(!confirm('Delete this item?'))return;
+async function deleteItem(type,id){
+  if(!(await window.diaryConfirm('Delete this item?',{title:'Delete item',confirmLabel:'Delete'})))return;
   data[type]=(data[type]||[]).filter(x=>x.id!==id);
   window.dispatchEvent(new CustomEvent('diary75:item-deleted',{detail:{collection:type,id}}));
   save();toast('Removed.');
 }
 function changeProgress(id){
   const g=data.goals.find(x=>x.id===id);if(!g)return;
-  const v=prompt('Progress percentage (0–100)',g.progress||0);
-  if(v!==null&&Number.isFinite(+v)&&+v>=0&&+v<=100){
-    g.progress=Math.round(+v);
-    if(g.progress===100)g.status='Done';
-    save();
-  }
+  modalType='goalProgress';
+  editingId=id;
+  if($('modalTitle'))$('modalTitle').textContent='Update goal progress';
+  if($('modalFields'))$('modalFields').innerHTML=`<label class="wide" style="font-size:12px;color:var(--muted);display:grid;gap:5px">${esc(g.title)} · Progress % (0–100)<input class="field" name="progress" type="number" min="0" max="100" required value="${esc(String(g.progress||0))}"></label>`;
+  if($('modalBack'))$('modalBack').classList.add('show');
+  setTimeout(()=>$('modalFields')?.querySelector('[name=progress]')?.focus(),30);
 }
 
 const schemas={
@@ -2137,7 +2781,7 @@ const schemas={
   event:{title:'Add an event',editTitle:'Edit event',fields:[['title','Event name','text',1],['date','Date','date',1],['time','Start time (optional)','time'],['notes','Details','textarea']]},
   journal:{title:'New journal entry',editTitle:'Edit journal entry',fields:[['title','Title','text',1],['date','Date','date',1],['mood','Mood','select',['','Calm','Soft','Happy','Focused','Reflective']],['tags','Tags (comma separated)','text'],['body','Your entry','textarea',0,1]]},
   assessment:{title:'Add an assessment',editTitle:'Edit assessment',fields:[['title','Assessment','text',1],['subject','Subject','text'],['date','Due date','date',1],['type','Type','select',['Exam','Quiz','Assignment','Project','Deadline']],['weight','Weight % (optional)','number'],['score','Score % (optional)','number'],['notes','Notes','textarea']]},
-  goal:{title:'Create a goal',editTitle:'Edit goal',fields:[['title','Goal name','text',1],['area','Area','select',['Personal','Uni','Career','Wellness','Creative','Other']],['status','Status','select',['In progress','Not started','On hold','Done']],['progress','Progress %','number'],['notes','Description','textarea']]},
+  goal:{title:'Create a goal',editTitle:'Edit goal',fields:[['title','Goal name','text',1],['area','Area','select',['Personal','Uni','Career','Wellness','Creative','Other']],['status','Status','select',['In progress','Not started','Paused','On hold','Done']],['progress','Progress %','number'],['notes','Description','textarea']]},
   workout:{title:'Log a workout',editTitle:'Edit workout',fields:[['name','Session name','text',1],['date','Date','date',1],['type','Workout type','select',['Strength','Pilates','Cardio','Stretching','Walk','Other']],['minutes','Duration (minutes)','number'],['notes','Notes','textarea']]},
   resource:{title:'Save a resource',editTitle:'Edit resource',fields:[['title','Name','text',1],['category','Category','select',['Uni','Learning','Inspiration','Personal','Drive','Other']],['subject','Subject / tag (optional)','text'],['status','Reading status','select',['Saved','To read','Reading','Done']],['pinned','Pin to top','select',['No','Yes']],['url','Link (optional)','url'],['notes','Notes','textarea']]}
 };
@@ -2184,14 +2828,43 @@ $('modalForm')?.addEventListener('submit',e=>{
   e.preventDefault();
   const obj=Object.fromEntries(new FormData(e.target));
   for(const k of Object.keys(obj)){if(typeof obj[k]==='string')obj[k]=obj[k].trim();}
+  if(modalType==='goalProgress'){
+    const g=data.goals.find(x=>x.id===editingId);
+    const num=Number(obj.progress);
+    if(!g||!Number.isFinite(num)||num<0||num>100){toast('Enter a progress value from 0 to 100.');return;}
+    g.progress=Math.round(num);
+    if(g.progress===100)g.status='Done';
+    closeModal();e.target.reset();save();toast('Goal progress updated. ♡');
+    return;
+  }
+  if(modalType==='newDeck'){
+    if(!obj.title){toast('Deck title is required.');return;}
+    const decks=readStudyDecks();
+    decks.push({id:uid(),title:obj.title,subject:obj.subject||'',cards:[],updatedAt:Date.now()});
+    saveStudyDecks(decks);renderStudyDecks();
+    closeModal();e.target.reset();toast('Study deck created. Add your first flashcards! ♡');
+    return;
+  }
+  if(modalType==='addCard'){
+    if(!obj.front||!obj.back){toast('Both front and back are required.');return;}
+    const decks=readStudyDecks();
+    const d=decks.find(x=>x.id===editingId);
+    if(!d){closeModal();return;}
+    d.cards=d.cards||[];
+    d.cards.push({id:uid(),front:obj.front,back:obj.back,q:obj.front,a:obj.back});
+    d.updatedAt=Date.now();
+    saveStudyDecks(decks);renderStudyDecks();
+    closeModal();e.target.reset();toast('Flashcard added to deck. ✧');
+    return;
+  }
   const sc=schemas[modalType];
   if(sc){
     for(const [name,label,,required] of sc.fields){
-      if(required===1&&!obj[name]){alert(`${label} is required.`);return;}
+      if(required===1&&!obj[name]){toast(`${label} is required.`);return;}
     }
   }
   if(modalType==='resource'&&obj.url&&!DIARY75Core.safeExternalUrl(obj.url)){
-    alert('Please use a valid http:// or https:// link.');
+    toast('Please use a valid http:// or https:// link.');
     return;
   }
   const coll=COLLECTION_FOR_TYPE[modalType];
@@ -2463,7 +3136,7 @@ function openSundayReset(){
   if(ov){
     if(overdue.length){
       ov.hidden=false;
-      ov.innerHTML=`<span>${overdue.length} unfinished task${overdue.length===1?'':'s'} waiting</span><button type="button" class="btn small soft" onclick="carryOverTodayTasks();openSundayReset()">↪ Move all to tomorrow</button>`;
+      ov.innerHTML=`<span>${overdue.length} unfinished task${overdue.length===1?'':'s'} waiting</span><button type="button" class="btn small soft" onclick="carryOverTodayTasks().then(()=>openSundayReset())">↪ Move all to tomorrow</button>`;
     }else{ov.hidden=true;}
   }
   lastSundaySummary=`Week ${ws} to ${we}: ${doneTasks}/${weekTasks.length} tasks done, ${doneUni} Uni completed, ${workouts} workouts, ${focusWeek*25} focus minutes, top mood: ${topMood}, ${overdue.length} unfinished task(s).`;
@@ -2560,6 +3233,7 @@ function toggleFridayDrawer(force){
   const d=$('fridayQuickDrawer'),fab=$('fridayFab');
   if(!d)return;
   const open=typeof force==='boolean'?force:d.hidden;
+  if(open)toggleQuickAdd(false);
   d.hidden=!open;
   if(fab)fab.setAttribute('aria-expanded',open?'true':'false');
   if(open){window.dispatchEvent(new CustomEvent('diary75:friday-drawer-opened'));setTimeout(()=>$('fridayQuickPrompt')?.focus(),30);}
@@ -2717,6 +3391,11 @@ function toggleQuickAdd(force){
   const m=$('quickAddMenu'),fab=$('quickAddFab');
   if(!m)return;
   const open=typeof force==='boolean'?force:m.hidden;
+  if(open){
+    const d=$('fridayQuickDrawer'),fFab=$('fridayFab');
+    if(d)d.hidden=true;
+    if(fFab)fFab.setAttribute('aria-expanded','false');
+  }
   m.hidden=!open;
   if(fab){fab.setAttribute('aria-expanded',open?'true':'false');fab.textContent=open?'×':'＋';}
 }
@@ -2736,8 +3415,12 @@ function renderHomeBriefing(){
   const part=h<12?'Morning briefing':h<17?'Afternoon check-in':'Evening wrap-up';
   const tKey=today();
   const todOpen=data.tasks.filter(t=>t.date===tKey&&!t.done);
+  const overdue=data.tasks.filter(t=>!t.done&&t.date&&t.date<tKey);
   const dueTodayUni=data.assessments.filter(a=>!a.done&&a.date===tKey);
   const eventsToday=data.events.filter(e=>e.date===tKey);
+  const stalledGoals=(data.goals||[]).filter(g=>g.status!=='Done'&&g.status!=='Paused'&&Number(g.progress||0)<25).length;
+  const weekAgo=addDays(tKey,-6);
+  const workouts7d=(data.workouts||[]).filter(w=>w.date>=weekAgo&&w.date<=tKey).length;
   let overloadedDay=null,overloadedCount=0;
   for(let i=0;i<5;i++){
     const d=addDays(tKey,i);
@@ -2745,16 +3428,38 @@ function renderHomeBriefing(){
     if(c>=4&&c>overloadedCount){overloadedCount=c;overloadedDay=d;}
   }
   const focusTop=dueTodayUni[0]?.title||todOpen[0]?.title||eventsToday[0]?.title||'Keep today light and unhurried';
-  const lead=overloadedDay
-    ? `Heads up: ${overloadedDay===tKey?'today':`${dayName(overloadedDay).slice(0,3)} ${fmt(overloadedDay)}`} looks heavy with ${overloadedCount} items.`
-    : `${todOpen.length} open task${todOpen.length===1?'':'s'} today · First focus: ${focusTop}`;
+  let kicker='✧ '+part;
+  let lead=`${todOpen.length} open task${todOpen.length===1?'':'s'} today · First focus: ${focusTop}`;
+  let ctaLabel='';
+  let ctaAction='';
+  if(overloadedDay){
+    kicker='✧ Gentle pace alert';
+    lead=`Heads up: ${overloadedDay===tKey?'today':`${dayName(overloadedDay).slice(0,3)} ${fmt(overloadedDay)}`} looks heavy with ${overloadedCount} items.`;
+    ctaLabel='Rebalance';
+    ctaAction=`askFridayRebalance('${overloadedDay}')`;
+  }else if(overdue.length>=2){
+    kicker='✧ Friendly rescue';
+    lead=`${overdue.length} overdue tasks are quietly piling up — want to sort them in 60 seconds?`;
+    ctaLabel='Triage with FRIDAY';
+    ctaAction=`window.DIARY75Friday?.askPrompt?.("I have ${overdue.length} overdue tasks. Help me triage honestly what stays today, moves, or gets dropped.")`;
+  }else if(stalledGoals>=3){
+    kicker='✧ Goal nudge';
+    lead=`${stalledGoals} goals are under 25%${workouts7d===0?' and no workout logged this week':''} — let's pick just one tiny win.`;
+    ctaLabel='Unfreeze 1 goal';
+    ctaAction=`window.DIARY75Friday?.askPrompt?.("I have ${stalledGoals} stalled goals under 25%. Pick the highest-impact one and break it into 3 tiny steps this week.")`;
+  }else if(workouts7d===0&&h>=10){
+    kicker='✧ Gentle nudge';
+    lead='No workouts logged yet this week — even a 15-minute stretch counts.';
+    ctaLabel='Plan a slot';
+    ctaAction=`window.DIARY75Friday?.askPrompt?.("Find me a calm 20-minute workout slot today around my prayer times and propose a reminder alarm.")`;
+  }
   box.hidden=false;
-  box.classList.toggle('is-overloaded',Boolean(overloadedDay));
+  box.classList.toggle('is-overloaded',Boolean(overloadedDay||overdue.length>=2));
   box.innerHTML=`<div class="briefing-main">
-      <div class="briefing-kicker">${overloadedDay?'✧ Gentle pace alert':'✧ '+part}</div>
+      <div class="briefing-kicker">${kicker}</div>
       <div class="briefing-text">${esc(lead)}</div>
     </div>
-    ${overloadedDay?`<button type="button" class="btn small soft" onclick="askFridayRebalance('${overloadedDay}')">Rebalance with FRIDAY</button>`:''}`;
+    ${ctaLabel?`<button type="button" class="btn small soft" onclick="${ctaAction}">${esc(ctaLabel)}</button>`:''}`;
   applyHomeLayout();
 }
 function askFridayRebalance(dayStr){
@@ -2813,23 +3518,24 @@ document.querySelectorAll('[data-cycle]').forEach(b=>b.addEventListener('click',
 /* ===== Home Card Reorder & Hide Customizer ===== */
 const HOME_LAYOUT_KEY='diary75_home_layout';
 const DEFAULT_HOME_LAYOUT={
-  order:['quick','habits','wellness','upcoming','memo','keepsake'],
+  order:['quick','faith','habits','wellness'],
   hidden:[]
 };
 const HOME_CARD_LABELS={
   briefing:'Morning briefing banner',
   quick:'Quick capture',
+  faith:'Next prayer glance',
   habits:'Daily habits',
   wellness:'Water, sleep & rhythm check-in',
   upcoming:'Upcoming deadlines',
   memo:'Desk memo',
-  keepsake:'Cover keepsake postcard',
+  collage:'Favorite keepsakes',
   week:'Weekly spread preview'
 };
 function readHomeLayout(){
   try{
     const parsed=JSON.parse(localStorage.getItem(HOME_LAYOUT_KEY)||'{}');
-    const validOrder=['quick','habits','wellness','upcoming','memo','keepsake'];
+    const validOrder=['quick','faith','habits','wellness'];
     const order=Array.isArray(parsed.order)?parsed.order.filter(x=>validOrder.includes(x)):[];
     for(const k of validOrder){if(!order.includes(k))order.push(k);}
     const hidden=Array.isArray(parsed.hidden)?parsed.hidden.filter(x=>HOME_CARD_LABELS[x]):[];
@@ -2851,6 +3557,10 @@ function applyHomeLayout(){
         el.hidden=layout.hidden.includes(key);
       }
     }
+  }
+  for(const key of ['upcoming','memo','collage']){
+    const el=document.querySelector(`[data-home-card="${key}"]`);
+    if(el)el.hidden=layout.hidden.includes(key);
   }
   const briefing=$('homeBriefingCard');
   if(briefing&&layout.hidden.includes('briefing'))briefing.hidden=true;
@@ -2910,11 +3620,31 @@ function saveSubjectNote(subj,note){
   const all=readSubjectNotes();all[subj]=String(note||'').slice(0,1200);
   try{localStorage.setItem(SUBJECT_NOTES_KEY,JSON.stringify(all));markExtrasDirty();}catch{}
 }
+function toggleUniMoreMenu(force){
+  const menu=$('uniMoreMenu'),btn=$('uniMoreBtn');
+  if(!menu||!btn)return;
+  const open=typeof force==='boolean'?force:menu.hidden;
+  menu.hidden=!open;
+  btn.setAttribute('aria-expanded',open?'true':'false');
+}
+document.addEventListener('click',e=>{
+  const wrap=e.target?.closest?.('.uni-more-wrap');
+  if(!wrap)toggleUniMoreMenu(false);
+});
 function switchUniTab(tab){
   const t=['assessments','timetable','subjects','decks'].includes(tab)?tab:'assessments';
+  const labels={timetable:'Timetable',subjects:'Subjects',decks:'Study decks'};
   document.querySelectorAll('[data-uni-tab]').forEach(b=>{
-    const on=b.dataset.uniTab===t;b.classList.toggle('active',on);b.setAttribute('aria-selected',on?'true':'false');
+    const on=b.dataset.uniTab===t;b.classList.toggle('active',on);
+    if(b.getAttribute('role')==='tab')b.setAttribute('aria-selected',on?'true':'false');
   });
+  const moreBtn=$('uniMoreBtn');
+  if(moreBtn){
+    const inMore=t!=='assessments';
+    moreBtn.classList.toggle('active',inMore);
+    moreBtn.textContent=inMore?`${labels[t]} ▾`:'More ▾';
+  }
+  toggleUniMoreMenu(false);
   if($('uniAssessmentsPanel'))$('uniAssessmentsPanel').hidden=t!=='assessments';
   if($('uniTimetablePanel'))$('uniTimetablePanel').hidden=t!=='timetable';
   if($('uniSubjectsPanel'))$('uniSubjectsPanel').hidden=t!=='subjects';
@@ -2996,32 +3726,29 @@ const STUDY_DECKS_KEY='diary75_study_decks';
 function readStudyDecks(){try{const v=JSON.parse(localStorage.getItem(STUDY_DECKS_KEY)||'[]');return Array.isArray(v)?v:[]}catch{return []}}
 function saveStudyDecks(list,silent=false){try{localStorage.setItem(STUDY_DECKS_KEY,JSON.stringify(list));if(!silent)markExtrasDirty();}catch{}}
 function openNewDeckModal(){
-  const title=prompt('Give your study deck a title (e.g. Neuroscience Ch. 4):');
-  if(!title||!title.trim())return;
-  const subj=prompt('Subject or module name (optional):')||'';
-  const decks=readStudyDecks();
-  decks.push({id:uid(),title:title.trim(),subject:subj.trim(),cards:[],updatedAt:Date.now()});
-  saveStudyDecks(decks);
-  renderStudyDecks();
-  toast('Study deck created. Add your first flashcards! ♡');
+  modalType='newDeck';
+  editingId=null;
+  if($('modalTitle'))$('modalTitle').textContent='New study deck';
+  if($('modalFields'))$('modalFields').innerHTML=`
+    <label class="wide" style="font-size:12px;color:var(--muted);display:grid;gap:5px">Deck title<input class="field" name="title" type="text" placeholder="e.g. Neuroscience Ch. 4" required></label>
+    <label class="wide" style="font-size:12px;color:var(--muted);display:grid;gap:5px">Subject or module (optional)<input class="field" name="subject" type="text" placeholder="e.g. BIO201"></label>
+  `;
+  if($('modalBack'))$('modalBack').classList.add('show');
+  setTimeout(()=>$('modalFields')?.querySelector('[name=title]')?.focus(),30);
 }
 function addCardToDeck(deckId){
-  const front=prompt('Front (Concept / Question):');
-  if(!front||!front.trim())return;
-  const back=prompt('Back (Definition / Answer / Formula):');
-  if(!back||!back.trim())return;
-  const decks=readStudyDecks();
-  const d=decks.find(x=>x.id===deckId);
-  if(!d)return;
-  d.cards=d.cards||[];
-  d.cards.push({id:uid(),front:front.trim(),back:back.trim()});
-  d.updatedAt=Date.now();
-  saveStudyDecks(decks);
-  renderStudyDecks();
-  toast('Flashcard added to deck. ✧');
+  modalType='addCard';
+  editingId=deckId;
+  if($('modalTitle'))$('modalTitle').textContent='Add flashcard';
+  if($('modalFields'))$('modalFields').innerHTML=`
+    <label class="wide" style="font-size:12px;color:var(--muted);display:grid;gap:5px">Front (Concept / Question)<textarea class="field" name="front" rows="2" placeholder="Question or concept…" required></textarea></label>
+    <label class="wide" style="font-size:12px;color:var(--muted);display:grid;gap:5px">Back (Answer / Formula)<textarea class="field" name="back" rows="3" placeholder="Definition or answer…" required></textarea></label>
+  `;
+  if($('modalBack'))$('modalBack').classList.add('show');
+  setTimeout(()=>$('modalFields')?.querySelector('[name=front]')?.focus(),30);
 }
-function deleteDeck(deckId){
-  if(!confirm('Delete this entire flashcard deck?'))return;
+async function deleteDeck(deckId){
+  if(!(await window.diaryConfirm('Delete this entire flashcard deck?',{title:'Delete deck',confirmLabel:'Delete'})))return;
   saveStudyDecks(readStudyDecks().filter(x=>x.id!==deckId));
   renderStudyDecks();
 }
@@ -3048,6 +3775,8 @@ function renderDeckQuiz(){
   box.hidden=false;
   const cur=activeQuizState.cards[activeQuizState.index];
   const total=activeQuizState.cards.length;
+  const frontText=cur?.front??cur?.q??'';
+  const backText=cur?.back??cur?.a??'';
   box.innerHTML=`
     <div class="cardhead" style="margin-bottom:12px">
       <div>
@@ -3058,7 +3787,7 @@ function renderDeckQuiz(){
     </div>
     <div class="quiz-card-display" style="padding:24px;border:1px solid var(--line);border-radius:12px;background:var(--paper);text-align:center;min-height:160px;display:flex;flex-direction:column;justify-content:center;cursor:pointer" onclick="activeQuizState.showBack=!activeQuizState.showBack;renderDeckQuiz()">
       <div class="sub" style="text-transform:uppercase;font-size:11px;letter-spacing:0.08em;margin-bottom:8px">${activeQuizState.showBack?'Answer / Back (tap to flip)':'Question / Front (tap to reveal answer)'}</div>
-      <div style="font-size:17px;font-weight:600;line-height:1.5">${esc(activeQuizState.showBack?cur.back:cur.front)}</div>
+      <div style="font-size:17px;font-weight:600;line-height:1.5" dir="auto">${esc(activeQuizState.showBack?backText:frontText)}</div>
     </div>
     <div class="toolbar" style="margin-top:14px;justify-content:space-between">
       <button class="btn small soft" type="button" onclick="activeQuizState.index=Math.max(0,activeQuizState.index-1);activeQuizState.showBack=false;renderDeckQuiz()" ${activeQuizState.index===0?'disabled':''}>← Prev</button>
@@ -3086,7 +3815,7 @@ function renderStudyDecks(){
       <div class="deck-cards-preview" style="max-height:180px;overflow-y:auto;margin:8px 0;display:flex;flex-direction:column;gap:6px">
         ${(d.cards||[]).map(c=>`
           <div style="padding:6px 10px;background:rgba(216,91,123,0.04);border:1px solid var(--line);border-radius:8px;font-size:12px;display:flex;justify-content:space-between;align-items:center">
-            <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-right:8px"><strong>Q:</strong> ${esc(c.front)}</span>
+            <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-right:8px" dir="auto"><strong>Q:</strong> ${esc(c.front??c.q??'')}</span>
             <button class="iconbtn" type="button" onclick="deleteCardFromDeck('${safeId(d.id)}','${safeId(c.id)}')" aria-label="Delete card">×</button>
           </div>
         `).join('')||'<div class="taskmeta">No cards in this deck yet.</div>'}
@@ -3137,7 +3866,7 @@ function renderTimeblocking(){
           <div style="flex:1;display:flex;gap:6px;flex-wrap:wrap">
             ${matches.map(m=>`<span class="tag-pill tone-pink"><strong>${esc(m.time||'')}</strong> ${esc(m.title)}</span>`).join('')||'<span class="taskmeta" style="color:var(--ink-light);opacity:0.6">Available</span>'}
           </div>
-          <button class="btn small soft" type="button" onclick="openModal('task','${selDate}');setTimeout(()=>{const tf=$('taskTime');if(tf)tf.value='${hStr}';},50)">＋ Block</button>
+          <button class="btn small soft" type="button" onclick="openModal('task','${selDate}');setTimeout(()=>{const tf=$('modalFields')?.querySelector('[name=time]');if(tf)tf.value='${hStr}';},50)">＋ Block</button>
         </div>`;
       }).join('')}
     </div>
@@ -3182,14 +3911,21 @@ async function toggleJournalVoiceMemo(){
         reader.onloadend = async () => {
           try {
             const base64Audio = String(reader.result || '').split(',')[1] || '';
-            const token = window.DIARY75?.getIdToken ? await window.DIARY75.getIdToken().catch(()=>'') : '';
-            const headers = { 'Content-Type': 'application/json' };
-            if(token) headers.Authorization = `Bearer ${token}`;
-            const res = await fetch('/api/friday/transcribe?formatForJournal=true', {
-              method: 'POST',
-              headers,
-              body: JSON.stringify({ audio: base64Audio, mimeType: blob.type || 'audio/webm', formatForJournal: true })
-            });
+            if(!window.DIARY75?.getUid?.()){
+              throw new Error('Sign in first to transcribe voice memos with FRIDAY.');
+            }
+            const sendTranscribe = async (forceRefresh = false) => {
+              const token = window.DIARY75?.getIdToken ? await window.DIARY75.getIdToken(forceRefresh).catch(()=>'') : '';
+              const headers = { 'Content-Type': 'application/json' };
+              if(token) headers.Authorization = `Bearer ${token}`;
+              return fetch('/api/friday/transcribe?formatForJournal=true', {
+                method: 'POST',
+                headers,
+                body: JSON.stringify({ audioBase64: base64Audio, mimeType: blob.type || 'audio/webm', formatForJournal: true })
+              });
+            };
+            let res = await sendTranscribe(false);
+            if(res.status === 401) res = await sendTranscribe(true);
             if(!res.ok){
               const err = await res.json().catch(()=>({}));
               throw new Error(err.error || `Server responded with ${res.status}`);
@@ -3410,8 +4146,8 @@ function exportData(){
   a.href=url;a.download='DIARY75-backup-'+today()+'.json';document.body.appendChild(a);a.click();a.remove();
   setTimeout(()=>URL.revokeObjectURL(url),1000);toast('Full backup exported. ♡');
 }
-function resetData(){
-  if(!confirm('This permanently clears all DIARY75 data stored in this browser. Export a backup first if you need one. Continue?'))return;
+async function resetData(){
+  if(!(await window.diaryConfirm('This permanently clears all DIARY75 data stored in this browser. Export a backup first if you need one. Continue?',{title:'Reset planner data',confirmLabel:'Reset all'})))return;
   data=blank();save();toast('Planner reset.');
 }
 $('importFile')?.addEventListener('change',async e=>{
@@ -3420,7 +4156,7 @@ $('importFile')?.addEventListener('change',async e=>{
     const text=await f.text();
     const restored=DIARY75Core.parseBackupText(text);
     const parsed=JSON.parse(text);
-    if(confirm('Restore this backup and replace the planner data in this browser? Export your current data first if you want to keep it.')){
+    if(await window.diaryConfirm('Restore this backup and replace the planner data in this browser? Export your current data first if you want to keep it.',{title:'Restore backup',confirmLabel:'Restore'})){
       data=restored;
       const ex=parsed?.extras;
       if(ex&&typeof ex==='object'){
@@ -3441,7 +4177,7 @@ $('importFile')?.addEventListener('change',async e=>{
       }
       save();renderKeepsake();renderHomeStickers();renderFocusUI();applyHomeLayout();updateRemindersUI();toast('Full backup restored. ♡');
     }
-  }catch(err){alert(err.message||'That file is not a valid DIARY75 backup.')}
+  }catch(err){toast(err.message||'That file is not a valid DIARY75 backup.')}
   e.target.value='';
 });
 function setAccent(c){
@@ -3531,6 +4267,9 @@ window.DIARY75Extras={
     fridayThreads:window.DIARY75Friday?.getThreads?.()||[],
     fridayDeletedThreads:window.DIARY75Friday?.getDeletedThreads?.()||{},
     fridayVoicePrefs:window.DIARY75Friday?.getVoicePrefs?.()||{},
+    faith:window.DIARY75Companion?.exportState?.().faith||null,
+    alarms:window.DIARY75Companion?.exportState?.().alarms||[],
+    collage:window.DIARY75Companion?.exportState?.().collage||null,
     theme:localStorage.getItem('diary75_theme')||'pink',
     paper:readPaperPrefs()
   }),
@@ -3560,7 +4299,7 @@ window.DIARY75Extras={
         if(meta&&Number(meta.deletedAt||0)>Number(meta.updatedAt||0))continue;
         if(!map.has(key))map.set(key,clean);
       }
-      window.DIARY75Friday.setMemory([...map.values()].slice(0,40),true);
+      window.DIARY75Friday.setMemory([...map.values()].slice(0,80),true);
     }
     // Merge FRIDAY threads respecting deletion markers & newest updatedAt per id
     if((Array.isArray(remote.fridayThreads)||(remote.fridayDeletedThreads&&typeof remote.fridayDeletedThreads==='object'))&&window.DIARY75Friday?.setThreads){
@@ -3630,6 +4369,7 @@ window.DIARY75Extras={
       if(remote.homeLayout&&typeof remote.homeLayout==='object')saveHomeLayout(remote.homeLayout,true);
       if(typeof remote.theme==='string')applyTheme(remote.theme,true);
       if(remote.paper&&typeof remote.paper==='object')applyPaperPrefs(remote.paper);
+      if(window.DIARY75Companion?.mergeState)window.DIARY75Companion.mergeState({faith:remote.faith,alarms:remote.alarms,collage:remote.collage});
       try{localStorage.setItem('diary75_extras_updated_at',String(remoteTs));}catch{}
     }
   },
@@ -3650,6 +4390,9 @@ window.DIARY75Extras={
       saveStudyDecks(state.studyDecks);
       renderStudyDecks();
     }
+    if(Array.isArray(state.alarms)&&window.DIARY75Companion?.applyAlarmsFromFriday){
+      window.DIARY75Companion.applyAlarmsFromFriday(state.alarms);
+    }
   }
 };
 
@@ -3662,8 +4405,112 @@ applyHomeLayout();
 applyJournalLockUI();
 updateRemindersUI();
 checkUpcomingReminders();
-if('serviceWorker' in navigator && location.protocol!=='file:'){window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));}
+if('serviceWorker' in navigator && location.protocol!=='file:'){
+  window.addEventListener('load',()=>{
+    let reloadedForSw=false;
+    navigator.serviceWorker.addEventListener('controllerchange',()=>{
+      if(reloadedForSw||sessionStorage.getItem('diary75_sw_v40'))return;
+      reloadedForSw=true;
+      try{sessionStorage.setItem('diary75_sw_v40','1');}catch{}
+      window.location.reload();
+    });
+    navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(reg=>{
+      reg.update().catch(()=>{});
+    }).catch(()=>{});
+  });
+}
+
+let deferredInstallPrompt=null;
+function isStandaloneApp(){
+  return Boolean((window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true);
+}
+function syncInstallUI(){
+  const banner=$('installAppBanner'),btn=$('installAppBtn'),title=$('installAppTitle'),hint=$('installAppHint');
+  if(!banner)return;
+  if(isStandaloneApp()){
+    banner.hidden=true;
+    return;
+  }
+  banner.hidden=false;
+  const inFrame=(()=>{try{return window.self!==window.top;}catch{return true;}})();
+  const isIos=/iphone|ipad|ipod/i.test(navigator.userAgent||'');
+  if(deferredInstallPrompt){
+    if(btn)btn.hidden=false;
+    if(title)title.textContent='Install DIARY75 on this device';
+    if(hint)hint.textContent='Ready to install — tap the button to add DIARY75 to your Home screen or Desktop.';
+  }else if(isIos){
+    if(btn)btn.hidden=true;
+    if(title)title.textContent='Install DIARY75 on iPhone / iPad';
+    if(hint)hint.textContent='In Safari, tap Share (square with up arrow) → Add to Home Screen.';
+  }else if(inFrame){
+    if(btn)btn.hidden=true;
+    if(title)title.textContent='Open in Chrome or Edge to install';
+    if(hint)hint.textContent='Open DIARY75 directly in a regular browser tab (not a preview frame) to unlock one-tap app install and microphone access.';
+  }else{
+    if(btn)btn.hidden=true;
+    if(title)title.textContent='Install via browser menu';
+    if(hint)hint.textContent='On Redmi 13 Chrome: tap ⋮ → Add to Home screen → Install. On Laptop Chrome/Edge: click the Install icon in the address bar.';
+  }
+}
+window.addEventListener('beforeinstallprompt',e=>{
+  e.preventDefault();
+  deferredInstallPrompt=e;
+  syncInstallUI();
+});
+window.addEventListener('appinstalled',()=>{
+  deferredInstallPrompt=null;
+  syncInstallUI();
+  toast('DIARY75 installed! ♡');
+});
+$('installAppBtn')?.addEventListener('click',async()=>{
+  if(!deferredInstallPrompt){syncInstallUI();return;}
+  try{
+    const ev=deferredInstallPrompt;
+    if(typeof ev.prompt==='function')await ev.prompt?.();
+    const res=await ev.userChoice;
+    if(res?.outcome==='accepted'){deferredInstallPrompt=null;syncInstallUI();}
+  }catch{syncInstallUI();}
+});
+syncInstallUI();
+
+function syncOfflineBanner(){
+  const b=$('offlineStatusBanner');
+  if(b)b.hidden=navigator.onLine!==false;
+}
+window.addEventListener('online',()=>{syncOfflineBanner();toast('Back online — syncing your changes. ♡');});
+window.addEventListener('offline',syncOfflineBanner);
+syncOfflineBanner();
 </script>
+<div id="fridayCallOverlay" class="friday-call-overlay" hidden role="dialog" aria-modal="true" aria-label="FRIDAY voice call">
+  <div class="friday-call-sheet">
+    <div class="friday-call-top">
+      <div class="friday-call-meta">
+        <span class="friday-call-brand">FRIDAY</span>
+        <span class="friday-call-timer" id="fridayCallTimer">00:00</span>
+      </div>
+    </div>
+    <div class="friday-call-center">
+      <button type="button" class="friday-call-orb" id="fridayCallOrb" aria-label="Tap to speak or interrupt FRIDAY">
+        <span class="friday-call-orb-ring" aria-hidden="true"></span>
+        <span class="friday-call-orb-core" aria-hidden="true"></span>
+      </button>
+      <div class="friday-call-status" id="fridayCallStatus" aria-live="polite">Tap the orb or speak naturally</div>
+    </div>
+    <div class="friday-call-captions" aria-live="polite">
+      <p class="friday-call-cap-user" id="fridayCallUserCap" dir="auto"></p>
+      <p class="friday-call-cap-bot" id="fridayCallBotCap" dir="auto">Hey darling, I'm right here — talk to me.</p>
+    </div>
+    <form class="friday-call-text-form" id="fridayCallTextForm">
+      <input class="field" id="fridayCallTextInput" dir="auto" maxlength="1000" placeholder="Or type to FRIDAY during this call…" autocomplete="off">
+      <button type="submit" class="btn soft">Send</button>
+    </form>
+    <div class="friday-call-controls">
+      <button type="button" class="btn soft" id="fridayCallTalkBtn">◉ Speak</button>
+      <button type="button" class="btn soft friday-call-mute" id="fridayCallMuteBtn" aria-pressed="false">🎙️ Mic on</button>
+      <button type="button" class="btn primary friday-call-end" id="fridayCallEndBtn">✕ End call</button>
+    </div>
+  </div>
+</div>
 <script src="./weekly-planner.js"></script>
 </body>
 </html>

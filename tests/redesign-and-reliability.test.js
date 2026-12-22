@@ -84,7 +84,7 @@ test("mobile drawer exposes Workouts, Resources and Settings on small screens", 
 
 test("upcoming deadlines on Home exclude completed assessments and service worker cache is bumped", () => {
   assert.match(html, /data\.assessments\.filter\(a=>!a\.done\)/);
-  assert.match(sw, /diary75-shell-v25/);
+  assert.match(sw, /diary75-shell-v40/);
   assert.match(sw, /request\.mode === "navigate"/);
   assert.ok(sw.includes("./assets/pink-porsche.jpg"), "Service worker missing pink-porsche.jpg");
   for (const asset of ["./stationery.css", "./weekly-planner.js", "./firebase-client.js", "./friday-client.js"]) {
@@ -125,8 +125,8 @@ test("FRIDAY desk provides live snapshot, quick asks, selective approval checkbo
   assert.match(css, /@keyframes topbarFade/);
   assert.match(css, /@keyframes cardSettle/);
   assert.match(css, /@keyframes messagePopIn/);
-  assert.match(html, /id="paperSizeInput"/);
-  assert.match(html, /id="paperOpacityInput"/);
+  assert.doesNotMatch(html, /id="paperSizeInput"/);
+  assert.doesNotMatch(html, /id="paperOpacityInput"/);
   assert.match(html, /data-paper-pattern-btn="dots"/);
   assert.match(html, /diary75_paper/);
   assert.match(html, /family=JetBrains\+Mono:/);
@@ -300,8 +300,8 @@ test("full backup extras, print spreads, Journal reflect/to-task, subtasks, time
   assert.match(html, /function deleteSubtask/);
   assert.match(weekly, /const fmtT\s*=/);
 
-  // Custom keepsake cover & draggable Home stickers
-  assert.match(html, /id="keepsakeModal"/);
+  // Decluttered keepsake cover & draggable Home stickers
+  assert.doesNotMatch(html, /id="keepsakeModal"/);
   assert.match(html, /diary75_keepsake/);
   assert.match(html, /compressImageFile/);
   assert.match(html, /id="stickerTrayBtn"/);
@@ -315,9 +315,9 @@ test("full backup extras, print spreads, Journal reflect/to-task, subtasks, time
 
   // Smarter FRIDAY (adaptive fast thinking_level, followUps, rich safe markdown, save to journal)
   assert.match(srv, /thinking_level:\s*thinkingLevel/);
-  assert.match(srv, /thinkingLevel\s*=.*['"]minimal['"]/);
+  assert.match(srv, /thinkingLevel\s*=.*['"]high['"].*['"]medium['"]/);
   assert.match(srv, /followUps/);
-  assert.match(srv, /18000/);
+  assert.match(srv, /24000/);
   assert.match(friday, /function renderFridayMarkdown/);
   assert.match(friday, /function saveFridayReplyToJournal/);
   assert.match(friday, /function renderFollowUps/);
@@ -482,7 +482,8 @@ test("Pass 7: Gemini AI voice (/api/friday/speak), Hey FRIDAY wake word, Talk mo
   assert.match(srv, /voiceMode/);
   assert.match(srv, /SPOKEN VOICE MODE IS ACTIVE/);
 
-  assert.match(html, /id="fridayVoiceSelect"/);
+  assert.doesNotMatch(html, /id="fridayVoiceSelect"/);
+  assert.doesNotMatch(html, /friday-voice-tag/);
   assert.match(html, /id="fridayWakeToggle"/);
   assert.match(html, /id="fridayVoiceLoopBtn"/);
   assert.match(html, /id="fridayQuickTalkBtn"/);
@@ -534,10 +535,371 @@ test("Pass 8: Google Drive & Calendar reconnect, persistent OAuth token, SSE str
   assert.match(srv, /gemini-3\.5-transcribe/);
   assert.match(srv, /formatForJournal/);
 
-  // FRIDAY client streaming & smooth airy feminine voice
+  // FRIDAY client streaming & single smooth airy British female voice (no voice dropdown)
   assert.match(friday, /function fetchFridayStream/);
   assert.match(friday, /applyExtraActions/);
-  assert.match(html, /Zephyr · Airy &amp; Sassy UK/);
+  assert.doesNotMatch(html, /Voice · Smooth airy British/);
 });
+
+test("Pass 9: x509 cert fix, single UK voice, trilingual AI, live sync, Faith/Athan/Azkar, Redmi 13 companion, collage, and file/camera/Drive organizer", () => {
+  const srv = fs.readFileSync(path.join(root, "server.js"), "utf8");
+  const fb = fs.readFileSync(path.join(root, "firebase-client.js"), "utf8");
+  const cf = fs.readFileSync(path.join(root, "companion-faith.js"), "utf8");
+  const mf = JSON.parse(fs.readFileSync(path.join(root, "manifest.json"), "utf8"));
+
+  assert.match(srv, /x509\/securetoken@system\.gserviceaccount\.com/);
+  assert.doesNotMatch(srv, /x59\/securetoken/);
+  assert.match(srv, /FRIDAY_TTS_VOICE = 'Zephyr'/);
+  assert.match(srv, /Franco-Arab/);
+  assert.match(srv, /\/api\/friday\/analyze-file/);
+  assert.match(srv, /resolveLiveBritishVoice/);
+  assert.match(fb, /collectionUnsubscribes/);
+  assert.match(fb, /downloadDriveFileBase64/);
+
+  assert.match(html, /id="page-faith"/);
+  assert.match(html, /id="page-companion"/);
+  assert.match(html, /id="page-track"/);
+  assert.match(html, /id="homeCollageGrid"/);
+  assert.match(html, /id="resCameraUpload"/);
+  assert.match(html, /id="fridayCameraInput"/);
+  assert.match(html, /id="resDrivePickBtn"/);
+  assert.match(html, /id="fridayDrivePickBtn"/);
+  assert.match(html, /data-install-tab="phone"/);
+  assert.match(html, /data-install-tab="laptop"/);
+
+  assert.match(cf, /calculatePrayerTimes/);
+  assert.match(cf, /storeAthanBlob/);
+  assert.match(cf, /analyzeAndOrganizeFile/);
+  assert.match(cf, /collage-sassy-cat\.jpg/);
+  assert.match(cf, /pink-porsche\.jpg/);
+  assert.match(cf, /arr\.length === 2/);
+  assert.match(srv, /const modelName = 'gemini-helium';/);
+  assert.match(srv, /JARVIS-LEVEL INTELLIGENCE/);
+
+  assert.ok(mf.icons.some(i => i.purpose === "any"));
+  assert.ok(mf.icons.some(i => i.purpose === "maskable"));
+  assert.ok(!mf.icons.some(i => i.purpose === "any maskable"));
+});
+
+test("Pass 10: Rebalanced Home layout, Next prayer Faith glance, Game plan trigger, and FRIDAY high-reasoning + live Google Search grounding", () => {
+  const srv = fs.readFileSync(path.join(root, "server.js"), "utf8");
+  const friday = fs.readFileSync(path.join(root, "friday-client.js"), "utf8");
+  const cf = fs.readFileSync(path.join(root, "companion-faith.js"), "utf8");
+
+  assert.match(html, /class="home-left-pair"/);
+  assert.match(html, /id="homeFaithGlance"/);
+  assert.doesNotMatch(html, /id="keepsakeImg"/);
+  assert.match(html, /askGamePlan/);
+  assert.match(html, /id="fridayWebSearchBtn"/);
+  assert.match(css, /\.home-left-pair/);
+  assert.match(css, /\.home-faith-glance/);
+  assert.match(css, /\.friday-sources/);
+
+  assert.match(cf, /homeFaithGlanceBody/);
+  assert.match(cf, /getNextPrayer:\s*\(\)\s*=>/);
+
+  assert.match(srv, /\/api\/friday\/search/);
+  assert.match(srv, /google_search/);
+  assert.match(srv, /thinking_level:\s*'high'/);
+  assert.match(friday, /appendSearchSources/);
+  assert.match(friday, /overdueCount/);
+  assert.match(friday, /upcomingAssessments7d/);
+  assert.match(friday, /askGamePlan/);
+  assert.match(friday, /\/api\/friday\/search/);
+});
+
+test("Pass 11: Resilient cert caching, quiet auth refresh, smart FRIDAY suggestions, wake-word backoff, morning briefing alarm, and aligned Home spacing", () => {
+  const srv = fs.readFileSync(path.join(root, "server.js"), "utf8");
+  const fb = fs.readFileSync(path.join(root, "firebase-client.js"), "utf8");
+  const friday = fs.readFileSync(path.join(root, "friday-client.js"), "utf8");
+  const cf = fs.readFileSync(path.join(root, "companion-faith.js"), "utf8");
+
+  assert.match(srv, /certFetchInFlight/);
+  assert.match(srv, /staleUntil/);
+  assert.match(srv, /double-checking your sign-in pass/);
+  assert.match(fb, /forceRefresh\s*=\s*false/);
+  assert.match(fb, /auth\/user-token-expired/);
+
+  assert.match(friday, /function buildSmartSuggestions/);
+  assert.match(friday, /function renderSmartSuggestions/);
+  assert.match(friday, /wakeRetryDelay/);
+  assert.match(friday, /visibilitychange/);
+  assert.match(friday, /askPrompt:/);
+  assert.match(friday, /resp\.status === 401/);
+
+  assert.match(cf, /toggleMorningBriefingAlarm/);
+  assert.match(cf, /alarmBriefBtn/);
+  assert.match(html, /id="fridaySmartSuggestions"/);
+  assert.match(html, /class="friday-prompt-group"/);
+  assert.match(html, /id="morningBriefingAlarmBtn"/);
+  assert.match(css, /\.friday-smart-suggestions/);
+  assert.match(css, /\.friday-prompt-cat/);
+  assert.match(css, /\.journal-cover[\s\S]*?margin-top:\s*0;/);
+});
+
+test("Pass 12: Decluttered Uni More menu, Settings drawer, FRIDAY tiny auto-log, one-tap Companion Today, and soft blush animations & stickers", () => {
+  const friday = fs.readFileSync(path.join(root, "friday-client.js"), "utf8");
+  const cf = fs.readFileSync(path.join(root, "companion-faith.js"), "utf8");
+
+  assert.match(friday, /const isTinyAutoLogAction/);
+  assert.match(friday, /autoLogActions/);
+  assert.match(friday, /Auto-logged:/);
+
+  assert.match(html, /id="uniMoreBtn"/);
+  assert.match(html, /id="uniMoreMenu"/);
+  assert.match(html, /function toggleUniMoreMenu/);
+  assert.match(html, /class="settings-drawer"/);
+  assert.match(html, /id="compWaterBtn"/);
+  assert.match(html, /id="compWorkoutBtn"/);
+  assert.match(html, /id="companionTodayHabits"/);
+  assert.match(html, /addHomeSticker\('🦋'\)/);
+  assert.match(html, /addHomeSticker\('🩰'\)/);
+
+  assert.match(cf, /compWaterBtn/);
+  assert.match(cf, /compWorkoutBtn/);
+  assert.match(cf, /companionTodayHabits/);
+
+  assert.match(css, /\.uni-more-menu/);
+  assert.match(css, /\.settings-drawer/);
+  assert.match(css, /@keyframes menuBloom/);
+  assert.match(css, /@keyframes checkPop/);
+  assert.match(css, /@keyframes blushFloat/);
+});
+
+test("Pass 13: Full-screen FRIDAY voice call mode, Top 3 goal focus & pause, and Workout timer & weekly streak", () => {
+  const friday = fs.readFileSync(path.join(root, "friday-client.js"), "utf8");
+  const cf = fs.readFileSync(path.join(root, "companion-faith.js"), "utf8");
+
+  assert.match(html, /id="fridayCallBtn"/);
+  assert.match(html, /id="fridayCallOverlay"/);
+  assert.match(html, /id="fridayCallOrb"/);
+  assert.match(html, /id="fridayCallUserCap"/);
+  assert.match(html, /id="fridayCallBotCap"/);
+  assert.match(friday, /function openCallMode/);
+  assert.match(friday, /function closeCallMode/);
+  assert.match(friday, /openCallMode:\s*\(\)\s*=>\s*openCallMode\(\)/);
+  assert.match(cf, /openCallMode/);
+
+  assert.match(html, /id="pauseRestGoalsBtn"/);
+  assert.match(html, /function pauseRestGoals/);
+  assert.match(html, /function toggleGoalPaused/);
+  assert.match(html, /function toggleGoalFocus/);
+  assert.match(html, /g\.status!=='Paused'/);
+  assert.match(friday, /g\.status !== 'Paused'/);
+
+  assert.match(html, /id="workoutTimerCard"/);
+  assert.match(html, /id="workoutTimerDisplay"/);
+  assert.match(html, /id="workoutStreakLine"/);
+  assert.match(html, /function logTimedWorkout/);
+  assert.match(html, /function computeWorkoutStreak/);
+
+  assert.match(css, /\.friday-call-overlay/);
+  assert.match(css, /@keyframes orbBreathe/);
+  assert.match(css, /\.goal-card\.is-paused/);
+  assert.match(css, /\.workout-timer-card/);
+});
+
+test("Pass 14: Offline banner & mobile speed, Faith streak/Quran/Qibla/Azkar ring, Uni countdown & Target GPA, and saved voice call threads", () => {
+  const friday = fs.readFileSync(path.join(root, "friday-client.js"), "utf8");
+  const cf = fs.readFileSync(path.join(root, "companion-faith.js"), "utf8");
+
+  assert.match(html, /id="offlineStatusBanner"/);
+  assert.match(html, /function syncOfflineBanner/);
+  assert.match(css, /touch-action:\s*manipulation/);
+  assert.match(css, /content-visibility:\s*auto/);
+
+  assert.match(html, /id="faithPrayerStreak"/);
+  assert.match(html, /id="faithQuranCard"/);
+  assert.match(html, /id="faithQiblaCard"/);
+  assert.match(html, /id="qiblaSensorBtn"/);
+  assert.match(html, /id="faithAzkarRing"/);
+  assert.match(cf, /function computePrayerStreak/);
+  assert.match(cf, /function computeQiblaBearing/);
+  assert.match(cf, /quranPlus1Btn/);
+  assert.match(cf, /faithAzkarRingArc/);
+
+  assert.match(html, /id="uniTargetGpaCard"/);
+  assert.match(html, /function renderTargetGpaCard/);
+  assert.match(html, /uni-countdown-pills/);
+
+  assert.match(friday, /function recordCallTurn/);
+  assert.match(friday, /Voice call · \$\{stamp\}/);
+});
+
+test("Pass 15: Mobile-first FRIDAY chat UI with two-row composer, asymmetric bubbles, swipe strips, and bottom-sheet quick drawer", () => {
+  assert.match(html, /class="friday-composer-tools"/);
+  assert.match(html, /class="friday-composer-submit"/);
+  assert.match(css, /\.friday-composer-tools/);
+  assert.match(css, /\.friday-composer-submit/);
+  assert.match(css, /border-bottom-right-radius:\s*6px/);
+  assert.match(css, /border-bottom-left-radius:\s*6px/);
+  assert.match(css, /grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\)/);
+  assert.match(css, /min-height:\s*44dvh/);
+  assert.match(css, /bottom:\s*calc\(74px \+ env\(safe-area-inset-bottom\)\)/);
+});
+
+test("Pass 16: App-wide mobile UI polish with sticky header, bottom-sheet modals, 16px zoom-free inputs, swipeable tabs, and compact 2-col stats", () => {
+  assert.match(css, /overflow-x:\s*clip/);
+  assert.match(css, /\.mobilehead[\s\S]*?position:\s*sticky/);
+  assert.match(css, /\.topbar-actions[\s\S]*?display:\s*none/);
+  assert.match(css, /border-radius:\s*24px 24px 0 0/);
+  assert.match(css, /@keyframes sheetRise/);
+  assert.match(css, /grid-column:\s*1 \/ -1/);
+  assert.match(css, /bottom:\s*calc\(82px \+ env\(safe-area-inset-bottom\)\)/);
+  assert.match(css, /font-size:\s*16px/);
+});
+
+test("Pass 17: Removed voice label & clutter, bug fixes, and cute blush mobile stationery UI", () => {
+  const cf = fs.readFileSync(path.join(root, "companion-faith.js"), "utf8");
+  const friday = fs.readFileSync(path.join(root, "friday-client.js"), "utf8");
+
+  assert.doesNotMatch(html, /Smooth airy British/i);
+  assert.doesNotMatch(html, /friday-voice-tag/);
+  assert.doesNotMatch(html, /Threads &amp; unified memory sync/);
+  assert.doesNotMatch(html, /type="button"[^>]+type="button"/);
+
+  assert.match(cf, /const localDateKey =/);
+  assert.match(cf, /return localDateKey\(dt\)/);
+  assert.match(friday, /wakeStatus\.hidden = true/);
+
+  assert.match(css, /mobilehead-brand b::after/);
+  assert.match(css, /border-radius:\s*22px 22px 0 0/);
+  assert.match(css, /transform:\s*scale\(0\.96\)/);
+});
+
+test("Pass 18: Streamlined 4-icon mobile bottom nav with active pulse and universal >=44px Redmi 13 tap targets", () => {
+  const navBlock = html.match(/<nav class="mobilebar"[\s\S]*?<\/nav>/)?.[0] || "";
+  const fullButtons = (navBlock.match(/class="full-only/g) || []).length;
+  const compButtons = (navBlock.match(/class="comp-only/g) || []).length;
+  assert.equal(fullButtons, 3, "Full mode should have 3 full-only tabs plus FRIDAY = 4 total");
+  assert.equal(compButtons, 3, "Companion mode should have 3 comp-only tabs plus FRIDAY = 4 total");
+  assert.match(navBlock, /data-page="friday"/);
+
+  assert.match(html, /id="mobileDrawer"[\s\S]*?data-page="calendar"/);
+  assert.match(html, /id="mobileDrawer"[\s\S]*?data-page="uni"/);
+  assert.match(html, /id="mobileDrawer"[\s\S]*?data-page="goals"/);
+
+  assert.match(css, /grid-template-columns:\s*repeat\(4,\s*minmax\(0,\s*1fr\)\)/);
+  assert.match(css, /@keyframes navActivePulse/);
+  assert.match(css, /min-height:\s*54px/);
+  assert.match(css, /min-width:\s*44px/);
+  assert.match(css, /:focus-visible/);
+});
+
+test("Pass 19: Full FRIDAY end-to-end reliability (streaming DOM/actions, Live WS voice, mobile audio, Paused goals, decks, transcribe & extras undo)", () => {
+  const srv = fs.readFileSync(path.join(root, "server.js"), "utf8");
+  const friday = fs.readFileSync(path.join(root, "friday-client.js"), "utf8");
+  const actions = require("../friday-actions.js");
+
+  // Paused goal status accepted in validation and Goal modal
+  const pausedGoal = actions.validatePlannerAction({ op: "update", collection: "goals", id: "g1", status: "Paused" });
+  assert.equal(pausedGoal.status, "Paused");
+  assert.match(html, /status','Status','select',\['In progress','Not started','Paused','On hold','Done'\]/);
+
+  // Study decks store front/back alongside q/a and UI handles both cleanly
+  const deckRes = actions.applyExtraActions(
+    { studyDecks: [] },
+    [{ op: "create", collection: "studyDecks", title: "Bio Deck", subject: "BIO", cards: [{ q: "ATP?", a: "Energy" }] }],
+    "2026-12-22"
+  );
+  assert.equal(deckRes.state.studyDecks[0].cards[0].front, "ATP?");
+  assert.equal(deckRes.state.studyDecks[0].cards[0].back, "Energy");
+  assert.equal(deckRes.state.studyDecks[0].cards[0].q, "ATP?");
+  assert.match(html, /c\.front\?\?c\.q/);
+
+  // Journal voice memo sends audioBase64 & server accepts both audioBase64 and audio; Timeblock prefills [name=time]
+  assert.match(srv, /body\.audioBase64 \|\| body\.audio/);
+  assert.match(html, /audioBase64:\s*base64Audio/);
+  assert.match(html, /querySelector\('\[name=time\]'\)/);
+  assert.doesNotMatch(html, /prompt\(/);
+
+  // FRIDAY streaming bubbles, Live WS bidirectional voice, Web Audio TTS unlock, and extras undo
+  assert.match(friday, /function createStreamingBubbles/);
+  assert.match(friday, /function startLiveVoiceCall/);
+  assert.match(friday, /\/ws\/friday-live\?token=/);
+  assert.match(friday, /decodeAudioData/);
+  assert.match(friday, /undoExtrasSnapshot/);
+  assert.match(srv, /searchFallbackUsed/);
+});
+
+test("Pass 20: Custom iframe-safe diaryConfirm, [hidden] & z-index layering fixes, Call mute/text/fallback, smart Wake Word, and PWA installability", () => {
+  const friday = fs.readFileSync(path.join(root, "friday-client.js"), "utf8");
+  const fb = fs.readFileSync(path.join(root, "firebase-client.js"), "utf8");
+
+  // No blocking window.confirm inside main planner inline handlers
+  assert.match(html, /id="confirmModalBack"/);
+  assert.match(html, /window\.diaryConfirm=function/);
+  assert.doesNotMatch(html, /\bconfirm\(/);
+  assert.match(friday, /window\.diaryConfirm/);
+  assert.match(fb, /window\.diaryConfirm/);
+
+  // Global [hidden] override & proper overlay z-index stacking
+  assert.match(css, /\[hidden\]\s*\{\s*display:\s*none\s*!important;\s*\}/);
+  assert.match(css, /\.modalback\s*\{\s*z-index:\s*1100;/);
+  assert.match(css, /\.confirm-modalback\s*\{\s*z-index:\s*1750;/);
+
+  // Voice call improvements: probe await, mute toggle, calendar timeout race, recorded/text fallback
+  assert.match(html, /id="fridayCallMuteBtn"/);
+  assert.match(html, /id="fridayCallTextForm"/);
+  assert.match(friday, /await builtInAiProbe/);
+  assert.match(friday, /liveMicMuted/);
+  assert.match(friday, /syncCallMuteUI/);
+  assert.match(friday, /fetchCalendarEvents\(7\),\s*new Promise/);
+  assert.match(friday, /startAudioClipWakeListener/);
+  assert.match(friday, /فرايدي/);
+
+  // In-app PWA install prompt & iOS meta tags
+  assert.match(html, /name="apple-mobile-web-app-capable"/);
+  assert.match(html, /id="installAppBtn"/);
+  assert.match(html, /beforeinstallprompt/);
+  assert.match(html, /isStandaloneApp/);
+});
+
+test("Pass 21: Firebase retry/cert cache, Top-3 goal precision + 80 memory cap, sentence-stream TTS + VAD barge-in, and proactive nudges + 1-tap triage", () => {
+  const srv = fs.readFileSync(path.join(root, "server.js"), "utf8");
+  const fb = fs.readFileSync(path.join(root, "firebase-client.js"), "utf8");
+  const friday = fs.readFileSync(path.join(root, "friday-client.js"), "utf8");
+
+  // 1. Firebase cert disk cache + token freshness + Firestore retry
+  assert.match(srv, /diary75-firebase-certs\.json/);
+  assert.match(srv, /backoffs = \[150, 450\]/);
+  assert.match(fb, /withFirestoreRetry/);
+  assert.match(fb, /expirationTime/);
+
+  // 2. Memory & planner context precision
+  assert.match(srv, /goalSummary/);
+  assert.match(srv, /relevantPastContext/);
+  assert.match(friday, /function findRelevantPastContext/);
+  assert.match(friday, /\.slice\(0,\s*80\)/);
+  assert.match(friday, /top3Active/);
+  assert.match(friday, /stalledSample/);
+
+  // 3. Sentence-by-sentence streaming TTS, zero-markdown voiceMode & VAD barge-in
+  assert.match(srv, /function cleanTtsText/);
+  assert.match(srv, /ZERO markdown symbols/);
+  assert.match(friday, /function createSentenceTtsStreamer/);
+  assert.match(friday, /function streamSpeakSegment/);
+  assert.match(friday, /function startBargeInMonitor/);
+  assert.match(friday, /function stopBargeInMonitor/);
+  assert.match(friday, /\/api\/friday\/speak-stream/);
+
+  // 4. Proactive nudges & 1-tap Weekly Triage
+  assert.match(html, /id="fridayNudgeBanner"/);
+  assert.match(html, /id="fridayTriageBtn"/);
+  assert.match(css, /\.friday-nudge-banner/);
+  assert.match(friday, /function computeProactiveNudge/);
+  assert.match(friday, /function checkProactivePrayerToast/);
+  assert.match(friday, /function runOneTapWeeklyTriage/);
+});
+
+test("Pass 22: FRIDAY structured response_format schema and resilient plain-text/partial-JSON recovery", () => {
+  const srv = fs.readFileSync(path.join(root, "server.js"), "utf8");
+  assert.match(srv, /mime_type:\s*'application\/json'[\s\S]*?schema:\s*\{/);
+  assert.match(srv, /function parseLooseJsonObject/);
+  assert.match(srv, /function extractPartialReplyField/);
+  assert.match(srv, /state = 'plain'/);
+  assert.match(srv, /plainFallback/);
+});
+
 
 

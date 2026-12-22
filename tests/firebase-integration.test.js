@@ -129,9 +129,10 @@ test("calendar export stores returned event IDs on the original planner records"
   assert.match(client, /window\.DIARY75\.replaceData\(data\)/);
 });
 
-test("FRIDAY interface, secure endpoint configuration, approval and undo are wired", () => {
+test("FRIDAY interface, secure built-in voice, approval and undo are wired", () => {
   assert.match(html, /id="page-friday"/);
-  assert.match(html, /id="fridayEndpoint"/);
+  assert.doesNotMatch(html, /id="fridayEndpoint"/);
+  assert.doesNotMatch(html, /id="fridayVoiceSelect"/);
   assert.match(html, /id="fridayApply"/);
   assert.match(html, /id="fridayUndo"/);
   assert.match(html, /friday-client\.js/);
@@ -139,6 +140,8 @@ test("FRIDAY interface, secure endpoint configuration, approval and undo are wir
   assert.match(friday, /Authorization:`Bearer \$\{token\}`/);
   assert.match(friday, /confirm\(`Apply these changes/);
   assert.match(friday, /applyPlannerActions/);
+  const srv = fs.readFileSync(path.join(root, "server.js"), "utf8");
+  assert.match(srv, /metadata\/x509\/securetoken@system\.gserviceaccount\.com/);
 });
 
 test("FRIDAY server proxy keeps model credentials server-side and checks Firebase identity", () => {
