@@ -259,3 +259,59 @@ test("Phase 5.7: Browser voice architecture enhancements and British voice selec
   assert.match(clientSrc, /triggerInstantBargeIn/);
   assert.match(clientSrc, /stopFridayVoice\(\{ fadeMs \}\)/);
 });
+
+test("Phase 5.8: Greeting resilience, 5 consecutive greetings, emotional check-ins, and casual chat without scolding", async () => {
+  const clientSrc = read("friday-client.js");
+  const ctx = {
+    window: {},
+    document: { getElementById: () => null },
+    localStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
+    navigator: { onLine: true, language: "en-GB" },
+    localToday: () => "2026-12-25",
+    readDecisionMode: () => "balanced",
+    selfModelApi: () => null,
+    evaluateSelfModelNow: () => null,
+    $f: () => null,
+    computeFridayAnalytics: () => ({ overdueCount: 0 }),
+    logTelemetryEvent: () => {},
+  };
+  ctx.window.DIARY75 = {
+    getData: () => ({
+      tasks: [{ id: "t1", title: "Overdue task", date: "2026-12-20", done: false }],
+      assessments: [{ id: "a1", title: "Final exam", date: "2026-12-30", done: false }],
+      events: [], journal: [], goals: [], workouts: [], resources: [],
+    }),
+  };
+  ctx.window.DIARY75Core = {
+    addLocalDays: (d, n) => d,
+    startOfLocalWeek: (d) => d,
+  };
+
+  const fnSlice = clientSrc.slice(
+    clientSrc.indexOf("function localFridayReply("),
+    clientSrc.indexOf("function normalizeVadSensitivity(")
+  );
+  vm.runInNewContext(`${fnSlice}\nthis.localFridayReply = localFridayReply;`, ctx);
+
+  // 1. Five consecutive greetings must remain warm, natural, and never scold or count repetition
+  for (let i = 0; i < 5; i++) {
+    const res = ctx.localFridayReply("hello", []);
+    assert.ok(res && typeof res.reply === "string");
+    assert.doesNotMatch(res.reply, /repetitive|count|binary|character|water|workout|task|exam|scold|guilt|times you can say/i);
+    assert.match(res.reply, /(Good to see you|Ready whenever you are|All systems|Good to hear from you)/i);
+  }
+
+  // 2. "Are you there?" and "How are you?"
+  const resReady = ctx.localFridayReply("Are you there?", []);
+  assert.ok(resReady && resReady.reply);
+  assert.doesNotMatch(resReady.reply, /lack of water|workouts|overdue/i);
+
+  const resHow = ctx.localFridayReply("How are you?", []);
+  assert.ok(resHow && resHow.reply);
+  assert.match(resHow.reply, /running smoothly|fine order|doing well/i);
+
+  // 3. Casual chat & emotional sharing (feeling sad / tired)
+  const resSad = ctx.localFridayReply("I'm feeling really down and exhausted today", []);
+  assert.ok(resSad && resSad.reply);
+  assert.doesNotMatch(resSad.reply, /You've got \d+ tasks today/i, "Venting must not dump task statistics");
+});
