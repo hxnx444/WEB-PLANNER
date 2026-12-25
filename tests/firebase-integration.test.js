@@ -86,7 +86,7 @@ test("Drive upload and Calendar event export have explicit user controls", () =>
   assert.match(html, /id="calendarSyncBtn"/);
   assert.match(client, /upload\/drive\/v3\/files\?uploadType=multipart/);
   assert.match(client, /calendar\/v3\/calendars\/primary\/events/);
-  assert.match(client, /file\.size>20\*1024\*1024/);
+  assert.match(client, /file\.size\s*>\s*20\s*\*\s*1024\s*\*\s*1024/);
 });
 
 test("cloud merge uses deletion-aware reconciliation and applies the reconciled dataset", () => {

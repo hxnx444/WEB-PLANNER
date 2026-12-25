@@ -1,6 +1,6 @@
 (function(root){'use strict';
 const ALLOWED={
- create:['tasks','events','assessments','goals','workouts','habits','journal','resources','wellness','timetable','studyDecks','alarms'],
+ create:['tasks','events','assessments','goals','workouts','habits','journal','resources','wellness','timetable','studyDecks','alarms','focus'],
  update:['tasks','events','assessments','goals','workouts','journal','resources','wellness'],
  complete:['tasks','assessments','goals','habits'],
  delete:['tasks','events','assessments','goals','workouts','habits','journal','resources','timetable','studyDecks','alarms']
@@ -55,12 +55,17 @@ function validatePlannerAction(action){
  }
 
  if(op==='create'){
-  const title=cleanText(action.title||action.name||action.subject,160),date=cleanText(action.date,10);
+  const title=cleanText(action.title||action.name||action.subject,160)||(collection==='focus'?'Focus sprint':''),date=cleanText(action.date,10);
   if(!title)throw Error('A title is required.');
   if(date&&!validDate(date))throw Error('The proposed date is invalid.');
   out.title=title;
-  if(!['habits','timetable','studyDecks'].includes(collection)){out.date=date;out.notes=cleanText(action.notes||action.body,3000);}
+  if(!['habits','timetable','studyDecks','focus'].includes(collection)){out.date=date;out.notes=cleanText(action.notes||action.body,3000);}
   if((collection==='tasks'||collection==='events'||collection==='timetable')&&validTime(cleanText(action.time,5)))out.time=cleanText(action.time,5);
+  if(collection==='focus'){
+   const mins=Number(action.minutes);
+   out.minutes=Number.isFinite(mins)&&mins>=1?Math.max(5,Math.min(90,Math.round(mins))):25;
+   return out;
+  }
   if(collection==='assessments'){
    out.subject=cleanText(action.subject,100);
    out.type=ASSESSMENT_TYPES.includes(action.type)?action.type:'Deadline';

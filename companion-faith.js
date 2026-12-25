@@ -810,6 +810,37 @@
     });
   }
 
+  function buildLocalFileOrganizerPrefill(att) {
+    const rawName = String(att?.name || 'Uploaded file').trim();
+    const baseTitle = rawName.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim() || rawName;
+    const lower = rawName.toLowerCase();
+    const category = /\b(syllabus|lecture|exam|quiz|assignment|lab|uni|course|notes|study)\b/.test(lower)
+      ? 'Uni'
+      : /\b(cv|resume|cover|career|job|portfolio)\b/.test(lower)
+        ? 'Career'
+        : /\b(inspo|mood|vision|design)\b/.test(lower)
+          ? 'Inspiration'
+          : 'Other';
+    let summary = 'Opened in local file organizer (server AI file extraction is disabled in Cloudflare Worker free mode — edit details below or tap "Ask FRIDAY about this" to attach in chat).';
+    try {
+      const isText = /^text\/|json|csv|markdown/i.test(String(att?.mimeType || '')) || /\.(txt|md|csv|json)$/i.test(lower);
+      if (isText && att?.data) {
+        const decoded = atob(String(att.data).slice(0, 12000)).replace(/\s+/g, ' ').trim().slice(0, 260);
+        if (decoded) summary = `${decoded}${decoded.length >= 260 ? '…' : ''}`;
+      }
+    } catch {}
+    return {
+      title: baseTitle.slice(0, 120),
+      category,
+      subject: '',
+      folder: '',
+      tags: [],
+      summary,
+      keyPoints: ['Local organizer prefill only (server AI file extraction is unavailable on free Cloudflare Worker).'],
+      extractedDeadlines: [],
+    };
+  }
+
   async function analyzeAndOrganizeFile(att, rawFile = null, driveLink = '') {
     const modal = $c('fileOrganizerModal');
     const body = $c('fileOrganizerBody');
@@ -818,18 +849,26 @@
     modal.classList.add('show');
 
     try {
-      const callAnalyze = async (forceRefresh = false) => {
-        const token = await window.DIARY75.getIdToken(forceRefresh);
-        return fetch('/api/friday/analyze-file', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-          body: JSON.stringify({ name: att.name, mimeType: att.mimeType, data: att.data }),
-        });
-      };
-      let resp = await callAnalyze(false);
-      if (resp.status === 401) resp = await callAnalyze(true);
-      const result = await resp.json().catch(() => ({}));
-      if (!resp.ok) throw new Error(result?.error || 'Could not analyze file right now.');
+      const serverSt = window.DIARY75Friday?.getServerStatus?.() || null;
+      const workerNoAnalyze = Boolean(serverSt?.workerMode || serverSt?.mode === 'worker' || serverSt?.analyzeFileReady === false);
+      let result;
+      if (workerNoAnalyze) {
+        result = buildLocalFileOrganizerPrefill(att);
+      } else {
+        const callAnalyze = async (forceRefresh = false) => {
+          const token = await window.DIARY75.getIdToken(forceRefresh);
+          const analyzeUrl = window.DIARY75Core?.fridayApiUrl?.('/api/friday/analyze-file') || '/api/friday/analyze-file';
+          return fetch(analyzeUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+            body: JSON.stringify({ name: att.name, mimeType: att.mimeType, data: att.data }),
+          });
+        };
+        let resp = await callAnalyze(false);
+        if (resp.status === 401) resp = await callAnalyze(true);
+        result = await resp.json().catch(() => ({}));
+        if (!resp.ok) throw new Error(result?.error || 'Could not analyze file right now.');
+      }
 
       const dlHtml = (result.extractedDeadlines || []).length
         ? `<div class="org-deadlines"><strong>Extracted Uni deadlines (${result.extractedDeadlines.length})</strong>${result.extractedDeadlines.map((d) => `<div class="meta-text">• ${esc(d.title)} — ${esc(d.date)} (${esc(d.type || 'Deadline')})</div>`).join('')}</div>`
@@ -871,7 +910,7 @@
           subject: ($c('orgFolderInput')?.value || '').trim(),
           folder: ($c('orgFolderInput')?.value || '').trim(),
           tags: ($c('orgTagsInput')?.value || '').split(',').map((s) => s.trim()).filter(Boolean).slice(0, 8),
-          url: urlOverride || driveLink || '',
+          url: window.DIARY75Core?.safeExternalUrl?.(urlOverride || driveLink || '') || '',
           status: 'Saved',
           pinned: 'No',
           notes: ($c('orgNotesInput')?.value || '').trim(),
@@ -879,23 +918,32 @@
           updatedAt: Date.now(),
         };
         data.resources.push(item);
+        const existingAssessmentKeys = new Set(
+          (data.assessments || []).map((a) => `${String(a.title || '').trim().toLowerCase()}|${String(a.date || '').trim()}`)
+        );
+        let addedDeadlines = 0;
         for (const d of (result.extractedDeadlines || [])) {
-          if (d?.title && /^\d{4}-\d{2}-\d{2}$/.test(String(d.date || ''))) {
+          const cleanTitle = String(d?.title || '').trim().slice(0, 140);
+          const cleanDate = String(d?.date || '').trim();
+          const key = `${cleanTitle.toLowerCase()}|${cleanDate}`;
+          if (cleanTitle && /^\d{4}-\d{2}-\d{2}$/.test(cleanDate) && !existingAssessmentKeys.has(key)) {
+            existingAssessmentKeys.add(key);
             data.assessments.push({
               id: `ass_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
-              title: String(d.title).slice(0, 140),
+              title: cleanTitle,
               subject: String(d.subject || item.subject || '').slice(0, 80),
-              date: d.date,
+              date: cleanDate,
               type: ['Exam', 'Quiz', 'Assignment', 'Project', 'Deadline'].includes(d.type) ? d.type : 'Deadline',
               done: false,
               notes: `Extracted by FRIDAY from ${item.title}`,
               updatedAt: Date.now(),
             });
+            addedDeadlines++;
           }
         }
         window.DIARY75.replaceData(data);
         modal.classList.remove('show');
-        if (typeof window.toast === 'function') window.toast(`Saved "${item.title}" to Resources${(result.extractedDeadlines || []).length ? ` + ${(result.extractedDeadlines || []).length} Uni deadline(s)` : ''}.`);
+        if (typeof window.toast === 'function') window.toast(`Saved "${item.title}" to Resources${addedDeadlines ? ` + ${addedDeadlines} Uni deadline(s)` : ''}.`);
       };
 
       $c('orgSaveResBtn')?.addEventListener('click', () => commitResource());

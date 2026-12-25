@@ -84,10 +84,10 @@ test("mobile drawer exposes Workouts, Resources and Settings on small screens", 
 
 test("upcoming deadlines on Home exclude completed assessments and service worker cache is bumped", () => {
   assert.match(html, /data\.assessments\.filter\(a=>!a\.done\)/);
-  assert.match(sw, /diary75-shell-v40/);
+  assert.match(sw, /diary75-shell-v45/);
   assert.match(sw, /request\.mode === "navigate"/);
   assert.ok(sw.includes("./assets/pink-porsche.jpg"), "Service worker missing pink-porsche.jpg");
-  for (const asset of ["./stationery.css", "./weekly-planner.js", "./firebase-client.js", "./friday-client.js"]) {
+  for (const asset of ["./stationery.css", "./weekly-planner.js", "./firebase-client.js", "./friday-persona.js", "./friday-memory.js", "./friday-self-model.js", "./friday-client.js"]) {
     assert.ok(sw.includes(asset), `Service worker missing ${asset}`);
   }
 });
@@ -421,12 +421,14 @@ test("Pass 5: FRIDAY syllabus/photo upload, Uni timetable & subject folders, Goa
   assert.match(html, /visionBoard:\s*readVisionBoard\(\)/);
   assert.match(html, /homeLayout:\s*readHomeLayout\(\)/);
 
-  // Human personality, opinionated voice & glow-up roadmap for FRIDAY
-  assert.match(srv, /HAVE REAL OPINIONS/);
-  assert.match(srv, /MATCH HER TEXTING ENERGY/);
-  assert.match(srv, /MEMORY HYGIENE/);
-  assert.match(srv, /oldFact/);
-  assert.match(srv, /Best Friend/);
+  // Human personality, opinionated voice & glow-up roadmap for FRIDAY (centralized in friday-persona.js)
+  const persona = fs.readFileSync(path.join(root, "friday-persona.js"), "utf8");
+  const srvPersona = `${srv}\n${persona}`;
+  assert.match(srvPersona, /HAVE REAL OPINIONS/);
+  assert.match(srvPersona, /MATCH HER TEXTING ENERGY/);
+  assert.match(srvPersona, /MEMORY HYGIENE/);
+  assert.match(srvPersona, /oldFact/);
+  assert.match(srvPersona, /Best Friend/);
   assert.match(friday, /Best friend|readDecisionMode/);
   assert.match(friday, /isCasualChatMessage/);
   assert.match(friday, /casualSnapshot/);
@@ -901,5 +903,344 @@ test("Pass 22: FRIDAY structured response_format schema and resilient plain-text
   assert.match(srv, /plainFallback/);
 });
 
+test("Pass 23: FRIDAY personality, dry British wit, banned clichés, and opinionated verdicts across chat, live voice, search, and local fallback", () => {
+  const srv = fs.readFileSync(path.join(root, "server.js"), "utf8");
+  const persona = fs.readFileSync(path.join(root, "friday-persona.js"), "utf8");
+  const friday = fs.readFileSync(path.join(root, "friday-client.js"), "utf8");
+  const srvPersona = `${srv}\n${persona}`;
 
+  assert.match(srvPersona, /BANNED CHATBOT CLICHÉS/);
+  assert.match(srvPersona, /HAVE REAL OPINIONS & A SPINE/);
+  assert.match(srvPersona, /unfiltered verdict|HAVE REAL OPINIONS/);
+  assert.match(friday, /unfiltered verdict/);
+  assert.match(friday, /FRIDAY blunt pitch/);
+  assert.match(html, /unfiltered verdict/);
+});
 
+test("Pass 24: SSE routes use safeWriteSse and safeEndSse guards to prevent ERR_STREAM_WRITE_AFTER_END", () => {
+  const srv = fs.readFileSync(path.join(root, "server.js"), "utf8");
+  assert.match(srv, /function safeWriteSse/);
+  assert.match(srv, /function safeEndSse/);
+  assert.equal((srv.match(/\bres\.write\(/g) || []).length, 1, "Only safeWriteSse should call res.write(");
+  assert.match(srv, /res\.on\('error', \(\) => \{\}\)/);
+});
+
+test("Pass 25: Fast live-first TTS, raceAbort guards, on-demand AI re-probe, stall-reset watchdog & WS backpressure hardening", () => {
+  const srv = fs.readFileSync(path.join(root, "server.js"), "utf8");
+  const friday = fs.readFileSync(path.join(root, "friday-client.js"), "utf8");
+
+  assert.match(srv, /function raceAbort/);
+  assert.match(srv, /FRIDAY_TTS_DEFAULT_ENGINE/);
+  assert.match(srv, /synthesizeLiveTts/);
+  assert.match(srv, /process\.on\('unhandledRejection'/);
+
+  assert.match(friday, /async function ensureBuiltInAiReady/);
+  assert.match(friday, /armStallTimer/);
+  assert.match(friday, /skipStream = false/);
+  assert.match(friday, /liveWs\.bufferedAmount\s*>\s*512\s*\*\s*1024/);
+});
+
+test("Pass 26: FRIDAY code intelligence, 5-layer memory grouping & CS recall, fast low-thinking stream, comedic craft, and copyable code blocks", () => {
+  const srv = fs.readFileSync(path.join(root, "server.js"), "utf8");
+  const persona = fs.readFileSync(path.join(root, "friday-persona.js"), "utf8");
+  const mem = require(path.join(root, "friday-memory.js"));
+  const friday = fs.readFileSync(path.join(root, "friday-client.js"), "utf8");
+  const css = fs.readFileSync(path.join(root, "stationery.css"), "utf8");
+
+  assert.match(persona, /COMEDIC TIMING & ANTI-CLICHÉ CRAFT/);
+  assert.match(persona, /CODE & TECHNICAL GENIUS/);
+
+  assert.equal(typeof mem.groupByLayer, "function");
+  assert.equal(mem.inferLayer("Uses TypeScript and Node.js stack"), "DOMAIN");
+  const relevant = mem.scoreAndSelectRelevant(
+    "help me with cs os deadlock",
+    ["Prefers direct feedback", "CS student taking OS this semester", "Likes iced coffee"],
+    {},
+    3
+  );
+  assert.equal(relevant[0].fact, "CS student taking OS this semester");
+  const grouped = mem.groupByLayer(["Prefers iced coffee", "Uses React stack"], {});
+  assert.equal(grouped.PERSONAL.length, 1);
+  assert.equal(grouped.DOMAIN.length, 1);
+
+  assert.match(srv, /const \{ groupByLayer \} = require\('\.\/friday-memory\.js'\)/);
+  assert.match(srv, /CODE & TECHNICAL RIGOUR/);
+  assert.match(srv, /ENERGY-AWARE & ACTIVE-RECALL COACHING/);
+  assert.match(srv, /Always emit "reply" as the very first JSON key/);
+  assert.match(srv, /const streamThinking = 'low'/);
+
+  assert.match(friday, /function isTechnicalChatMessage/);
+  assert.match(friday, /techFocusSnapshot:\s*true/);
+  assert.match(friday, /memoryMeta:\s*readMemoryMeta\(\)/);
+  assert.match(friday, /wireFridayCodeButtons/);
+  assert.match(friday, /friday-code-copy/);
+  assert.match(css, /\.friday-code-wrap/);
+  assert.match(css, /\.friday-code-copy/);
+});
+
+test("Pass 27: Responsive 25ms VAD barge-in, anti-clipping DynamicsCompressor & turn gain fading, 2048 live WS inline VAD, and stale audio suppression", () => {
+  const friday = fs.readFileSync(path.join(root, "friday-client.js"), "utf8");
+  assert.match(friday, /function getVoiceLimiter/);
+  assert.match(friday, /createDynamicsCompressor/);
+  assert.match(friday, /function getActiveTurnGain/);
+  assert.match(friday, /function duckVoiceOutput/);
+  assert.match(friday, /function restoreVoiceOutput/);
+  assert.match(friday, /function fadeAndDetachTurnGain/);
+  assert.match(friday, /function computeDcCorrectedRmsFromBytes/);
+  assert.match(friday, /function computeDcCorrectedRmsFloat/);
+  assert.match(friday, /createScriptProcessor\(2048,\s*1,\s*1\)/);
+  assert.match(friday, /liveBargeSuppressUntil/);
+  assert.match(friday, /pollMs:\s*25/);
+  assert.match(friday, /spikeFloor:\s*0\.085/);
+  assert.match(friday, /analyser\.fftSize\s*=\s*512/);
+});
+
+test("Pass 28: Behavioral learning, hybrid semantic embeddings, two-pass sidecar streaming, AudioWorklet mic pipeline, and episodic open loops", () => {
+  const mem = require(path.join(root, "friday-memory.js"));
+  const srv = fs.readFileSync(path.join(root, "server.js"), "utf8");
+  const friday = fs.readFileSync(path.join(root, "friday-client.js"), "utf8");
+
+  assert.equal(typeof mem.expandSemanticTokens, "function");
+  assert.equal(typeof mem.cosineSimilarity, "function");
+  assert.equal(typeof mem.extractEpisodicDigest, "function");
+  assert.equal(typeof mem.buildOpenLoops, "function");
+
+  const semHits = mem.scoreAndSelectRelevant(
+    "i am exhausted tonight",
+    ["Prefers dark roast coffee", "Gets burnout when sleeping past 2am", "Likes minimalist notes"],
+    {},
+    3
+  );
+  assert.equal(semHits[0].fact, "Gets burnout when sleeping past 2am");
+  assert.ok(Math.abs(mem.cosineSimilarity([1, 0], [1, 0]) - 1) < 1e-6);
+
+  const vecHits = mem.scoreAndSelectRelevant(
+    "random unrelated words",
+    ["First note", "Second target note"],
+    {},
+    2,
+    { queryVector: [1, 0], itemVectors: { "second target note": [1, 0], "first note": [0, 1] } }
+  );
+  assert.equal(vecHits[0].fact, "Second target note");
+
+  const ep = mem.extractEpisodicDigest([
+    { role: "user", text: "Can we plan my OS deadlock revision before Thursday?" },
+    { role: "assistant", text: "Mapped three 40m blocks around Asr prayer." },
+    { role: "user", text: "Sweet lock that in" }
+  ], "2026-12-23", "OS Study");
+  assert.ok(ep && ep.layer === "EPISODIC" && ep.fact.includes("2026-12-23"));
+
+  const loops = mem.buildOpenLoops(
+    { assessments: [{ title: "OS Midterm", subject: "CS301", date: "2026-12-28", done: false }], goals: [{ title: "Ship thesis", progress: 10 }] },
+    [ep.fact],
+    {},
+    "2026-12-23"
+  );
+  assert.ok(loops.some((l) => l.kind === "episodic") && loops.some((l) => l.kind === "deadline"));
+
+  assert.match(srv, /\/api\/friday\/embed/);
+  assert.match(srv, /gemini-embedding-001/);
+  assert.match(srv, /async function runSidecarExtraction/);
+  assert.match(srv, /consumePureTextStream/);
+  assert.match(srv, /event:\s*sidecar/);
+  assert.match(srv, /behaviorProfile/);
+  assert.match(srv, /openLoops/);
+
+  assert.match(friday, /function recordProposalFeedback/);
+  assert.match(friday, /function recordUndoFeedback/);
+  assert.match(friday, /function summarizeBehaviorForPrompt/);
+  assert.match(friday, /function requestEmbeddings/);
+  assert.match(friday, /function warmEmbeddingsInBackground/);
+  assert.match(friday, /async function createLiveMicWorkletNode/);
+  assert.match(friday, /friday-mic-worklet/);
+  assert.match(friday, /function recordEpisodicSessionMemory/);
+  assert.match(friday, /drainSidecarInBackground/);
+});
+
+test("Pass 29: Continuous consciousness state (mindState/mindUpdate) and live situational app awareness across persona, server, Live WS, and nudges", () => {
+  const persona = fs.readFileSync(path.join(root, "friday-persona.js"), "utf8");
+  const srv = fs.readFileSync(path.join(root, "server.js"), "utf8");
+  const friday = fs.readFileSync(path.join(root, "friday-client.js"), "utf8");
+
+  assert.match(persona, /CONTINUOUS CONSCIOUSNESS & LIVE SITUATIONAL AWARENESS/);
+
+  assert.match(srv, /FRIDAY continuous inner state/);
+  assert.match(srv, /Live app & present-moment awareness/);
+  assert.match(srv, /PRESENT-MOMENT CONSCIOUSNESS/);
+  assert.match(srv, /mindUpdate:\s*\{/);
+  assert.match(srv, /liveMind/);
+  assert.match(srv, /liveMoment/);
+
+  assert.match(friday, /function readConsciousMind/);
+  assert.match(friday, /function applyMindUpdate/);
+  assert.match(friday, /function captureLiveAwareness/);
+  assert.match(friday, /function initLiveAwarenessObservers/);
+  assert.match(friday, /function recordLiveEvent/);
+  assert.match(friday, /hoursSinceLastChat/);
+  assert.match(friday, /mind_concern_/);
+  assert.match(friday, /night_guard_/);
+});
+
+test("Pass 30: Local vector memory, automated background cron alerts, SW periodicsync, and custom API workflow connectors", async () => {
+  const mem = require("../friday-memory.js");
+  const sw = fs.readFileSync(path.join(root, "sw.js"), "utf8");
+  const srv = fs.readFileSync(path.join(root, "server.js"), "utf8");
+  const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
+  const friday = fs.readFileSync(path.join(root, "friday-client.js"), "utf8");
+
+  // 1. Local semantic hash vectors & instant cosine recall
+  const vAuthA = mem.localSemanticVector("operating system deadlock semaphore mutex revision");
+  const vAuthB = mem.localSemanticVector("cs301 midterm deadlock mutex study notes");
+  const vUnrelated = mem.localSemanticVector("chocolate chip cookie baking recipe");
+  assert.equal(vAuthA.length, 96);
+  const simRelated = mem.cosineSimilarity(vAuthA, vAuthB);
+  const simUnrelated = mem.cosineSimilarity(vAuthA, vUnrelated);
+  assert.ok(simRelated > simUnrelated, `Expected related similarity (${simRelated}) > unrelated (${simUnrelated})`);
+
+  const ranked = mem.scoreAndSelectRelevant(
+    "deadlock semaphore",
+    ["Chocolate chip cookie baking recipe", "CS301 midterm deadlock mutex notes"],
+    {},
+    2,
+    {
+      localQueryVector: vAuthA,
+      localItemVectors: {
+        "chocolate chip cookie baking recipe": vUnrelated,
+        "cs301 midterm deadlock mutex notes": vAuthB
+      }
+    }
+  );
+  assert.equal(ranked[0].fact, "CS301 midterm deadlock mutex notes");
+
+  // 2. Service worker background cron notifications & periodicsync
+  assert.match(sw, /periodicsync/);
+  assert.match(sw, /friday-cron-check/);
+  assert.match(sw, /CRON_ALERT/);
+  assert.match(sw, /notificationclick/);
+  assert.match(sw, /OPEN_FRIDAY_TAB/);
+
+  // 3. Server-side custom workflow connector proxy & SSRF IP validation
+  assert.match(srv, /\/api\/friday\/connector\/run/);
+  assert.match(srv, /function validateSafeConnectorUrl/);
+  assert.match(srv, /function isPrivateOrReservedIp/);
+  assert.match(srv, /Configured Custom Workflow Connectors/);
+
+  // 4. Settings UI + client IndexedDB local vectors, crons, and connector triggers
+  assert.match(html, /id="fridayVectorStatsMeta"/);
+  assert.match(html, /id="fridayRunCronsNowBtn"/);
+  assert.match(html, /id="fridayCronMorning"/);
+  assert.match(html, /id="fridayConnectorForm"/);
+  assert.match(friday, /diary75_local_vectors/);
+  assert.match(friday, /async function hydrateLocalVectorStore/);
+  assert.match(friday, /async function runFridayCronJobs/);
+  assert.match(friday, /async function runWorkflowConnector/);
+  assert.match(friday, /DIARY75Friday\.runConnector\s*=/);
+  assert.match(friday, /DIARY75Friday\.runCronChecks\s*=/);
+  assert.match(friday, /DIARY75Friday\.getLocalVectorStats\s*=/);
+});
+
+test("Pass 31: TTS timeout hardening, quota cooldowns, sentence chunking, clickable https links, and full timetable/flashcard context", () => {
+  const srv = fs.readFileSync(path.join(root, "server.js"), "utf8");
+  const friday = fs.readFileSync(path.join(root, "friday-client.js"), "utf8");
+
+  // Server TTS model preference, quota-aware cooldowns, URL stripping, and Live timeouts
+  assert.match(srv, /FRIDAY_TTS_PRIMARY_MODEL\s*=.*'gemini-3\.8-flash-lite-tts'/);
+  assert.match(srv, /FRIDAY_TTS_FALLBACK_MODEL\s*=\s*'gemini-3\.8-flash-tts'/);
+  assert.match(srv, /function recordTtsInteractionsDown\(isQuota = false\)/);
+  assert.match(srv, /recordTtsInteractionsDown\(true\)/);
+  assert.match(srv, /https\?:\\\/\\\/\[\^\\s\)\]\+/);
+  assert.match(srv, /resolveLiveBritishVoice\(liveAi\)/);
+  assert.match(srv, /firstChunkMs\s*=\s*5000/);
+
+  // Client audio unlock, speech chunking, unary timeout margin, clickable links, and planner depth
+  assert.match(friday, /function splitSpeechChunks\(text, maxLen = 240\)/);
+  assert.match(friday, /splitSpeechChunks\(clean, 240\)/);
+  assert.match(friday, /24000/);
+  assert.match(friday, /createBuffer\(1,\s*1,\s*22050\)/);
+  assert.match(friday, /target="_blank" rel="noopener noreferrer"/);
+  assert.match(friday, /deck\|flashcard\|study\|timetable\|lecture/);
+  assert.match(friday, /studyDecks:\s*\(extras\.studyDecks/);
+  assert.match(friday, /timetable:\s*\(extras\.timetable/);
+});
+
+test("Pass 32: FRIDAY focus sprint actions, 1-tap retry, stream stop toggle, and active-recall intelligence", () => {
+  const actions = require("../friday-actions.js");
+  const persona = require("../friday-persona.js");
+  const srv = fs.readFileSync(path.join(root, "server.js"), "utf8");
+  const friday = fs.readFileSync(path.join(root, "friday-client.js"), "utf8");
+  const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
+  const css = fs.readFileSync(path.join(root, "stationery.css"), "utf8");
+
+  // 1. Action validation for focus sprints
+  const validFocus = actions.validatePlannerAction({ op: 'create', collection: 'focus', title: 'Midterm revision', minutes: 25 });
+  assert.equal(validFocus.collection, 'focus');
+  assert.equal(validFocus.title, 'Midterm revision');
+  assert.equal(validFocus.minutes, 25);
+
+  const clampedFocus = actions.validatePlannerAction({ op: 'create', collection: 'focus', minutes: 120 });
+  assert.equal(clampedFocus.title, 'Focus sprint');
+  assert.equal(clampedFocus.minutes, 90);
+
+  // 2. Persona upgrades
+  assert.match(persona.FRIDAY_PERSONA_CORE, /ACTIVE-RECALL & STUDY MASTERY/);
+  assert.match(persona.FRIDAY_PERSONA_CORE, /COMEDIC TIMING & ANTI-CLICHÉ CRAFT/);
+  assert.match(persona.FRIDAY_PERSONA_CORE, /todayIntention/);
+  assert.match(persona.FRIDAY_PERSONA_CORE, /focusSessionsToday/);
+
+  // 3. Server instructions & live WS tool declarations
+  assert.match(srv, /`focus`\s*\(create:\s*title,\s*minutes\s*5-90/);
+  assert.match(srv, /tasks \| events \| assessments \| goals \| workouts \| habits \| journal \| resources \| wellness \| timetable \| focus/);
+
+  // 4. Client focus sprint trigger & UI stop/retry controls
+  assert.match(html, /startFocusSprint:\(label,mins=25\)/);
+  assert.match(html, /openFocusTimer\(label,'sprint','sprint',mins\)/);
+  assert.match(friday, /retryBtn\.textContent\s*=\s*'↻ Retry'/);
+  assert.match(friday, /button\.textContent\s*=\s*'■ Stop'/);
+  assert.match(friday, /is-stopping/);
+  assert.match(friday, /autoFocus = autoLogActions\.filter\(a => a\.collection === 'focus'\)/);
+  assert.match(friday, /startFocusSprint\(sp\.title/);
+  assert.match(css, /\.is-stopping/);
+});
+
+test("Pass 33: Visual consciousness radar (FRIDAY's Mind), multi-speed voice control, and voice wave equalizer", () => {
+  const friday = fs.readFileSync(path.join(root, "friday-client.js"), "utf8");
+  const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
+  const css = fs.readFileSync(path.join(root, "stationery.css"), "utf8");
+
+  // 1. Live visual consciousness card (Inner Radar)
+  assert.match(html, /id="fridayMindCard"/);
+  assert.match(html, /id="fridayMindBody"/);
+  assert.match(html, /FRIDAY['’]s Mind/i);
+  assert.match(html, /inner radar/i);
+  assert.match(friday, /function renderFridayMind\(\)/);
+  assert.match(friday, /Working Hypothesis/);
+  assert.match(friday, /Quiet Watchdog/);
+  assert.match(friday, /Noticed Patterns/);
+  assert.match(friday, /friday-pulse-dot/);
+  assert.match(css, /\.friday-mind-card/);
+  assert.match(css, /\.friday-mind-label/);
+  assert.match(css, /\.friday-pulse-dot/);
+
+  // 2. Voice speed toggle (1.0x / 1.15x / 1.25x)
+  assert.match(html, /id="fridayVoiceSpeedBtn"/);
+  assert.match(friday, /function syncVoiceSpeedUI\(\)/);
+  assert.match(friday, /fridayVoiceSpeedBtn/);
+  assert.match(friday, /cur === 1\.0 \? 1\.15 : \(cur === 1\.15 \? 1\.25 : 1\.0\)/);
+  assert.match(friday, /playbackRate/);
+  assert.match(friday, /src\.playbackRate\.setValueAtTime\(rate, 0\)/);
+
+  // 3. Animated 4-bar equalizer wave and speaking state synchronization
+  assert.match(html, /id="fridayVoiceWave"/);
+  assert.match(css, /\.friday-voice-wave/);
+  assert.match(css, /@keyframes fridayWavePulse/);
+  assert.match(friday, /function setSpeakingState\(speaking\)/);
+  assert.match(friday, /wave\.hidden = !speaking/);
+  assert.match(friday, /bar\.classList\.toggle\('is-speaking', Boolean\(speaking\)\)/);
+
+  // 4. API surface on window.DIARY75Friday
+  assert.match(friday, /renderMind:\s*\(\)\s*=>\s*renderFridayMind\(\)/);
+  assert.match(friday, /getMind:\s*\(\)\s*=>\s*readConsciousMind\(\)/);
+  assert.match(friday, /setVoiceSpeed:\s*\(rate\)/);
+  assert.match(friday, /setSpeakingState:\s*\(speaking\)/);
+  assert.match(friday, /isSpeaking:\s*\(\)\s*=>\s*isFridaySpeaking/);
+});

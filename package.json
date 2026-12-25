@@ -4,7 +4,7 @@
   "version": "0.2.0",
   "scripts": {
     "test": "node --test",
-    "lint": "node --check server.js && node --check friday-actions.js",
+    "lint": "node --check server.js && node --check planner-core.js && node --check weekly-planner.js && node --check friday-actions.js && node --check friday-memory.js && node --check friday-persona.js && node --check friday-self-model.js && node --check companion-faith.js && node --check sw.js",
     "build": "echo 'Static build complete'",
     "dev": "node server.js",
     "start": "node server.js"

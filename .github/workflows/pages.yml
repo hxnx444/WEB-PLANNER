@@ -19,12 +19,44 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+      - name: Stage public static site
+        run: |
+          rm -rf _site
+          mkdir -p _site
+          cp index.html stationery.css manifest.json sw.js icon-192.png icon-512.png _site/
+          cp planner-core.js weekly-planner.js firebase-client.js companion-faith.js _site/
+          cp friday-persona.js friday-memory.js friday-actions.js friday-self-model.js friday-client.js _site/
+          cp -r assets _site/
+      - name: Configure production Cloudflare Worker backend origin
+        env:
+          DIARY75_API_ORIGIN: ${{ vars.DIARY75_API_ORIGIN }}
+        run: |
+          DEFAULT_ORIGIN="https://web-planner.hannahtag186.workers.dev"
+          TARGET_ORIGIN="${DIARY75_API_ORIGIN:-$DEFAULT_ORIGIN}"
+          ORIGIN="$(node -e "
+            const raw = (process.argv[1] || '').trim().replace(/\/+$/, '');
+            const u = new URL(raw);
+            if (u.protocol !== 'https:' || u.username || u.password || raw === '*') process.exit(1);
+            console.log(u.origin);
+          " "$TARGET_ORIGIN")"
+          node -e "
+            const fs = require('fs');
+            const origin = process.argv[1];
+            const html = fs.readFileSync('_site/index.html', 'utf8');
+            const next = html.replace(
+              /<meta\s+name=\"diary75-api-origin\"\s+content=\"[^\"]*\">/i,
+              '<meta name=\"diary75-api-origin\" content=\"' + origin + '\">'
+            );
+            if (next === html) { console.error('diary75-api-origin meta tag not found'); process.exit(1); }
+            fs.writeFileSync('_site/index.html', next);
+          " "$ORIGIN"
+          echo "Injected diary75-api-origin into _site/index.html"
       - name: Configure Pages
         uses: actions/configure-pages@v5
       - name: Upload site artifact
         uses: actions/upload-pages-artifact@v3
         with:
-          path: .
+          path: _site
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4

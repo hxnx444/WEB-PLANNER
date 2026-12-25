@@ -1,7 +1,7 @@
 /* Firebase client integration for DIARY75. Public web config only; security is enforced by Auth, Rules and App Check. */
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js';
 import { initializeAppCheck, ReCaptchaEnterpriseProvider } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-app-check.js';
-import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, GoogleAuthProvider, signInWithPopup, signOut } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js';
+import { getAuth, onAuthStateChanged, setPersistence, browserLocalPersistence, browserSessionPersistence, inMemoryPersistence, signInWithEmailAndPassword, createUserWithEmailAndPassword, GoogleAuthProvider, signInWithPopup, signOut } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js';
 import { getFirestore, collection, getDocs, doc, getDoc, writeBatch, onSnapshot } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js';
 
 const firebaseConfig = {
@@ -17,27 +17,83 @@ const RECAPTCHA_SITE_KEY = '6LcOhU0uAAAAABUL4b1NWY_6ueKihV6Sds-dG968';
 const COLLECTIONS = ['tasks','events','journal','assessments','goals','workouts','resources'];
 const FIRESTORE_COLLECTION = { journal: 'journals' };
 const EXTRAS_DOC_ID = '__diary75_extras__';
+const CONTINUITY_DOC_ID = 'friday_continuity';
+const CONTINUITY_FALLBACK_ID = '__diary75_friday_continuity__';
+const CONTINUITY_BYTE_LIMIT = 65000;
 const remoteName = name => FIRESTORE_COLLECTION[name] || name;
 const $ = id => document.getElementById(id);
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
+const persistenceReady = setPersistence(auth, browserLocalPersistence)
+  .catch(() => setPersistence(auth, browserSessionPersistence))
+  .catch(() => setPersistence(auth, inMemoryPersistence))
+  .catch(() => {});
 const db = getFirestore(app, DATABASE_ID);
+let tokenRefreshInFlight = null;
+let authPopupInFlight = null;
+let authKeepAliveTimer = null;
+
+async function waitForAuthUser(maxWaitMs = 1800) {
+  if (auth.currentUser) return auth.currentUser;
+  await Promise.race([
+    (async () => {
+      try { await persistenceReady; } catch {}
+      try { if (typeof auth.authStateReady === 'function') await auth.authStateReady(); } catch {}
+    })(),
+    new Promise(r => setTimeout(r, maxWaitMs))
+  ]);
+  return auth.currentUser;
+}
+
+function makeAuthError(msg) {
+  const err = new Error(msg);
+  err.status = 401;
+  err.errorCode = 'expired_token';
+  return err;
+}
+
 window.DIARY75 = Object.assign(window.DIARY75 || {}, {
   getIdToken: async (forceRefresh = false) => {
-    const user = auth.currentUser;
-    if (!user) throw new Error('Please sign in first.');
+    const user = await waitForAuthUser();
+    if (!user) throw makeAuthError('Please sign in first.');
     const expMs = Number(user.stsTokenManager?.expirationTime || 0);
-    const nearExpiry = expMs > 0 && expMs - Date.now() < 60_000;
-    try {
-      return await user.getIdToken(Boolean(forceRefresh || nearExpiry));
-    } catch {
-      await new Promise(r => setTimeout(r, 250));
+    const cachedStillValid = expMs > 0 && expMs - Date.now() > 10_000;
+    const nearExpiry = expMs > 0 && expMs - Date.now() < 5 * 60_000;
+    const shouldForce = Boolean(forceRefresh || nearExpiry);
+    if (!shouldForce) {
       try {
-        return await user.getIdToken(true);
+        return await user.getIdToken(false);
       } catch {
-        throw new Error('Your sign-in session needs a quick refresh—try signing in again.');
+        // Fall through to coalesced refresh below
       }
     }
+    if (!tokenRefreshInFlight) {
+      tokenRefreshInFlight = (async () => {
+        try {
+          return await user.getIdToken(true);
+        } catch {
+          await new Promise(r => setTimeout(r, 300));
+          try {
+            return await user.getIdToken(true);
+          } catch (refreshErr) {
+            if (cachedStillValid) {
+              try { return await user.getIdToken(false); } catch {}
+            }
+            const code = String(refreshErr?.code || '');
+            if (code === 'auth/network-request-failed') {
+              const netErr = new Error('Network hiccup while refreshing your sign-in session. Check your connection and try again.');
+              netErr.status = 0;
+              netErr.errorCode = 'no_internet';
+              throw netErr;
+            }
+            throw makeAuthError('Your sign-in session needs a quick refresh—try signing in again.');
+          }
+        }
+      })().finally(() => {
+        tokenRefreshInFlight = null;
+      });
+    }
+    return tokenRefreshInFlight;
   },
   getUid: () => auth.currentUser?.uid || null,
 });
@@ -60,12 +116,20 @@ async function withFirestoreRetry(fn, attempts = 3) {
 let appCheckReady = false;
 let syncTimer = null;
 let syncInProgress = false;
+let lastSyncAt = 0;
+let lastSyncError = '';
+let extrasFallbackUsed = false;
 let activeUid = null;
 let googleAccessToken = null;
 let extrasUnsubscribe = null;
+let continuityUnsubscribe = null;
 let collectionUnsubscribes = [];
 let liveMergeTimer = null;
 const pendingLiveSnapshots = new Map();
+const liveCloudSnapshots = new Map();
+let pendingSyncNeedsCollections = false;
+let pendingSyncNeedsExtras = false;
+let pendingSyncNeedsContinuity = false;
 const tombstoneKey = uid => `diary75_tombstones_${uid}`;
 function readTombstones(uid = activeUid) { try { return JSON.parse(localStorage.getItem(tombstoneKey(uid)) || '{}'); } catch { return {}; } }
 function writeTombstones(value, uid = activeUid) { if (uid) localStorage.setItem(tombstoneKey(uid), JSON.stringify(value)); }
@@ -152,21 +216,42 @@ function applyMergedData(incoming) {
 async function pushExtras(user) {
   if (!user || !window.DIARY75Extras?.exportExtras) return;
   const payload = { ...window.DIARY75Extras.exportExtras(), _diary75ExtrasUpdatedAt: Number(window.DIARY75Extras.getUpdatedAt?.() || Date.now()), _diary75Deleted: false };
-  // Guard Firestore 1MB doc limit cleanly by omitting oversized photo data URI if needed
-  const serialized = JSON.stringify(payload);
-  if (serialized.length > 900000 && payload.keepsake?.src?.startsWith('data:')) {
+  // Enforce strict <750KB ceiling under Firestore's 1MB doc limit
+  const EXTRAS_BYTE_LIMIT = 750000;
+  let serialized = JSON.stringify(payload);
+  if (serialized.length > EXTRAS_BYTE_LIMIT && payload.keepsake?.src?.startsWith('data:')) {
     payload.keepsake = { ...payload.keepsake, src: './assets/pink-porsche.jpg' };
+    serialized = JSON.stringify(payload);
+  }
+  if (serialized.length > EXTRAS_BYTE_LIMIT && Array.isArray(payload.fridayThreads)) {
+    const activeId = payload.fridayActiveThread || '';
+    payload.fridayThreads = payload.fridayThreads
+      .slice()
+      .sort((a, b) => (a?.id === activeId ? -1 : b?.id === activeId ? 1 : Number(b?.updatedAt || 0) - Number(a?.updatedAt || 0)))
+      .slice(0, 12)
+      .map(t => ({
+        ...t,
+        messages: Array.isArray(t?.messages) ? t.messages.slice(-12) : [],
+      }));
+    serialized = JSON.stringify(payload);
+  }
+  if (serialized.length > EXTRAS_BYTE_LIMIT) {
+    if (Array.isArray(payload.fridayThreads)) {
+      payload.fridayThreads = payload.fridayThreads.slice(0, 6).map(t => ({ ...t, messages: Array.isArray(t?.messages) ? t.messages.slice(-6) : [] }));
+    }
   }
   let batch = writeBatch(db);
   try {
     batch.set(doc(db, 'users', user.uid, 'extras', 'state'), payload, { merge: true });
     await withFirestoreRetry(() => batch.commit());
+    extrasFallbackUsed = false;
   } catch (err) {
     if (err?.code === 'permission-denied') {
       // Fallback inside allowed resources collection until updated firestore.rules are deployed
       const fb = writeBatch(db);
       fb.set(doc(db, 'users', user.uid, 'resources', EXTRAS_DOC_ID), { id: EXTRAS_DOC_ID, _diary75Kind: 'extras', payload: JSON.stringify(payload), _diary75UpdatedAt: payload._diary75ExtrasUpdatedAt, _diary75Deleted: false }, { merge: true });
       await withFirestoreRetry(() => fb.commit());
+      extrasFallbackUsed = true;
     } else {
       throw err;
     }
@@ -175,47 +260,136 @@ async function pushExtras(user) {
 async function pullExtras(user) {
   if (!user || !window.DIARY75Extras?.mergeExtras) return false;
   let remote = null;
+  let usedFallback = false;
   try {
     const snap = await withFirestoreRetry(() => getDoc(doc(db, 'users', user.uid, 'extras', 'state')));
     if (snap.exists()) remote = normalizeFirestoreData(snap.data());
   } catch (err) {
     if (err?.code !== 'permission-denied') return false;
+    usedFallback = true;
   }
   if (!remote) {
     try {
       const snap = await withFirestoreRetry(() => getDoc(doc(db, 'users', user.uid, 'resources', EXTRAS_DOC_ID)));
       if (snap.exists()) {
         const d = normalizeFirestoreData(snap.data());
-        if (typeof d.payload === 'string') remote = JSON.parse(d.payload);
+        if (typeof d.payload === 'string') {
+          remote = JSON.parse(d.payload);
+          usedFallback = true;
+        }
       }
     } catch {
       return false;
     }
   }
+  extrasFallbackUsed = usedFallback;
   if (remote && typeof remote === 'object') {
     window.DIARY75Extras.mergeExtras(remote);
     return true;
   }
   return false;
 }
+function buildBoundedContinuityPayload(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const payload = {
+    schemaVersion: 1,
+    mind: raw.mind && typeof raw.mind === 'object' ? { ...raw.mind } : {},
+    lessons: Array.isArray(raw.lessons) ? raw.lessons.slice(0, 40) : [],
+    deletedLessons: raw.deletedLessons && typeof raw.deletedLessons === 'object' ? { ...raw.deletedLessons } : {},
+    devHistory: Array.isArray(raw.devHistory) ? raw.devHistory.slice(0, 25) : [],
+    backlog: Array.isArray(raw.backlog) ? raw.backlog.slice(0, 20) : [],
+    _diary75ContinuityUpdatedAt: Number(raw.mind?.updatedAt || Date.now()),
+    _diary75Deleted: false,
+  };
+  let serialized = JSON.stringify(payload);
+  if (serialized.length > CONTINUITY_BYTE_LIMIT) {
+    payload.devHistory = payload.devHistory.slice(0, 10);
+    payload.backlog = payload.backlog.slice(0, 12);
+    serialized = JSON.stringify(payload);
+  }
+  if (serialized.length > CONTINUITY_BYTE_LIMIT) {
+    payload.devHistory = payload.devHistory.slice(0, 4);
+    payload.backlog = payload.backlog.slice(0, 6).map(b => ({ ...b, symptom: String(b.symptom || '').slice(0, 100), rootCauseHypothesis: String(b.rootCauseHypothesis || '').slice(0, 100) }));
+    payload.lessons = payload.lessons.slice(0, 20);
+    serialized = JSON.stringify(payload);
+  }
+  if (serialized.length > CONTINUITY_BYTE_LIMIT) {
+    payload.devHistory = [];
+    payload.backlog = payload.backlog.slice(0, 3);
+    payload.lessons = payload.lessons.slice(0, 10);
+  }
+  return payload;
+}
+async function pushContinuity(user) {
+  if (!user || !window.DIARY75Friday?.exportFridayContinuity) return;
+  const raw = window.DIARY75Friday.exportFridayContinuity();
+  const payload = buildBoundedContinuityPayload(raw);
+  if (!payload) return;
+  const batch = writeBatch(db);
+  try {
+    batch.set(doc(db, 'users', user.uid, 'extras', CONTINUITY_DOC_ID), payload, { merge: true });
+    await withFirestoreRetry(() => batch.commit());
+  } catch (err) {
+    if (err?.code === 'permission-denied') {
+      const fb = writeBatch(db);
+      fb.set(doc(db, 'users', user.uid, 'resources', CONTINUITY_FALLBACK_ID), { id: CONTINUITY_FALLBACK_ID, _diary75Kind: 'friday_continuity', payload: JSON.stringify(payload), _diary75UpdatedAt: payload._diary75ContinuityUpdatedAt, _diary75Deleted: false }, { merge: true });
+      await withFirestoreRetry(() => fb.commit());
+    } else {
+      throw err;
+    }
+  }
+}
+async function pullContinuity(user) {
+  if (!user || !window.DIARY75Friday?.mergeFridayContinuity) return false;
+  let remote = null;
+  try {
+    const snap = await withFirestoreRetry(() => getDoc(doc(db, 'users', user.uid, 'extras', CONTINUITY_DOC_ID)));
+    if (snap.exists()) remote = normalizeFirestoreData(snap.data());
+  } catch (err) {
+    if (err?.code !== 'permission-denied') return false;
+  }
+  if (!remote) {
+    try {
+      const snap = await withFirestoreRetry(() => getDoc(doc(db, 'users', user.uid, 'resources', CONTINUITY_FALLBACK_ID)));
+      if (snap.exists()) {
+        const d = normalizeFirestoreData(snap.data());
+        if (typeof d?.payload === 'string') remote = JSON.parse(d.payload);
+      }
+    } catch {
+      return false;
+    }
+  }
+  if (remote && typeof remote === 'object') {
+    return Boolean(window.DIARY75Friday.mergeFridayContinuity(remote));
+  }
+  return false;
+}
+let syncCycleCloudMaps = null;
 async function pushCloud() {
   const user = auth.currentUser;
   if (!user) throw new Error('Sign in before backing up.');
   const data = currentData();
   const tombstones = readTombstones(user.uid);
+  const cloudMaps = syncCycleCloudMaps instanceof Map ? syncCycleCloudMaps : new Map();
   let batch = writeBatch(db), writes = 0, skipped = 0;
   for (const name of COLLECTIONS) {
-    const remote = await withFirestoreRetry(() => getDocs(collection(db, 'users', user.uid, remoteName(name))));
-    const cloudById = new Map(remote.docs.map(d => [d.id, d.data()]));
+    const colKey = remoteName(name);
+    let cloudById = cloudMaps.get(colKey);
+    if (!cloudById) {
+      const remote = await withFirestoreRetry(() => getDocs(collection(db, 'users', user.uid, colKey)));
+      cloudById = new Map(remote.docs.map(d => [d.id, d.data()]));
+      cloudMaps.set(colKey, cloudById);
+    }
     for (const item of data[name]) {
-      if (name === 'resources' && item.id === EXTRAS_DOC_ID) continue;
+      if (name === 'resources' && (item.id === EXTRAS_DOC_ID || item.id === CONTINUITY_FALLBACK_ID)) continue;
       const cloud = cloudById.get(item.id);
-      const deletedAt = tombstones[`${remoteName(name)}:${item.id}`] || 0;
+      const deletedAt = tombstones[`${colKey}:${item.id}`] || 0;
       if (deletedAt) continue;
       if (cloud?._diary75Deleted && Number(item.updatedAt || 0) <= Number(cloud._diary75UpdatedAt || 0)) { skipped++; continue; }
       if (cloud && Number(cloud._diary75UpdatedAt || 0) > Number(item.updatedAt || 0)) { skipped++; continue; }
       const safe = { ...item, _diary75UpdatedAt: Number(item.updatedAt || Date.now()), _diary75Deleted: false };
       batch.set(doc(db, 'users', user.uid, remoteName(name), item.id), safe, { merge: true });
+      cloudById.set(item.id, safe);
       writes++;
       if (writes % 450 === 0) { const commitBatch = batch; await withFirestoreRetry(() => commitBatch.commit()); batch = writeBatch(db); }
     }
@@ -223,15 +397,25 @@ async function pushCloud() {
   for (const [key, deletedAt] of Object.entries(tombstones)) {
     const split = key.indexOf(':'); const collectionName = key.slice(0, split), id = key.slice(split + 1);
     if (!COLLECTIONS.some(name => remoteName(name) === collectionName)) continue;
-    if (collectionName === 'resources' && id === EXTRAS_DOC_ID) continue;
-    const existing = await withFirestoreRetry(() => getDoc(doc(db, 'users', user.uid, collectionName, id)));
-    const cloudEntry = existing.exists() ? existing.data() : null;
+    if (collectionName === 'resources' && (id === EXTRAS_DOC_ID || id === CONTINUITY_FALLBACK_ID)) continue;
+    const cachedCol = cloudMaps.get(collectionName);
+    let cloudEntry = null;
+    if (cachedCol) {
+      cloudEntry = cachedCol.get(id) || null;
+    } else {
+      const existing = await withFirestoreRetry(() => getDoc(doc(db, 'users', user.uid, collectionName, id)));
+      cloudEntry = existing.exists() ? existing.data() : null;
+    }
     if (cloudEntry && Number(cloudEntry._diary75UpdatedAt || 0) > Number(deletedAt || 0)) { skipped++; continue; }
-    batch.set(doc(db, 'users', user.uid, collectionName, id), { id, _diary75Deleted: true, _diary75UpdatedAt: deletedAt }, { merge: true });
+    if (cloudEntry?._diary75Deleted && Number(cloudEntry._diary75UpdatedAt || 0) >= Number(deletedAt || 0)) continue;
+    const marker = { id, _diary75Deleted: true, _diary75UpdatedAt: deletedAt };
+    batch.set(doc(db, 'users', user.uid, collectionName, id), marker, { merge: true });
+    if (cachedCol) cachedCol.set(id, marker);
     writes++; if (writes % 450 === 0) { const commitBatch = batch; await withFirestoreRetry(() => commitBatch.commit()); batch = writeBatch(db); }
   }
   if (writes % 450) { const finalBatch = batch; await withFirestoreRetry(() => finalBatch.commit()); }
   await pushExtras(user);
+  await pushContinuity(user);
   status(`Sync complete. ${writes} cloud changes uploaded (plus personal extras); ${skipped} newer cloud entries preserved.`);
 }
 async function pullCloud() {
@@ -239,11 +423,14 @@ async function pullCloud() {
   if (!user) throw new Error('Sign in before merging cloud data.');
   const localData = currentData();
   const tombstones = readTombstones(user.uid);
+  const collectedMaps = syncInProgress ? new Map() : null;
   let checked = 0;
   for (const name of COLLECTIONS) {
-    const snap = await withFirestoreRetry(() => getDocs(collection(db, 'users', user.uid, remoteName(name))));
+    const colKey = remoteName(name);
+    const snap = await withFirestoreRetry(() => getDocs(collection(db, 'users', user.uid, colKey)));
+    if (collectedMaps) collectedMaps.set(colKey, new Map(snap.docs.map(d => [d.id, d.data()])));
     const cloudRows = snap.docs
-      .filter(d => !(name === 'resources' && d.id === EXTRAS_DOC_ID))
+      .filter(d => !(name === 'resources' && (d.id === EXTRAS_DOC_ID || d.id === CONTINUITY_FALLBACK_ID)))
       .map(d => {
       const value = normalizeFirestoreData(d.data());
       if (value._diary75Deleted) return { id: d.id, _deleted: true, updatedAt: Number(value._diary75UpdatedAt || 0) };
@@ -255,13 +442,15 @@ async function pullCloud() {
     checked += cloudRows.length;
     const resolved = window.DIARY75Core.resolveCollectionSync(localData[name], cloudRows, tombstones, remoteName(name));
     localData[name] = resolved.items;
-    const prefix = `${remoteName(name)}:`;
+    const prefix = `${colKey}:`;
     for (const key of Object.keys(tombstones)) if (key.startsWith(prefix)) delete tombstones[key];
     Object.assign(tombstones, resolved.tombstones);
   }
+  if (collectedMaps) syncCycleCloudMaps = collectedMaps;
   writeTombstones(tombstones, user.uid);
   window.DIARY75.replaceData(localData);
   const extrasMerged = await pullExtras(user);
+  await pullContinuity(user);
   status(`Cloud merge complete. ${checked} records checked${extrasMerged ? ' (plus personal extras)' : ''}. Newer edits and deletion markers were reconciled.`);
 }
 
@@ -283,8 +472,23 @@ function mapFirebaseAuthError(err) {
   if (code === 'auth/popup-closed-by-user') {
     return new Error('Google sign-in was cancelled before completion.');
   }
+  if (code === 'auth/cancelled-popup-request') {
+    return new Error('A Google sign-in window is already open—finish or close that one first.');
+  }
   if (code === 'auth/popup-blocked') {
     return new Error('Google sign-in popup was blocked by your browser. Please allow popups for this site.');
+  }
+  if (code === 'auth/account-exists-with-different-credential') {
+    return new Error('An account already exists with this email using a different sign-in method. Try email/password instead.');
+  }
+  if (code === 'auth/operation-not-allowed') {
+    return new Error('This sign-in method is currently disabled in Firebase Authentication settings.');
+  }
+  if (code === 'auth/web-storage-unsupported') {
+    return new Error('Browser storage is blocked. Allow cookies/site data so your sign-in session can stay active.');
+  }
+  if (code === 'auth/firebase-app-check-token-is-invalid') {
+    return new Error('Security check hiccuped—refresh the page and try signing in again.');
   }
   if (code === 'auth/network-request-failed') {
     return new Error('Network connection error. Please check your internet connection.');
@@ -323,12 +527,17 @@ function saveGoogleToken(token, uid = activeUid) {
   try {
     if (token) {
       sessionStorage.setItem('diary75_google_access_token', token);
-      if (uid) localStorage.setItem(`diary75_google_token_${uid}`, token);
-      localStorage.setItem('diary75_google_access_token', token);
+      if (uid) {
+        localStorage.setItem(`diary75_google_token_${uid}`, token);
+        localStorage.setItem('diary75_google_token_owner', uid);
+      } else {
+        localStorage.setItem('diary75_google_access_token', token);
+      }
     } else {
       sessionStorage.removeItem('diary75_google_access_token');
       if (uid) localStorage.removeItem(`diary75_google_token_${uid}`);
       localStorage.removeItem('diary75_google_access_token');
+      localStorage.removeItem('diary75_google_token_owner');
     }
   } catch {}
   updateGoogleBadge();
@@ -336,19 +545,25 @@ function saveGoogleToken(token, uid = activeUid) {
 function getGoogleToken() {
   if (googleAccessToken) return googleAccessToken;
   try {
+    const owner = localStorage.getItem('diary75_google_token_owner') || '';
+    if (owner && activeUid && owner !== activeUid) return null;
     const fromSession = sessionStorage.getItem('diary75_google_access_token');
-    if (fromSession) { googleAccessToken = fromSession; return fromSession; }
+    if (fromSession && (!owner || !activeUid || owner === activeUid)) {
+      googleAccessToken = fromSession;
+      return fromSession;
+    }
     if (activeUid) {
       const fromUid = localStorage.getItem(`diary75_google_token_${activeUid}`);
       if (fromUid) { googleAccessToken = fromUid; return fromUid; }
+      return null;
     }
     const fromLocal = localStorage.getItem('diary75_google_access_token');
     if (fromLocal) { googleAccessToken = fromLocal; return fromLocal; }
   } catch {}
   return null;
 }
-function clearGoogleToken() {
-  saveGoogleToken(null, activeUid);
+function clearGoogleToken(uid = activeUid) {
+  saveGoogleToken(null, uid);
 }
 function updateGoogleBadge() {
   const has = Boolean(getGoogleToken());
@@ -363,19 +578,26 @@ function updateGoogleBadge() {
   }
 }
 async function signInWithGooglePopup() {
+  if (authPopupInFlight) return authPopupInFlight;
   const provider = new GoogleAuthProvider();
   provider.addScope('https://www.googleapis.com/auth/drive.file');
   provider.addScope('https://www.googleapis.com/auth/drive.readonly');
   provider.addScope('https://www.googleapis.com/auth/calendar.events');
-  try {
-    const result = await signInWithPopup(auth, provider);
-    const token = GoogleAuthProvider.credentialFromResult(result)?.accessToken || null;
-    if (token) saveGoogleToken(token, result.user?.uid);
-    updateGoogleBadge();
-    return result;
-  } catch (err) {
-    throw mapFirebaseAuthError(err);
-  }
+  authPopupInFlight = (async () => {
+    try {
+      await persistenceReady;
+      const result = await signInWithPopup(auth, provider);
+      const token = GoogleAuthProvider.credentialFromResult(result)?.accessToken || null;
+      if (token) saveGoogleToken(token, result.user?.uid);
+      updateGoogleBadge();
+      return result;
+    } catch (err) {
+      throw mapFirebaseAuthError(err);
+    }
+  })().finally(() => {
+    authPopupInFlight = null;
+  });
+  return authPopupInFlight;
 }
 async function connectGoogle() {
   const res = await signInWithGooglePopup();
@@ -392,22 +614,48 @@ window.DIARY75AuthActions = {
     return signOut(auth);
   }
 };
+function emitSyncTelemetry(ok, startedAt, error = null) {
+  const latencyMs = Math.max(0, Date.now() - Number(startedAt || Date.now()));
+  if (ok) {
+    lastSyncAt = Date.now();
+    lastSyncError = '';
+    window.dispatchEvent(new CustomEvent('diary75:sync-telemetry', {
+      detail: { ok: true, latencyMs, extrasFallbackUsed }
+    }));
+  } else {
+    const code = String(error?.code || 'sync_failed').slice(0, 40);
+    lastSyncError = String(error?.code || error?.message || 'sync_failed').slice(0, 80);
+    window.dispatchEvent(new CustomEvent('diary75:sync-telemetry', {
+      detail: { ok: false, latencyMs, extrasFallbackUsed, errorCode: code }
+    }));
+  }
+}
 window.DIARY75Sync = {
   syncNow: async () => {
     if (!auth.currentUser) throw new Error('Sign in before syncing.');
     if (syncInProgress) return;
     syncInProgress = true;
+    const syncStartedAt = Date.now();
     try {
       await pullCloud();
       await pushCloud();
       if (activeUid) localStorage.removeItem(`diary75_sync_pending_${activeUid}`);
+      emitSyncTelemetry(true, syncStartedAt);
+    } catch (err) {
+      emitSyncTelemetry(false, syncStartedAt, err);
+      throw err;
     } finally {
+      syncCycleCloudMaps = null;
       syncInProgress = false;
     }
   },
   pushExtrasNow: () => {
     if (!auth.currentUser || !autoSyncEnabled()) return Promise.resolve();
     return pushExtras(auth.currentUser).catch(() => {});
+  },
+  pushContinuityNow: () => {
+    if (!auth.currentUser || !autoSyncEnabled()) return Promise.resolve();
+    return pushContinuity(auth.currentUser).catch(() => {});
   }
 };
 
@@ -564,11 +812,26 @@ window.DIARY75Integrations = {
     autoSync: autoSyncEnabled(),
     online: navigator.onLine,
     pending: Boolean(activeUid && localStorage.getItem(`diary75_sync_pending_${activeUid}`) === 'true'),
-    googleConnected: Boolean(getGoogleToken())
+    googleConnected: Boolean(getGoogleToken()),
+    syncInProgress,
+    lastSyncAt,
+    lastSyncError,
+    extrasFallbackUsed
   })
 };
 
-$('googleDriveUpload')?.addEventListener('change', async e => { const file=e.target.files?.[0]; if(!file)return; try { const token=getGoogleToken(); if(!token) throw new Error('Reconnect with Google to grant Drive file access.'); if(file.size>20*1024*1024) throw new Error('Please choose a file smaller than 20 MB.'); const metadata={name:file.name,mimeType:file.type||'application/octet-stream',description:'Uploaded from DIARY75'}; const boundary='diary75_'+crypto.randomUUID(); const body=new Blob([`--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(metadata)}\r\n--${boundary}\r\nContent-Type: ${metadata.mimeType}\r\n\r\n`,file,`\r\n--${boundary}--`]); const response=await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,mimeType,webViewLink,size',{method:'POST',headers:{Authorization:`Bearer ${token}`,'Content-Type':`multipart/related; boundary=${boundary}`},body}); if(!response.ok) { if(response.status===401) clearGoogleToken(); throw new Error(`Drive upload failed (${response.status}). Reconnect Google and confirm Drive access if authorization expired.`); } const uploaded=await response.json(); upsertDriveResource(uploaded); status(`Uploaded “${uploaded.name}” to Google Drive and saved it in Resources.`); } catch(error) { status(error.message,true); } finally { e.target.value=''; } });
+$('googleDriveUpload')?.addEventListener('change', async e => {
+  const file = e.target.files?.[0];
+  if (!file) return;
+  try {
+    const { file: uploaded } = await uploadFileToDrive(file);
+    status(`Uploaded “${uploaded.name}” to Google Drive and saved it in Resources.`);
+  } catch (error) {
+    status(error.message, true);
+  } finally {
+    e.target.value = '';
+  }
+});
 $('calendarSyncBtn')?.addEventListener('click', async () => {
   try {
     const token = getGoogleToken();
@@ -641,7 +904,7 @@ $('driveSearchForm')?.addEventListener('submit', async e => {
       box.textContent = q ? `No Drive files matched “${q}”.` : 'No accessible Drive files found yet.';
       return;
     }
-    box.innerHTML = `<div class="integration-list">${files.map((f, idx) => `<div class="integration-item"><div class="integration-item-meta"><a href="${escapeHtml(f.webViewLink)}" target="_blank" rel="noopener noreferrer">${escapeHtml(f.name)}</a><div class="taskmeta">${escapeHtml(f.mimeType || 'file')}</div></div><button type="button" class="btn small soft" data-save-drive-idx="${idx}">Save to Resources</button></div>`).join('')}</div>`;
+    box.innerHTML = `<div class="integration-list">${files.map((f, idx) => { const safeHref = window.DIARY75Core?.safeExternalUrl?.(f.webViewLink) || ''; return `<div class="integration-item"><div class="integration-item-meta">${safeHref ? `<a href="${escapeHtml(safeHref)}" target="_blank" rel="noopener noreferrer">${escapeHtml(f.name)}</a>` : `<strong>${escapeHtml(f.name)}</strong>`}<div class="taskmeta">${escapeHtml(f.mimeType || 'file')}</div></div><button type="button" class="btn small soft" data-save-drive-idx="${idx}">Save to Resources</button></div>`; }).join('')}</div>`;
     box.querySelectorAll('[data-save-drive-idx]').forEach(saveBtn => {
       saveBtn.addEventListener('click', () => {
         try {
@@ -664,17 +927,47 @@ $('driveSearchForm')?.addEventListener('submit', async e => {
 });
 
 function autoSyncEnabled() { return !!activeUid && localStorage.getItem(autoSyncKey(activeUid)) !== 'false'; }
-function queueAutomaticSync() {
+function queueAutomaticSync(ev) {
   if (!autoSyncEnabled() || !auth.currentUser || syncInProgress) return;
+  if (ev?.type === 'diary75:extras-changed') pendingSyncNeedsExtras = true;
+  else if (ev?.type === 'diary75:continuity-changed') pendingSyncNeedsContinuity = true;
+  else pendingSyncNeedsCollections = true;
   localStorage.setItem(`diary75_sync_pending_${activeUid}`, 'true');
   if (!navigator.onLine) { status('Offline. Your changes are saved on this device and queued for sync.'); return; }
   clearTimeout(syncTimer);
   syncTimer = setTimeout(async () => {
     if (syncInProgress || !auth.currentUser || !autoSyncEnabled()) return;
     syncInProgress = true;
-    try { await pullCloud(); await pushCloud(); localStorage.removeItem(`diary75_sync_pending_${activeUid}`); status('Everything is up to date.'); }
-    catch (error) { status(`Sync is waiting: ${error.message}`, true); }
-    finally { syncInProgress = false; }
+    const syncStartedAt = Date.now();
+    const runCollections = pendingSyncNeedsCollections || (!pendingSyncNeedsExtras && !pendingSyncNeedsContinuity);
+    const runExtras = pendingSyncNeedsExtras;
+    const runContinuity = pendingSyncNeedsContinuity;
+    pendingSyncNeedsCollections = false;
+    pendingSyncNeedsExtras = false;
+    pendingSyncNeedsContinuity = false;
+    try {
+      if (!runCollections) {
+        if (runExtras) await pushExtras(auth.currentUser);
+        if (runContinuity) await pushContinuity(auth.currentUser);
+      } else if (liveCloudSnapshots.size === COLLECTIONS.length && collectionUnsubscribes.length === COLLECTIONS.length) {
+        // Realtime listeners keep cloud docs warm: push directly without 7 redundant getDocs() reads
+        syncCycleCloudMaps = new Map(
+          Array.from(liveCloudSnapshots.entries()).map(([k, map]) => [k, new Map(map)])
+        );
+        await pushCloud();
+      } else {
+        await pullCloud(); await pushCloud();
+      }
+      localStorage.removeItem(`diary75_sync_pending_${activeUid}`);
+      emitSyncTelemetry(true, syncStartedAt);
+      status('Everything is up to date.');
+    } catch (error) {
+      emitSyncTelemetry(false, syncStartedAt, error);
+      status(`Sync is waiting: ${error.message}`, true);
+    } finally {
+      syncCycleCloudMaps = null;
+      syncInProgress = false;
+    }
   }, 1200);
 }
 $('autoSyncToggle')?.addEventListener('change', event => {
@@ -683,10 +976,11 @@ $('autoSyncToggle')?.addEventListener('change', event => {
   if (event.target.checked) { status('Automatic sync enabled for this account on this device.'); queueAutomaticSync(); }
   else status('Automatic sync paused. Manual backup and merge are still available.');
 });
-window.addEventListener('diary75:item-deleted', event => { const detail=event.detail||{}; if(detail.collection && detail.id) markDeleted(detail.collection, detail.id); queueAutomaticSync(); });
-window.addEventListener('diary75:item-restored', event => { const detail=event.detail||{}; if(detail.collection && detail.id) forgetRestored(detail.collection, detail.id); queueAutomaticSync(); });
+window.addEventListener('diary75:item-deleted', event => { const detail=event.detail||{}; if(detail.collection && detail.id) markDeleted(detail.collection, detail.id); queueAutomaticSync(event); });
+window.addEventListener('diary75:item-restored', event => { const detail=event.detail||{}; if(detail.collection && detail.id) forgetRestored(detail.collection, detail.id); queueAutomaticSync(event); });
 window.addEventListener('diary75:data-changed', queueAutomaticSync);
 window.addEventListener('diary75:extras-changed', queueAutomaticSync);
+window.addEventListener('diary75:continuity-changed', queueAutomaticSync);
 window.addEventListener('online', () => { if (activeUid && localStorage.getItem(`diary75_sync_pending_${activeUid}`) === 'true') queueAutomaticSync(); });
 $('pushCloudBtn')?.addEventListener('click', async e => {
   const button=e.currentTarget;
@@ -701,10 +995,15 @@ $('pullCloudBtn')?.addEventListener('click', async e => {
 });
 function stopRealtimeListeners() {
   if (extrasUnsubscribe) { extrasUnsubscribe(); extrasUnsubscribe = null; }
+  if (continuityUnsubscribe) { continuityUnsubscribe(); continuityUnsubscribe = null; }
   while (collectionUnsubscribes.length) {
     try { collectionUnsubscribes.pop()(); } catch {}
   }
   pendingLiveSnapshots.clear();
+  liveCloudSnapshots.clear();
+  pendingSyncNeedsCollections = false;
+  pendingSyncNeedsExtras = false;
+  pendingSyncNeedsContinuity = false;
   if (liveMergeTimer) { clearTimeout(liveMergeTimer); liveMergeTimer = null; }
 }
 function flushLiveSnapshots(uid) {
@@ -730,28 +1029,95 @@ function flushLiveSnapshots(uid) {
 }
 onAuthStateChanged(auth, async user => {
   stopRealtimeListeners();
+  if (authKeepAliveTimer) { clearInterval(authKeepAliveTimer); authKeepAliveTimer = null; }
+  const prevUid = activeUid;
   activeUid = user?.uid || null;
+  if (!user) {
+    clearGoogleToken(prevUid);
+    lastSyncAt = 0; lastSyncError = ''; extrasFallbackUsed = false;
+  } else if (prevUid && prevUid !== activeUid) {
+    clearGoogleToken(prevUid);
+    lastSyncAt = 0; lastSyncError = ''; extrasFallbackUsed = false;
+  }
   window.dispatchEvent(new CustomEvent('diary75:auth-changed', { detail: { uid: activeUid, email: user?.email || '' } }));
-  if (!user) { clearGoogleToken(); }
-  else { updateGoogleBadge(); }
+  if (user) {
+    updateGoogleBadge();
+    // Silently keep the ID token warm so long conversations/voice calls never stall on expiry
+    authKeepAliveTimer = setInterval(() => {
+      if (auth.currentUser && navigator.onLine !== false) {
+        window.DIARY75.getIdToken(false).catch(() => {});
+      }
+    }, 20 * 60_000);
+  }
   if ($('autoSyncToggle')) $('autoSyncToggle').checked = autoSyncEnabled();
   if ($('authControls')) $('authControls').hidden = !!user;
   if ($('syncControls')) $('syncControls').hidden = !user;
   if (user) {
     const hasGoogle = Boolean(getGoogleToken());
     status(`Signed in as ${user.email || 'Google account'}${hasGoogle ? ' · Google Drive & Calendar connected' : ''}. Live cross-device sync is active.`);
+    const subscribeExtrasFallback = () => {
+      if (activeUid !== user.uid) return;
+      extrasUnsubscribe = onSnapshot(doc(db, 'users', user.uid, 'resources', EXTRAS_DOC_ID), snap => {
+        if (snap.metadata.hasPendingWrites || !snap.exists()) return;
+        try {
+          const d = normalizeFirestoreData(snap.data());
+          if (typeof d?.payload === 'string') {
+            const parsed = JSON.parse(d.payload);
+            if (parsed && typeof parsed === 'object') window.DIARY75Extras?.mergeExtras?.(parsed);
+          }
+        } catch { /* ignore malformed fallback snapshot */ }
+      }, err => {
+        console.warn('DIARY75 extras fallback listener error:', err?.code || err?.message);
+      });
+    };
     extrasUnsubscribe = onSnapshot(doc(db, 'users', user.uid, 'extras', 'state'), snap => {
       if (snap.metadata.hasPendingWrites || !snap.exists()) return;
       try {
         const remote = normalizeFirestoreData(snap.data());
         if (remote && typeof remote === 'object') window.DIARY75Extras?.mergeExtras?.(remote);
       } catch { /* ignore malformed snapshot update */ }
-    }, () => {});
+    }, err => {
+      if (err?.code === 'permission-denied') {
+        subscribeExtrasFallback();
+      } else {
+        console.warn('DIARY75 extras listener error:', err?.code || err?.message);
+      }
+    });
+    const subscribeContinuityFallback = () => {
+      if (activeUid !== user.uid) return;
+      continuityUnsubscribe = onSnapshot(doc(db, 'users', user.uid, 'resources', CONTINUITY_FALLBACK_ID), snap => {
+        if (snap.metadata.hasPendingWrites || !snap.exists()) return;
+        try {
+          const d = normalizeFirestoreData(snap.data());
+          if (typeof d?.payload === 'string') {
+            const parsed = JSON.parse(d.payload);
+            if (parsed && typeof parsed === 'object') window.DIARY75Friday?.mergeFridayContinuity?.(parsed);
+          }
+        } catch { /* ignore malformed continuity fallback snapshot */ }
+      }, err => {
+        console.warn('DIARY75 continuity fallback listener error:', err?.code || err?.message);
+      });
+    };
+    continuityUnsubscribe = onSnapshot(doc(db, 'users', user.uid, 'extras', CONTINUITY_DOC_ID), snap => {
+      if (snap.metadata.hasPendingWrites || !snap.exists()) return;
+      try {
+        const remote = normalizeFirestoreData(snap.data());
+        if (remote && typeof remote === 'object') window.DIARY75Friday?.mergeFridayContinuity?.(remote);
+      } catch { /* ignore malformed continuity snapshot update */ }
+    }, err => {
+      if (err?.code === 'permission-denied') {
+        subscribeContinuityFallback();
+      } else {
+        console.warn('DIARY75 continuity listener error:', err?.code || err?.message);
+      }
+    });
     for (const name of COLLECTIONS) {
-      const unsub = onSnapshot(collection(db, 'users', user.uid, remoteName(name)), snap => {
+      const colKey = remoteName(name);
+      const unsub = onSnapshot(collection(db, 'users', user.uid, colKey), snap => {
+        liveCloudSnapshots.set(colKey, new Map(snap.docs.map(d => [d.id, d.data()])));
         if (snap.metadata.hasPendingWrites) return;
         const cloudRows = snap.docs
-          .filter(d => !(name === 'resources' && d.id === EXTRAS_DOC_ID))
+          .filter(d => !(name === 'resources' && (d.id === EXTRAS_DOC_ID || d.id === CONTINUITY_FALLBACK_ID)))
           .map(d => {
             const value = normalizeFirestoreData(d.data());
             if (value._diary75Deleted) return { id: d.id, _deleted: true, updatedAt: Number(value._diary75UpdatedAt || 0) };
@@ -763,20 +1129,29 @@ onAuthStateChanged(auth, async user => {
         pendingLiveSnapshots.set(name, cloudRows);
         if (liveMergeTimer) clearTimeout(liveMergeTimer);
         liveMergeTimer = setTimeout(() => flushLiveSnapshots(user.uid), 180);
-      }, () => {});
+      }, err => {
+        console.warn(`DIARY75 live sync listener error (${name}):`, err?.code || err?.message);
+        if (err?.code === 'permission-denied') {
+          status(`Live sync paused for ${name}: check account permissions.`, true);
+        }
+      });
       collectionUnsubscribes.push(unsub);
     }
     if (autoSyncEnabled() && !syncInProgress) {
       syncInProgress = true;
+      const syncStartedAt = Date.now();
       try {
         await pullCloud();
         if (localStorage.getItem(`diary75_sync_pending_${user.uid}`) === 'true') {
           await pushCloud();
           localStorage.removeItem(`diary75_sync_pending_${user.uid}`);
         }
+        emitSyncTelemetry(true, syncStartedAt);
       } catch (error) {
+        emitSyncTelemetry(false, syncStartedAt, error);
         status(`Cloud sync note: ${error.message}`, true);
       } finally {
+        syncCycleCloudMaps = null;
         syncInProgress = false;
       }
     }

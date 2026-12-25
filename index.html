@@ -131,6 +131,7 @@ button{cursor:pointer;min-height:44px}
   .calcell .num{font-size:11px}
 }
 </style>
+<meta name="diary75-api-origin" content="">
 <link rel="stylesheet" href="./stationery.css">
 </head>
 <body>
@@ -887,13 +888,15 @@ button{cursor:pointer;min-height:44px}
             <button type="button" class="btn small primary" id="fridayCallBtn" title="Open calm full-screen voice call with FRIDAY">📞 Call</button>
             <button type="button" class="btn small soft friday-wake-btn" id="fridayWakeToggle" aria-pressed="false" title="Listen for &quot;Hey FRIDAY&quot; or &quot;Hey FRIDAY, wake up&quot;">🎙️ Hey FRIDAY</button>
             <button type="button" class="btn small soft friday-talk-btn" id="fridayVoiceLoopBtn" aria-pressed="false" title="Have a continuous spoken conversation with FRIDAY">💬 Talk</button>
+            <button type="button" class="btn small soft" id="fridayVoiceSpeedBtn" title="Speech speed: 1.0x, 1.15x, or 1.25x">1.0x</button>
+            <div class="friday-voice-wave" id="fridayVoiceWave" hidden aria-hidden="true" title="FRIDAY is speaking"><span></span><span></span><span></span><span></span></div>
             <button type="button" class="btn small primary" id="fridayWakeArmBtn" hidden>Tap to arm mic</button>
             <span class="friday-wake-status" id="fridayWakeStatus" hidden></span>
           </div>
           <div id="fridayMessages" class="friday-messages" aria-live="polite">
             <div class="friday-msg friday-msg-assistant">
               <strong>FRIDAY</strong>
-              <p>Hey darling, it's me. English, عربي, or Franco-Arab—drop whatever's on your mind, snap a photo of your notes, or throw a Drive file at me and I'll sort it out with you.</p>
+              <p>Hey love—what are we tackling, avoiding, or overthinking today? Drop a messy brain dump, vent, or throw a syllabus PDF at me and I'll give you my unfiltered verdict.</p>
             </div>
           </div>
           <div id="fridaySmartSuggestions" class="friday-smart-suggestions" role="group" aria-label="Smart suggestions right now"></div>
@@ -936,6 +939,15 @@ button{cursor:pointer;min-height:44px}
         </article>
 
         <aside class="friday-side">
+          <article class="card friday-mind-card" id="fridayMindCard">
+            <div class="washi-tape washi-tape-pink" aria-hidden="true"></div>
+            <div class="cardhead" style="margin-bottom:8px">
+              <h3>FRIDAY's Mind</h3>
+              <span class="handwritten-note">inner radar</span>
+            </div>
+            <div id="fridayMindBody"></div>
+          </article>
+
           <article class="card friday-context-card">
             <div class="washi-tape washi-tape-lav" aria-hidden="true"></div>
             <div class="cardhead" style="margin-bottom:8px">
@@ -1120,6 +1132,63 @@ button{cursor:pointer;min-height:44px}
             <option value="full">Always Full DIARY75 Studio</option>
           </select>
         </div>
+        <div class="card">
+          <h3>FRIDAY Voice &amp; Outside DIARY75</h3>
+          <p class="sub" id="fridayVoiceEngineStatus" aria-live="polite" style="line-height:1.6">Checking voice engine…</p>
+          <label class="sub" for="fridayVadSensitivity" style="display:block;margin-top:10px">Interruption sensitivity (when talking over FRIDAY)</label>
+          <select class="field" id="fridayVadSensitivity" style="margin-top:4px">
+            <option value="balanced">Balanced (recommended · 150ms onset)</option>
+            <option value="sensitive">Sensitive (quiet rooms · quick barge-in)</option>
+            <option value="low">Low (noisy rooms · avoids false cuts)</option>
+          </select>
+          <div class="toolbar" style="margin-top:12px">
+            <button type="button" class="btn primary" id="fridayOpenCallFromSettingsBtn">📞 Open Call Mode</button>
+            <button type="button" class="btn soft" id="fridayCopyCallWakeBtn">Copy Call Wake Link</button>
+            <button type="button" class="btn soft" id="fridayCopyTalkWakeBtn">Copy Talk Wake Link</button>
+          </div>
+          <p class="sub" style="margin-top:10px;line-height:1.6"><strong>Desktop open-window wake:</strong> On Windows Chrome/Edge, keeping DIARY75 open (even unfocused) lets “Hey FRIDAY” listen while armed and focus/notify when triggered. Closed browsers cannot listen passively without a native Windows/Android companion wrapper — use your pinned <code>?wake=call</code> shortcut or OS hotkey for instant wake.</p>
+          <div style="margin-top:14px;padding-top:12px;border-top:1px dashed var(--line)">
+            <label class="sub" for="fridayApiOriginInput" style="display:block">FRIDAY Cloudflare Worker HTTPS origin (optional per-device override)</label>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px">
+              <input class="field" id="fridayApiOriginInput" type="url" inputmode="url" placeholder="https://web-planner.hannahtag186.workers.dev" style="flex:1;min-width:190px">
+              <button type="button" class="btn small soft" id="fridayApiOriginSaveBtn">Save</button>
+              <button type="button" class="btn small soft" id="fridayApiOriginClearBtn">Clear</button>
+            </div>
+            <div class="taskmeta" id="fridayApiOriginStatus" aria-live="polite" style="margin-top:4px"></div>
+          </div>
+        </div>
+        <div class="card" style="grid-column:1/-1">
+          <div class="cardhead">
+            <div>
+              <h3>FRIDAY Automation: Cron Alerts &amp; Workflow Connectors</h3>
+              <div class="taskmeta" id="fridayVectorStatsMeta">Local vector memory active for instant recall</div>
+            </div>
+            <button type="button" class="btn small soft" id="fridayRunCronsNowBtn">↻ Run cron checks</button>
+          </div>
+          <div class="sub" id="fridayCronStatus" style="margin-bottom:8px">Automated background alerts active when DIARY75 or notifications are enabled.</div>
+          <div class="toolbar" style="margin-bottom:12px">
+            <label class="install-step"><input type="checkbox" id="fridayCronMorning" checked> <span>Morning briefing (08:30)</span></label>
+            <label class="install-step"><input type="checkbox" id="fridayCronDeadlines" checked> <span>Uni deadline watchdog</span></label>
+            <label class="install-step"><input type="checkbox" id="fridayCronWellness" checked> <span>Afternoon hydration &amp; movement pulse</span></label>
+            <label class="install-step"><input type="checkbox" id="fridayCronNight" checked> <span>Past-midnight cutoff guard</span></label>
+          </div>
+          <details class="settings-drawer">
+            <summary>Custom API workflow connectors (Notion, Discord, n8n, webhooks)</summary>
+            <p class="sub" style="margin:6px 0 10px">Connect any <code>https://</code> REST endpoint or webhook. Run manually, via cron, or by asking FRIDAY in chat.</p>
+            <form id="fridayConnectorForm" style="display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));margin-bottom:10px">
+              <input class="field" id="fridayConnName" placeholder="Name (e.g. Notion Log)" maxlength="48" required>
+              <input class="field" id="fridayConnUrl" type="url" placeholder="https://api.example.com/webhook" required>
+              <select class="field" id="fridayConnMethod" aria-label="HTTP Method">
+                <option value="POST">POST (sends daily digest JSON)</option>
+                <option value="GET">GET (fetch / ping)</option>
+              </select>
+              <input class="field" id="fridayConnHint" placeholder="Trigger phrase (e.g. log study)" maxlength="60">
+              <input class="field" id="fridayConnAuth" type="password" placeholder="Optional Bearer token / key" autocomplete="off">
+              <button class="btn primary" type="submit">＋ Add connector</button>
+            </form>
+            <div id="fridayConnectorList" class="stack-sm"></div>
+          </details>
+        </div>
         <div class="card install-guide-card" style="grid-column:1/-1">
           <div class="cardhead">
             <div>
@@ -1141,17 +1210,20 @@ button{cursor:pointer;min-height:44px}
           <div class="install-panel" data-install-panel="phone">
             <label class="install-step"><input type="checkbox" data-install-check="p1"> <span><strong>1. Open in Google Chrome</strong> on your Redmi 13 and sign in with the exact same Google account used on your laptop so live sync stays connected.</span></label>
             <label class="install-step"><input type="checkbox" data-install-check="p2"> <span><strong>2. Install as an app:</strong> Tap the <strong>⋮ menu</strong> (top-right) → <strong>Add to Home screen</strong> → <strong>Install</strong>. The blush DIARY75 icon appears on your home screen.</span></label>
-            <label class="install-step"><input type="checkbox" data-install-check="p3"> <span><strong>3. Allow notifications &amp; microphone:</strong> Tap the lock/site icon next to the URL → allow <strong>Notifications</strong> (for reminders) and <strong>Microphone</strong> (for “Hey FRIDAY” voice).</span></label>
-            <label class="install-step"><input type="checkbox" data-install-check="p4"> <span><strong>4. HyperOS / MIUI battery setup:</strong> Long-press the installed DIARY75 / Chrome icon → <strong>App info → Battery saver → No restrictions</strong>, and turn on <strong>Autostart</strong> if shown.</span></label>
-            <label class="install-step"><input type="checkbox" data-install-check="p5"> <span><strong>5. Add your Madina Athan MP3:</strong> Open the <strong>Faith</strong> tab → upload your favorite Madina Athan MP3 once so it plays offline on your phone.</span></label>
-            <p class="sub" style="margin-top:10px"><strong>Honest Android note:</strong> Web apps cannot override Android Doze / lock-screen like the native Clock app. Prayer &amp; workout reminders play your Madina Athan reliably while the app is open or recently active; for critical wake-ups like Fajr, keep a backup alarm in your Redmi Clock app too.</p>
+            <label class="install-step"><input type="checkbox" data-install-check="p3"> <span><strong>3. Long-press app icon shortcuts:</strong> Once installed, long-press DIARY75 on your Home screen to jump straight into <strong>Call FRIDAY</strong> (<code>?wake=call</code>) or <strong>Talk to FRIDAY</strong> (<code>?wake=talk</code>).</span></label>
+            <label class="install-step"><input type="checkbox" data-install-check="p4"> <span><strong>4. Allow notifications &amp; microphone:</strong> Tap the lock/site icon next to the URL → allow <strong>Notifications</strong> (for reminders) and <strong>Microphone</strong> (for “Hey FRIDAY” voice).</span></label>
+            <label class="install-step"><input type="checkbox" data-install-check="p5"> <span><strong>5. HyperOS / MIUI battery setup:</strong> Long-press the installed DIARY75 / Chrome icon → <strong>App info → Battery saver → No restrictions</strong>, and turn on <strong>Autostart</strong> if shown.</span></label>
+            <label class="install-step"><input type="checkbox" data-install-check="p6"> <span><strong>6. Add your Madina Athan MP3:</strong> Open the <strong>Faith</strong> tab → upload your favorite Madina Athan MP3 once so it plays offline on your phone.</span></label>
+            <p class="sub" style="margin-top:10px"><strong>Honest Android note:</strong> Web apps cannot override Android Doze or keep the mic listening when the screen is locked or the app is closed — true closed-app “Hey FRIDAY” requires a native Android foreground service. For critical wake-ups like Fajr, keep a backup alarm in your Redmi Clock app too.</p>
           </div>
           <div class="install-panel" data-install-panel="laptop" hidden>
             <label class="install-step"><input type="checkbox" data-install-check="l1"> <span><strong>1. Open in Chrome or Edge</strong> on your laptop and sign in with your Google account.</span></label>
             <label class="install-step"><input type="checkbox" data-install-check="l2"> <span><strong>2. Install desktop app:</strong> Click the <strong>Install icon</strong> (monitor with arrow) on the right side of the address bar → click <strong>Install</strong>. DIARY75 launches in its own calm window.</span></label>
-            <label class="install-step"><input type="checkbox" data-install-check="l3"> <span><strong>3. Enable Google Drive &amp; Calendar:</strong> In Settings → Cloud sync, click <strong>Connect Google</strong> so Drive file imports and Calendar conflict checks stay ready.</span></label>
-            <label class="install-step"><input type="checkbox" data-install-check="l4"> <span><strong>4. Test FRIDAY voice &amp; sync:</strong> Open <strong>FRIDAY</strong>, tap <strong>Hey FRIDAY</strong> to arm your mic, and confirm any task checked off on your Redmi 13 pops up on your laptop immediately.</span></label>
-            <p class="sub" style="margin-top:10px">If Google Sign-In ever shows <code>auth/unauthorized-domain</code> on a preview link, add that hostname under Firebase Console (project <code>gen-lang-client-0458754000</code>) → Authentication → Settings → Authorized domains.</p>
+            <label class="install-step"><input type="checkbox" data-install-check="l3"> <span><strong>3. Create a desktop wake shortcut:</strong> Right-click your Desktop → <strong>New → Shortcut</strong>, paste your copied <strong>Call Wake Link</strong> (ending in <code>?wake=call</code>), or right-click the pinned DIARY75 taskbar icon → <strong>Call FRIDAY</strong>.</span></label>
+            <label class="install-step"><input type="checkbox" data-install-check="l4"> <span><strong>4. Enable Google Drive &amp; Calendar:</strong> In Settings → Cloud sync, click <strong>Connect Google</strong> so Drive file imports and Calendar conflict checks stay ready.</span></label>
+            <label class="install-step"><input type="checkbox" data-install-check="l5"> <span><strong>5. Test FRIDAY voice &amp; sync:</strong> Open <strong>FRIDAY</strong>, tap <strong>Hey FRIDAY</strong> to arm your mic, allow Notifications so background wakes bring the app forward, and confirm tasks sync live with your Redmi 13.</span></label>
+            <p class="sub" style="margin-top:10px"><strong>Honest Windows note:</strong> “Hey FRIDAY” stays active while DIARY75 is open in Chrome/Edge (even unfocused on another desktop window). Windows cannot wake a completely closed web app by voice without a separate native desktop listener launching the <code>?wake=call</code> link.</p>
+            <p class="sub" style="margin-top:6px">If Google Sign-In ever shows <code>auth/unauthorized-domain</code> on a preview link, add that hostname under Firebase Console (project <code>gen-lang-client-0458754000</code>) → Authentication → Settings → Authorized domains.</p>
           </div>
         </div>
       </div>
@@ -1646,9 +1718,12 @@ button{cursor:pointer;min-height:44px}
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script src="./planner-core.js"></script>
+<script src="./friday-persona.js"></script>
+<script src="./friday-memory.js"></script>
 <script src="./friday-actions.js"></script>
+<script src="./friday-self-model.js"></script>
 <script type="module" src="./firebase-client.js"></script>
-<script type="module" src="./friday-client.js?v=40"></script>
+<script type="module" src="./friday-client.js?v=42"></script>
 <script src="./companion-faith.js"></script>
 <script>
 const $=id=>document.getElementById(id),
@@ -1773,8 +1848,11 @@ window.DIARY75={
   openEditModal:(type,id)=>openModal(type,null,id),
   readHabits:()=>readHabits(),
   saveHabits:list=>{saveHabits(list);renderHabits();},
-  renderHabits:()=>renderHabits(),
-  openFocusTimer:(label,type,id)=>openFocusTimer(label,type,id),
+  openFocusTimer:(label,type,id,mins)=>openFocusTimer(label,type,id,mins),
+  startFocusSprint:(label,mins=25)=>{
+    openFocusTimer(label,'sprint','sprint',mins);
+    if(typeof toggleFocusRun==='function'&&!focusTimerId)toggleFocusRun();
+  },
   openGlobalSearch:()=>openGlobalSearch()
 };
 
@@ -1784,6 +1862,7 @@ function toast(t){
 }
 function esc(s=''){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function safeId(value){return String(value||'').replace(/[^A-Za-z0-9_-]/g,'')}
+function safeImageSrc(src){const s=String(src||'').trim();if(!s)return '';if(/^data:image\/(png|jpe?g|webp|gif);base64,/i.test(s))return s;if(/^\.\/assets\/[A-Za-z0-9_./-]+$/.test(s)&&!s.includes('..'))return s;try{const u=new URL(s);if(u.protocol==='https:')return u.toString();}catch{}return '';}
 
 function setMobileDrawer(open){
   const d=$('mobileDrawer'),btn=$('mobileMenuBtn');
@@ -2107,7 +2186,8 @@ function updatePolaroidPreview(){
   const tape=$('journalTapeSelect')?.value||'pink';
   prev.hidden=false;
   if(clr)clr.hidden=false;
-  prev.innerHTML=`<figure class="polaroid frame-${esc(frame)}">${tape!=='none'?`<span class="polaroid-tape tape-${esc(tape)}" aria-hidden="true"></span>`:''}<img src="${esc(selectedPolaroidSrc)}" alt="Attached Polaroid preview"><figcaption class="handwritten-note">attached memory ♡</figcaption></figure>`;
+  const safeSrc=safeImageSrc(selectedPolaroidSrc);
+  prev.innerHTML=safeSrc?`<figure class="polaroid frame-${esc(frame)}">${tape!=='none'?`<span class="polaroid-tape tape-${esc(tape)}" aria-hidden="true"></span>`:''}<img src="${esc(safeSrc)}" alt="Attached Polaroid preview"><figcaption class="handwritten-note">attached memory ♡</figcaption></figure>`:'';
 }
 function clearJournalPhoto(){selectedPolaroidSrc='';if($('journalPhotoInput'))$('journalPhotoInput').value='';updatePolaroidPreview();}
 $('journalPhotoInput')?.addEventListener('change',async e=>{
@@ -2227,8 +2307,9 @@ function renderJournal(){
     const tags=Array.isArray(j.tags)?j.tags:String(j.tags||'').split(',').map(x=>x.trim()).filter(Boolean);
     const frame=['classic','blush','lavender','film'].includes(j.photoFrame)?j.photoFrame:'classic';
     const tape=['pink','gingham','sage','leopard','none'].includes(j.photoTape)?j.photoTape:'pink';
-    const photoHTML=j.photo&&String(j.photo).startsWith('data:image/')
-      ? `<figure class="polaroid polaroid-entry frame-${frame}">${tape!=='none'?`<span class="polaroid-tape tape-${tape}" aria-hidden="true"></span>`:''}<img src="${esc(j.photo)}" alt="Journal Polaroid memory"><figcaption class="handwritten-note">${j.date?fmt(j.date):''}</figcaption></figure>`
+    const safePhoto=safeImageSrc(j.photo);
+    const photoHTML=safePhoto
+      ? `<figure class="polaroid polaroid-entry frame-${frame}">${tape!=='none'?`<span class="polaroid-tape tape-${tape}" aria-hidden="true"></span>`:''}<img src="${esc(safePhoto)}" alt="Journal Polaroid memory"><figcaption class="handwritten-note">${j.date?fmt(j.date):''}</figcaption></figure>`
       : '';
     return `<div class="journalentry">
       <div class="journal-entry-meta">
@@ -3186,8 +3267,15 @@ function renderFocusUI(){
   const count=Number(readFocusStats()[today()])||0;
   if($('focusSessionsCount'))$('focusSessionsCount').textContent=`${count} focus session${count===1?'':'s'} completed today`;
 }
-function openFocusTimer(label='',type='',id=''){
+function openFocusTimer(label='',type='',id='',mins=null){
   if(label&&type&&id){focusLinked={title:label,type,id};}
+  else if(label){focusLinked={title:label,type:'sprint',id:'sprint'};}
+  if(Number(mins)>=5&&Number(mins)<=90){
+    if(focusTimerId){clearInterval(focusTimerId);focusTimerId=null;}
+    focusTotalSec=Math.round(Number(mins))*60;
+    focusLeftSec=focusTotalSec;
+    document.querySelectorAll('[data-focus-min]').forEach(b=>b.classList.toggle('active',Number(b.dataset.focusMin)===Math.round(Number(mins))));
+  }
   $('focusModal')?.classList.add('show');
   renderFocusUI();
 }
@@ -3875,14 +3963,71 @@ function renderTimeblocking(){
 
 /* ===== Voice Memo to Journal Transcribe ===== */
 let journalMediaRecorder=null;
+let journalSpeechRec=null;
 let journalAudioChunks=[];
 let journalIsRecording=false;
 async function toggleJournalVoiceMemo(){
   const btn=$('journalVoiceMemoBtn');
   const statusEl=$('journalVoiceStatus');
   if(journalIsRecording){
+    if(journalSpeechRec){
+      try{ journalSpeechRec.stop(); }catch{}
+      return;
+    }
     if(journalMediaRecorder && journalMediaRecorder.state!=='inactive'){
       journalMediaRecorder.stop();
+    }
+    return;
+  }
+  const serverSt = window.DIARY75Friday?.getServerStatus?.() || null;
+  const workerNoTranscribe = Boolean(serverSt?.workerMode || serverSt?.mode === 'worker' || serverSt?.transcribeReady === false);
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if(workerNoTranscribe){
+    if(!SR){
+      const msg = 'Voice memo transcription requires browser SpeechRecognition (Chrome or Edge) in Cloudflare Worker free mode.';
+      if(statusEl){ statusEl.style.display='flex'; statusEl.textContent=msg; setTimeout(()=>statusEl.style.display='none', 5000); }
+      toast(msg);
+      return;
+    }
+    const rec = new SR();
+    journalSpeechRec = rec;
+    journalIsRecording = true;
+    rec.lang = navigator.language || 'en-US';
+    rec.interimResults = true;
+    rec.continuous = true;
+    const bodyEl = $('journalBody');
+    const baseText = bodyEl?.value ? `${bodyEl.value.trim()}\n` : '';
+    let spoken = '';
+    if(btn){ btn.textContent = '⏹ Stop dictation'; btn.classList.add('primary'); }
+    if(statusEl){ statusEl.style.display = 'flex'; statusEl.textContent = '🎙️ Listening in browser — speak naturally (tap Stop when finished)'; }
+    rec.onresult = ev => {
+      let all = '';
+      for(let i = 0; i < ev.results.length; i++) all += ev.results[i][0].transcript + ' ';
+      spoken = all.trim();
+      if(bodyEl) bodyEl.value = baseText + spoken;
+    };
+    rec.onerror = ev => {
+      journalIsRecording = false;
+      journalSpeechRec = null;
+      if(btn){ btn.textContent = '🎙️ Voice memo'; btn.classList.remove('primary'); }
+      const msg = ev?.error === 'not-allowed' ? 'Microphone permission is needed for voice dictation.' : 'Browser speech dictation did not complete.';
+      if(statusEl){ statusEl.textContent = msg; setTimeout(()=>statusEl.style.display='none', 4000); }
+    };
+    rec.onend = () => {
+      journalIsRecording = false;
+      journalSpeechRec = null;
+      if(btn){ btn.textContent = '🎙️ Voice memo'; btn.classList.remove('primary'); }
+      if(statusEl){
+        statusEl.textContent = spoken ? '✨ Voice note added to your journal page.' : 'No speech detected.';
+        setTimeout(()=>statusEl.style.display='none', 3500);
+      }
+      if(spoken) toast('Voice dictation added to journal! ♡');
+    };
+    try { rec.start(); } catch(err) {
+      journalIsRecording = false;
+      journalSpeechRec = null;
+      if(btn){ btn.textContent = '🎙️ Voice memo'; btn.classList.remove('primary'); }
+      toast(`Could not start dictation: ${err?.message || 'error'}`);
     }
     return;
   }
@@ -3918,7 +4063,8 @@ async function toggleJournalVoiceMemo(){
               const token = window.DIARY75?.getIdToken ? await window.DIARY75.getIdToken(forceRefresh).catch(()=>'') : '';
               const headers = { 'Content-Type': 'application/json' };
               if(token) headers.Authorization = `Bearer ${token}`;
-              return fetch('/api/friday/transcribe?formatForJournal=true', {
+              const transcribeUrl=window.DIARY75Core?.fridayApiUrl?window.DIARY75Core.fridayApiUrl('/api/friday/transcribe?formatForJournal=true'):'/api/friday/transcribe?formatForJournal=true';
+              return fetch(transcribeUrl, {
                 method: 'POST',
                 headers,
                 body: JSON.stringify({ audioBase64: base64Audio, mimeType: blob.type || 'audio/webm', formatForJournal: true })
@@ -4007,7 +4153,7 @@ function renderVisionBoard(){
     return `<article class="vision-pin tone-${tone}" data-pin-id="${id}" style="left:${x}%;top:${y}%;transform:rotate(${rot}deg)">
       <span class="polaroid-tape tape-${tape}" aria-hidden="true"></span>
       <button type="button" class="vision-pin-del" onclick="deleteVisionPin('${id}')" aria-label="Remove pin">×</button>
-      ${p.kind==='photo'&&p.src?`<img src="${esc(p.src)}" alt="${esc(p.caption||'Vision board photo')}" draggable="false">`:''}
+      ${p.kind==='photo'&&safeImageSrc(p.src)?`<img src="${esc(safeImageSrc(p.src))}" alt="${esc(p.caption||'Vision board photo')}" draggable="false">`:''}
       ${p.text?`<p class="vision-pin-text" dir="auto">${esc(p.text)}</p>`:''}
     </article>`;
   }).join('');
@@ -4301,22 +4447,28 @@ window.DIARY75Extras={
       }
       window.DIARY75Friday.setMemory([...map.values()].slice(0,80),true);
     }
-    // Merge FRIDAY threads respecting deletion markers & newest updatedAt per id
+    // Merge FRIDAY threads message-by-message respecting deletion markers, stable IDs & concurrent offline edits
     if((Array.isArray(remote.fridayThreads)||(remote.fridayDeletedThreads&&typeof remote.fridayDeletedThreads==='object'))&&window.DIARY75Friday?.setThreads){
       const localDel=window.DIARY75Friday.getDeletedThreads?.()||{};
       const remoteDel=(remote.fridayDeletedThreads&&typeof remote.fridayDeletedThreads==='object')?remote.fridayDeletedThreads:{};
-      const mergedDel={...localDel};
-      for(const [id,ts] of Object.entries(remoteDel))mergedDel[id]=Math.max(Number(mergedDel[id]||0),Number(ts||0));
-      window.DIARY75Friday.setDeletedThreads?.(mergedDel);
-      const byId=new Map();
-      for(const t of [...window.DIARY75Friday.getThreads(),...(Array.isArray(remote.fridayThreads)?remote.fridayThreads:[])]){
-        if(!t||!t.id)continue;
-        const delAt=Number(mergedDel[t.id]||0);
-        if(delAt>Number(t.updatedAt||0))continue;
-        const prev=byId.get(t.id);
-        if(!prev||Number(t.updatedAt||0)>=Number(prev.updatedAt||0))byId.set(t.id,t);
+      const combinedDel={...localDel};
+      for(const [id,ts] of Object.entries(remoteDel))combinedDel[id]=Math.max(Number(combinedDel[id]||0),Number(ts||0));
+      if(window.DIARY75Core?.mergeFridayThreads){
+        const merged=window.DIARY75Core.mergeFridayThreads(window.DIARY75Friday.getThreads(),Array.isArray(remote.fridayThreads)?remote.fridayThreads:[],combinedDel,25,24);
+        window.DIARY75Friday.setDeletedThreads?.(merged.deletedThreads);
+        window.DIARY75Friday.setThreads(merged.threads,true);
+      }else{
+        window.DIARY75Friday.setDeletedThreads?.(combinedDel);
+        const byId=new Map();
+        for(const t of [...window.DIARY75Friday.getThreads(),...(Array.isArray(remote.fridayThreads)?remote.fridayThreads:[])]){
+          if(!t||!t.id)continue;
+          const delAt=Number(combinedDel[t.id]||0);
+          if(delAt>Number(t.updatedAt||0))continue;
+          const prev=byId.get(t.id);
+          if(!prev||Number(t.updatedAt||0)>=Number(prev.updatedAt||0))byId.set(t.id,t);
+        }
+        window.DIARY75Friday.setThreads([...byId.values()].sort((a,b)=>Number(b.updatedAt||0)-Number(a.updatedAt||0)).slice(0,25),true);
       }
-      window.DIARY75Friday.setThreads([...byId.values()].sort((a,b)=>Number(b.updatedAt||0)-Number(a.updatedAt||0)).slice(0,25),true);
     }
     if(remote.fridayVoicePrefs&&typeof remote.fridayVoicePrefs==='object'&&window.DIARY75Friday?.setVoicePrefs){
       window.DIARY75Friday.setVoicePrefs(remote.fridayVoicePrefs,true);
@@ -4409,13 +4561,16 @@ if('serviceWorker' in navigator && location.protocol!=='file:'){
   window.addEventListener('load',()=>{
     let reloadedForSw=false;
     navigator.serviceWorker.addEventListener('controllerchange',()=>{
-      if(reloadedForSw||sessionStorage.getItem('diary75_sw_v40'))return;
+      if(reloadedForSw||sessionStorage.getItem('diary75_sw_v45'))return;
       reloadedForSw=true;
-      try{sessionStorage.setItem('diary75_sw_v40','1');}catch{}
+      try{sessionStorage.setItem('diary75_sw_v45','1');}catch{}
       window.location.reload();
     });
     navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(reg=>{
       reg.update().catch(()=>{});
+      if(reg.periodicSync?.register){
+        reg.periodicSync.register('friday-cron-check',{minInterval:60*60*1000}).catch(()=>{});
+      }
     }).catch(()=>{});
   });
 }

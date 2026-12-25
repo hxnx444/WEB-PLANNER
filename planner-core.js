@@ -187,7 +187,7 @@
       if (cloud && !cloud._deleted && (!local || cloudUpdatedAt > localUpdatedAt)) {
         items.set(id, cloneJson(cloud, 'cloud record'));
       }
-      if (local && (!cloud || cloudUpdatedAt >= localUpdatedAt)) delete tombstones[key];
+      if (local && (!cloud || cloudUpdatedAt >= localUpdatedAt || (localUpdatedAt > localDeletedAt && localUpdatedAt > cloudDeletedAt))) delete tombstones[key];
     }
 
     return { items: [...items.values()], tombstones };
@@ -216,12 +216,221 @@
     return validateBackup(parsed);
   }
 
+  function normalizeApiOrigin(raw) {
+    if (typeof raw !== 'string') return '';
+    const trimmed = raw.trim().replace(/\/+$/, '');
+    if (!trimmed || trimmed === '*') return '';
+    try {
+      const parsed = new URL(trimmed);
+      if (parsed.username || parsed.password) return '';
+      const isLocal = parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1' || parsed.hostname === '[::1]';
+      if (parsed.protocol === 'https:' || (parsed.protocol === 'http:' && isLocal)) {
+        return parsed.origin === 'null' ? '' : parsed.origin;
+      }
+    } catch {}
+    return '';
+  }
+
+  const DEFAULT_WORKER_ORIGIN = 'https://web-planner.hannahtag186.workers.dev';
+
+  function resolveApiOrigin(options = {}) {
+    if (options && typeof options.origin === 'string') {
+      return normalizeApiOrigin(options.origin);
+    }
+    try {
+      if (typeof globalThis.localStorage !== 'undefined') {
+        const stored = normalizeApiOrigin(globalThis.localStorage.getItem('diary75_api_origin') || '');
+        if (stored) return stored;
+      }
+    } catch {}
+    try {
+      if (typeof globalThis.document !== 'undefined') {
+        const meta = globalThis.document.querySelector('meta[name="diary75-api-origin"]');
+        const content = normalizeApiOrigin(meta?.getAttribute('content') || '');
+        if (content) return content;
+      }
+    } catch {}
+    const host = options && typeof options.hostname === 'string'
+      ? options.hostname
+      : (typeof globalThis.location !== 'undefined' ? globalThis.location.hostname : '');
+    if (isStaticPagesHost(host)) {
+      return DEFAULT_WORKER_ORIGIN;
+    }
+    return '';
+  }
+
+  function isStaticPagesHost(hostname = '') {
+    const h = String(hostname || (typeof globalThis.location !== 'undefined' ? globalThis.location.hostname : '')).trim().toLowerCase();
+    return h === 'github.io' || h.endsWith('.github.io');
+  }
+
+  function isBackendOriginMissing(options = {}) {
+    if (resolveApiOrigin(options)) return false;
+    const hostname = options && typeof options.hostname === 'string'
+      ? options.hostname
+      : (typeof globalThis.location !== 'undefined' ? globalThis.location.hostname : '');
+    return isStaticPagesHost(hostname);
+  }
+
+  function fridayApiUrl(pathname, options = {}) {
+    const p = String(pathname || '');
+    const normalizedPath = p.startsWith('/') ? p : `/${p}`;
+    const origin = resolveApiOrigin(options);
+    return origin ? `${origin}${normalizedPath}` : normalizedPath;
+  }
+
+  function fridayWsUrl(pathname, options = {}) {
+    const p = String(pathname || '');
+    const normalizedPath = p.startsWith('/') ? p : `/${p}`;
+    const origin = resolveApiOrigin(options);
+    if (origin) {
+      const wsBase = origin.replace(/^https:/i, 'wss:').replace(/^http:/i, 'ws:');
+      return `${wsBase}${normalizedPath}`;
+    }
+    if (typeof globalThis.location !== 'undefined' && globalThis.location?.host) {
+      const proto = globalThis.location.protocol === 'https:' ? 'wss:' : 'ws:';
+      return `${proto}//${globalThis.location.host}${normalizedPath}`;
+    }
+    return normalizedPath;
+  }
+
+  function sanitizeAttachmentsMeta(raw) {
+    if (!Array.isArray(raw)) return undefined;
+    const clean = raw
+      .filter(a => a && typeof a === 'object')
+      .slice(0, 6)
+      .map(a => {
+        const entry = {
+          name: String(a.name || 'file').slice(0, 140),
+          mimeType: String(a.mimeType || 'application/octet-stream').slice(0, 80),
+        };
+        if (Number.isFinite(Number(a.size)) && Number(a.size) >= 0) entry.size = Math.floor(Number(a.size));
+        if (typeof a.driveFileId === 'string' && /^[A-Za-z0-9_-]{1,120}$/.test(a.driveFileId)) entry.driveFileId = a.driveFileId;
+        return entry;
+      });
+    return clean.length ? clean : undefined;
+  }
+
+  function normalizeFridayMessage(msg) {
+    if (!msg || typeof msg !== 'object' || typeof msg.text !== 'string') return null;
+    const roleRaw = String(msg.role || '').toLowerCase();
+    const role = roleRaw === 'model' ? 'assistant' : roleRaw;
+    if (role !== 'user' && role !== 'assistant') return null;
+    const out = {
+      role,
+      text: msg.text.slice(0, 4000),
+      time: typeof msg.time === 'string' ? msg.time.slice(0, 40) : '',
+    };
+    if (typeof msg.id === 'string' && /^[A-Za-z0-9_-]{1,120}$/.test(msg.id)) {
+      out.id = msg.id;
+    }
+    const createdAt = Number(msg.createdAt);
+    if (Number.isFinite(createdAt) && createdAt > 0) {
+      out.createdAt = Math.floor(createdAt);
+    }
+    const meta = sanitizeAttachmentsMeta(msg.attachmentsMeta);
+    if (meta) out.attachmentsMeta = meta;
+    return out;
+  }
+
+  function mergeFridayMessages(localMessages = [], remoteMessages = [], maxMessages = 24) {
+    const out = [];
+    const seenIds = new Set();
+    const seenLegacy = new Set();
+    let orderCounter = 0;
+
+    const add = (raw) => {
+      const m = normalizeFridayMessage(raw);
+      if (!m) return;
+      if (m.id) {
+        if (seenIds.has(m.id)) return;
+        seenIds.add(m.id);
+      } else {
+        const legacyKey = `${m.role}|${m.text.trim().slice(0, 240)}|${m.time}`;
+        if (seenLegacy.has(legacyKey)) return;
+        seenLegacy.add(legacyKey);
+      }
+      out.push({ msg: m, order: orderCounter++ });
+    };
+
+    for (const m of (Array.isArray(localMessages) ? localMessages : [])) add(m);
+    for (const m of (Array.isArray(remoteMessages) ? remoteMessages : [])) add(m);
+
+    out.sort((a, b) => {
+      const ta = Number(a.msg.createdAt || 0);
+      const tb = Number(b.msg.createdAt || 0);
+      if (ta > 0 && tb > 0 && ta !== tb) return ta - tb;
+      return a.order - b.order;
+    });
+
+    return out.slice(-maxMessages).map(x => x.msg);
+  }
+
+  function mergeFridayThreads(localThreads = [], remoteThreads = [], deletedThreads = {}, maxThreads = 25, maxMessages = 24) {
+    const mergedDel = {};
+    if (deletedThreads && typeof deletedThreads === 'object') {
+      for (const [id, ts] of Object.entries(deletedThreads)) {
+        const n = Number(ts || 0);
+        if (id && Number.isFinite(n) && n > 0) mergedDel[id] = n;
+      }
+    }
+
+    const byId = new Map();
+    const all = [
+      ...(Array.isArray(localThreads) ? localThreads : []),
+      ...(Array.isArray(remoteThreads) ? remoteThreads : []),
+    ];
+    for (const raw of all) {
+      if (!raw || typeof raw !== 'object' || typeof raw.id !== 'string') continue;
+      const id = raw.id.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 60);
+      if (!id) continue;
+      const updatedAt = raw.updatedAt === 0 ? 0 : (Number(raw.updatedAt) || 0);
+      const delAt = Number(mergedDel[id] || 0);
+      if (delAt && delAt >= updatedAt) continue;
+      if (delAt && updatedAt > delAt) delete mergedDel[id];
+
+      const cleanTitle = String(raw.title || 'New chat').slice(0, 60);
+      const prev = byId.get(id);
+      if (!prev) {
+        byId.set(id, {
+          id,
+          title: cleanTitle,
+          updatedAt,
+          messages: mergeFridayMessages([], raw.messages, maxMessages),
+          ...(raw.source ? { source: String(raw.source).slice(0, 20) } : {}),
+          schemaVersion: Math.max(2, Number(raw.schemaVersion || 1)),
+        });
+      } else {
+        const prevIsGeneric = !prev.title || prev.title === 'Main chat' || prev.title === 'New chat';
+        const nextIsGeneric = !cleanTitle || cleanTitle === 'Main chat' || cleanTitle === 'New chat';
+        const pickNextTitle = (updatedAt > prev.updatedAt && (!nextIsGeneric || prevIsGeneric)) || (prevIsGeneric && !nextIsGeneric);
+        byId.set(id, {
+          id,
+          title: pickNextTitle ? cleanTitle : prev.title,
+          updatedAt: Math.max(prev.updatedAt, updatedAt),
+          messages: mergeFridayMessages(prev.messages, raw.messages, maxMessages),
+          ...(prev.source || raw.source ? { source: String(updatedAt > prev.updatedAt && raw.source ? raw.source : (prev.source || raw.source)).slice(0, 20) } : {}),
+          schemaVersion: Math.max(prev.schemaVersion || 2, Number(raw.schemaVersion || 1), 2),
+        });
+      }
+    }
+
+    const threads = [...byId.values()]
+      .sort((a, b) => Number(b.updatedAt || 0) - Number(a.updatedAt || 0))
+      .slice(0, maxThreads);
+
+    return { threads, deletedThreads: mergedDel };
+  }
+
   const api = {
     COLLECTIONS, MAX_BACKUP_BYTES, blankData, localDateString, parseLocalDate,
     addLocalDays, startOfLocalWeek, cloneJson, validateBackup, parseBackupText,
-    mergeByUpdatedAt, resolveCollectionSync, safeExternalUrl
+    mergeByUpdatedAt, resolveCollectionSync, safeExternalUrl,
+    DEFAULT_WORKER_ORIGIN, resolveApiOrigin, normalizeApiOrigin, isStaticPagesHost, isBackendOriginMissing, fridayApiUrl, fridayWsUrl,
+    normalizeFridayMessage, mergeFridayMessages, mergeFridayThreads
   };
 
   root.DIARY75Core = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : window);
+
