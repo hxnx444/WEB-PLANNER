@@ -206,30 +206,36 @@ test("Phase E: Cross-device FRIDAY continuity sync bounds payload <65KB, respect
   const friday = read("friday-client.js");
   const fb = read("firebase-client.js");
 
-  // Continuity doc architecture & local-only telemetry
+  // Continuity doc architecture & local-only telemetry (non-reserved Firestore IDs)
+  assert.match(fb, /EXTRAS_DOC_ID = 'diary75_extras_state'/);
   assert.match(fb, /CONTINUITY_DOC_ID = 'friday_continuity'/);
-  assert.match(fb, /CONTINUITY_FALLBACK_ID = '__diary75_friday_continuity__'/);
+  assert.match(fb, /CONTINUITY_FALLBACK_ID = 'diary75_friday_continuity'/);
+  assert.doesNotMatch(fb, /EXTRAS_DOC_ID\s*=\s*['"]__.*__['"]/);
+  assert.doesNotMatch(fb, /CONTINUITY_FALLBACK_ID\s*=\s*['"]__.*__['"]/);
   assert.match(fb, /CONTINUITY_BYTE_LIMIT = 65000/);
   assert.match(fb, /ev\?\.type === 'diary75:continuity-changed'\) pendingSyncNeedsContinuity = true;/);
   assert.match(fb, /if \(!runCollections\) \{\s*if \(runExtras\) await pushExtras\(auth\.currentUser\);\s*if \(runContinuity\) await pushContinuity\(auth\.currentUser\);/);
   assert.doesNotMatch(friday.slice(friday.indexOf("function exportFridayContinuity"), friday.indexOf("function mergeFridayContinuity")), /telemetry/i);
   assert.doesNotMatch(fb.slice(fb.indexOf("function buildBoundedContinuityPayload"), fb.indexOf("async function pushContinuity")), /telemetry/i);
 
-  // Verify buildBoundedContinuityPayload actually enforces <= 65000 bytes on oversized payloads
+  // Verify buildBoundedContinuityPayload enforces <= 65000 UTF-8 bytes even with multi-byte Unicode text
+  const utf8FnStart = fb.indexOf("function utf8ByteLength(str)");
+  const utf8FnEnd = fb.indexOf("function computeContinuityStatus()");
   const fnStart = fb.indexOf("function buildBoundedContinuityPayload(raw)");
   const fnEnd = fb.indexOf("async function pushContinuity(user)");
-  const fnSrc = fb.slice(fnStart, fnEnd);
-  const ctx = { CONTINUITY_BYTE_LIMIT: 65000 };
+  const fnSrc = `${fb.slice(utf8FnStart, utf8FnEnd)}\n${fb.slice(fnStart, fnEnd)}`;
+  const ctx = { CONTINUITY_BYTE_LIMIT: 65000, TextEncoder };
   vm.runInNewContext(fnSrc, ctx);
   const oversized = {
     mind: { tone: "sharp", workingHypothesis: "x".repeat(180), unfinishedConcern: "y".repeat(180), noticedPatterns: ["p1", "p2"], interactionCount: 12, lastTurnAt: 1000, updatedAt: 2000 },
-    lessons: Array.from({ length: 40 }, (_, i) => ({ id: `l_${i}`, text: "L".repeat(200), category: "workflow", createdAt: i + 1 })),
+    lessons: Array.from({ length: 40 }, (_, i) => ({ id: `l_${i}`, text: "م".repeat(200), category: "workflow", createdAt: i + 1 })),
     deletedLessons: { old_1: 500 },
     devHistory: Array.from({ length: 25 }, (_, i) => ({ id: `d_${i}`, title: "T".repeat(100), summary: "S".repeat(200), outcome: "O".repeat(180), ts: i + 1 })),
     backlog: Array.from({ length: 20 }, (_, i) => ({ id: `b_${i}`, title: "B".repeat(120), symptom: "Y".repeat(2000), rootCauseHypothesis: "R".repeat(2000), status: "open", createdAt: i + 1 })),
   };
   const bounded = ctx.buildBoundedContinuityPayload(oversized);
-  assert.ok(JSON.stringify(bounded).length <= 65000, `Expected <= 65000 bytes, got ${JSON.stringify(bounded).length}`);
+  const utf8Bytes = new TextEncoder().encode(JSON.stringify(bounded)).length;
+  assert.ok(utf8Bytes <= 65000, `Expected <= 65000 UTF-8 bytes, got ${utf8Bytes}`);
 
   // Verify exportFridayContinuity + mergeFridayContinuity tombstone & merge logic in VM
   const storageMap = new Map();
@@ -288,3 +294,358 @@ test("Phase E: Cross-device FRIDAY continuity sync bounds payload <65KB, respect
   assert.equal(exported.devHistory[0].id, "dec_1");
   assert.equal(exported.backlog[0].status, "approved");
 });
+
+test("Continuity sync repair: non-reserved fallback IDs, two-device round-trip, accurate status states, and recovery", async () => {
+  const fb = read("firebase-client.js");
+  const friday = read("friday-client.js");
+  const smSrc = read("friday-self-model.js");
+
+  // 1. Ensure ZERO reserved double-underscore Firestore resource/doc IDs remain in client code
+  const reservedMatches = [
+    ...(fb.match(/['"]__[^'"]+__['"]/g) || []),
+    ...(smSrc.match(/__diary75_[^'"\s]+__/g) || []),
+  ];
+  assert.deepEqual(reservedMatches, [], `Found reserved Firestore identifiers: ${reservedMatches.join(", ")}`);
+
+  // 2. Build a realistic Firestore mock that rejects ^__.*__$ IDs just like live Firestore
+  const store = new Map();
+  const listeners = new Map();
+  let denyExtrasCollection = true; // Simulate live rules without 'extras' deployed yet!
+  let forceTransportError = null;
+
+  function validateResourceId(id) {
+    if (/^__.*__$/.test(String(id || ""))) {
+      const err = new Error(`Resource id "${id}" is invalid because it is reserved.`);
+      err.code = "invalid-argument";
+      throw err;
+    }
+  }
+  function makeDocRef(_db, ...segments) {
+    const id = segments[segments.length - 1];
+    const col = segments[segments.length - 2];
+    validateResourceId(id);
+    validateResourceId(col);
+    return { path: segments.join("/"), col, id };
+  }
+  function fireListeners(pathKey) {
+    const cbs = listeners.get(pathKey) || [];
+    const data = store.get(pathKey);
+    const snap = {
+      exists: () => data !== undefined,
+      data: () => (data ? JSON.parse(JSON.stringify(data)) : undefined),
+      docs: [],
+      metadata: { hasPendingWrites: false, fromCache: false },
+    };
+    for (const cb of cbs) cb.onNext(snap);
+  }
+  function buildSyncHarness(uid = "uid_owner_1", email = "owner@example.com") {
+    const localMap = new Map();
+    const docStore = new Map();
+    const winListeners = new Map();
+    let onlineFlag = true;
+    const fridayApi = {};
+
+    const ctx = {
+      TextEncoder,
+      Date,
+      Math,
+      JSON,
+      Map,
+      Set,
+      Promise,
+      Error,
+      URL,
+      console: { warn: () => {} },
+      setTimeout,
+      clearTimeout,
+      setInterval: () => 0,
+      clearInterval: () => {},
+      CustomEvent: function CustomEvent(type, init) { this.type = type; this.detail = init?.detail; },
+      navigator: { get onLine() { return onlineFlag; } },
+      localStorage: {
+        getItem: (k) => (localMap.has(k) ? localMap.get(k) : null),
+        setItem: (k, v) => localMap.set(k, String(v)),
+        removeItem: (k) => localMap.delete(k),
+      },
+      sessionStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
+      document: {
+        getElementById: (id) => {
+          if (!docStore.has(id)) docStore.set(id, { id, textContent: "", style: {}, hidden: false, checked: true, addEventListener: () => {} });
+          return docStore.get(id);
+        },
+      },
+      $: (id) => ctx.document.getElementById(id),
+      window: {
+        DIARY75: { getUid: () => uid, getData: () => ({ tasks: [], events: [], journal: [], assessments: [], goals: [], workouts: [], resources: [] }), replaceData: () => {} },
+        DIARY75Extras: { exportExtras: () => ({ fridayMemory: ["Likes espresso"] }), getUpdatedAt: () => 1000, mergeExtras: () => {} },
+        DIARY75Friday: fridayApi,
+        DIARY75Core: { resolveCollectionSync: (l) => ({ items: l, tombstones: {} }) },
+        addEventListener: (t, fn) => {
+          if (!winListeners.has(t)) winListeners.set(t, []);
+          winListeners.get(t).push(fn);
+        },
+        dispatchEvent: (ev) => {
+          for (const fn of winListeners.get(ev.type) || []) fn(ev);
+        },
+      },
+      // Mocked Firebase SDK functions injected into firebase-client runtime slice
+      db: {},
+      app: {},
+      initializeAppCheck: () => {},
+      ReCaptchaEnterpriseProvider: function ReCaptchaEnterpriseProvider() {},
+      auth: { currentUser: { uid, email } },
+      doc: makeDocRef,
+      collection: (_db, ...segments) => ({ path: segments.join("/") }),
+      getDoc: async (ref) => {
+        if (forceTransportError) throw forceTransportError;
+        if (ref.col === "extras" && denyExtrasCollection) {
+          const err = new Error("Missing or insufficient permissions.");
+          err.code = "permission-denied";
+          throw err;
+        }
+        const val = store.get(ref.path);
+        return { exists: () => val !== undefined, data: () => (val ? JSON.parse(JSON.stringify(val)) : undefined) };
+      },
+      getDocs: async () => ({ docs: [] }),
+      writeBatch: () => {
+        const ops = [];
+        return {
+          set: (ref, data, opts) => ops.push({ ref, data, opts }),
+          commit: async () => {
+            if (forceTransportError) throw forceTransportError;
+            for (const op of ops) {
+              if (op.ref.col === "extras" && denyExtrasCollection) {
+                const err = new Error("Missing or insufficient permissions.");
+                err.code = "permission-denied";
+                throw err;
+              }
+              const prev = store.get(op.ref.path) || {};
+              const next = op.opts?.merge ? { ...prev, ...JSON.parse(JSON.stringify(op.data)) } : JSON.parse(JSON.stringify(op.data));
+              store.set(op.ref.path, next);
+              fireListeners(op.ref.path);
+            }
+          },
+        };
+      },
+      onSnapshot: (ref, onNext, onErr) => {
+        if (ref.col === "extras" && denyExtrasCollection) {
+          queueMicrotask(() => onErr?.(Object.assign(new Error("Missing or insufficient permissions."), { code: "permission-denied" })));
+          return () => {};
+        }
+        if (!listeners.has(ref.path)) listeners.set(ref.path, []);
+        const entry = { onNext, onErr };
+        listeners.get(ref.path).push(entry);
+        queueMicrotask(() => {
+          const val = store.get(ref.path);
+          onNext({
+            exists: () => val !== undefined,
+            data: () => (val ? JSON.parse(JSON.stringify(val)) : undefined),
+            docs: [],
+            metadata: { hasPendingWrites: false, fromCache: false },
+          });
+        });
+        return () => {
+          const arr = listeners.get(ref.path) || [];
+          const i = arr.indexOf(entry);
+          if (i >= 0) arr.splice(i, 1);
+        };
+      },
+      clearGoogleToken: () => {},
+      updateGoogleBadge: () => {},
+      getGoogleToken: () => null,
+      withFirestoreRetry: (fn) => fn(),
+      normalizeFirestoreData: (v) => v,
+      currentData: () => ({ tasks: [], events: [], journal: [], assessments: [], goals: [], workouts: [], resources: [] }),
+    };
+    ctx.window.localStorage = ctx.localStorage;
+    ctx.window.navigator = ctx.navigator;
+    ctx.window.DIARY75Sync = {};
+    ctx.window.DIARY75Integrations = {};
+
+    // Load friday continuity helpers into device fridayApi
+    const fCtx = {
+      window: ctx.window,
+      CustomEvent: ctx.CustomEvent,
+      localStorage: ctx.localStorage,
+      isSignedIn: () => Boolean(ctx.auth.currentUser),
+      readConsciousMind: undefined,
+      renderFridayMind: () => {},
+    };
+    const fHelpers = [
+      `const backlogKey = () => 'diary75_friday_backlog_' + window.DIARY75.getUid();`,
+      `const devHistoryKey = () => 'diary75_friday_devhist_' + window.DIARY75.getUid();`,
+      `const lessonsKey = () => 'diary75_friday_lessons_' + window.DIARY75.getUid();`,
+      `const deletedLessonsKey = () => 'diary75_friday_deleted_lessons_' + window.DIARY75.getUid();`,
+      `const mindStateKey = () => 'diary75_friday_mind_' + window.DIARY75.getUid();`,
+      `const emitContinuityChanged = () => { try { window.dispatchEvent(new CustomEvent('diary75:continuity-changed')); } catch {} };`,
+      friday.slice(friday.indexOf("function readBacklog()"), friday.indexOf("async function queryMicAndSwState()")),
+      friday.slice(friday.indexOf("function readConsciousMind()"), friday.indexOf("function readLiveEvents()")),
+    ].join("\n");
+    vm.runInNewContext(fHelpers, fCtx);
+    fridayApi.exportFridayContinuity = fCtx.exportFridayContinuity;
+    fridayApi.mergeFridayContinuity = fCtx.mergeFridayContinuity;
+
+    // Load firebase-client continuity/extras/sync logic (strip top-level imports & initializeApp preamble)
+    const fbConsts = fb.slice(fb.indexOf("const COLLECTIONS ="), fb.indexOf("const app = initializeApp"));
+    const fbSyncVars = fb.slice(fb.indexOf("let appCheckReady = false;"), fb.indexOf("$('signInBtn')?.addEventListener"));
+    const fbListenersPart = fb.slice(fb.indexOf("function autoSyncEnabled()"), fb.indexOf("$('pushCloudBtn')?.addEventListener"));
+    const fbListenerSetupPart = fb.slice(fb.indexOf("function stopRealtimeListeners()"), fb.indexOf("onAuthStateChanged(auth"));
+    vm.runInNewContext(`${fbConsts}\n${fbSyncVars}\n${fbListenersPart}\n${fbListenerSetupPart}\nactiveUid = auth.currentUser.uid;\nwindow.DIARY75Integrations.getSyncState = () => buildSyncStateSnapshot();`, ctx);
+
+    return {
+      ctx,
+      fCtx,
+      docStore,
+      setOnline: (v) => {
+        onlineFlag = v;
+        for (const fn of winListeners.get(v ? "online" : "offline") || []) fn();
+      },
+      triggerAuthSubscribe: () => ctx.attachRealtimeListeners(ctx.auth.currentUser),
+    };
+  }
+
+  // Device A & Device B share same Firebase account and mock Firestore
+  const devA = buildSyncHarness("uid_owner_1", "owner@example.com");
+  const devB = buildSyncHarness("uid_owner_1", "owner@example.com");
+
+  // Before any read/write or confirmed listener: NEVER synced
+  const initialState = devA.ctx.window.DIARY75Integrations.getSyncState();
+  assert.equal(initialState.continuityConfirmed, false);
+  assert.equal(initialState.continuityStatus, "pending");
+
+  // Device A mutates all 5 continuity categories (including deleting lsn_drop)
+  devA.fCtx.saveConsciousMind({
+    tone: "direct",
+    workingHypothesis: "Ship continuity fix",
+    unfinishedConcern: "Firestore fallback ID",
+    noticedPatterns: ["Mobile sync check"],
+    interactionCount: 14,
+    lastTurnAt: 5000,
+    updatedAt: 5000,
+  }, true);
+  devA.fCtx.saveLessons([
+    { id: "lsn_keep", text: "Always verify sync before claiming synced", category: "workflow", createdAt: 4000 },
+    { id: "lsn_drop", text: "Stale lesson to delete", category: "workflow", createdAt: 1000 },
+  ], true);
+  devA.fCtx.saveDeletedLessons({ lsn_drop: 4500 });
+  devA.fCtx.saveUserDevHistory([{ id: "hist_1", title: "Fixed reserved IDs", status: "completed", ts: 4800 }], true);
+  devA.fCtx.saveBacklog([{ id: "rec_1", title: "Use valid resource IDs", status: "approved", decidedAt: 4900, createdAt: 1000 }], true);
+
+  // Device B initially has the lesson that Device A deleted
+  devB.fCtx.saveLessons([{ id: "lsn_drop", text: "Stale lesson to delete", category: "workflow", createdAt: 1000 }], true);
+
+  // Push extras & continuity from Device A while 'extras' rules are permission-denied -> both fall back cleanly to valid resources/* IDs
+  await devA.ctx.pushExtras(devA.ctx.auth.currentUser);
+  assert.equal(store.has("users/uid_owner_1/resources/diary75_extras_state"), true);
+  assert.equal(await devB.ctx.pullExtras(devB.ctx.auth.currentUser), true);
+  await devA.ctx.pushContinuity(devA.ctx.auth.currentUser);
+  assert.equal(store.has("users/uid_owner_1/resources/diary75_friday_continuity"), true);
+  const stA = devA.ctx.window.DIARY75Integrations.getSyncState();
+  assert.equal(stA.continuityConfirmed, true);
+  assert.equal(stA.continuityFallbackUsed, true);
+  assert.equal(stA.extrasFallbackUsed, true);
+  assert.equal(stA.continuityStatus, "synced");
+
+  // Pull on Device B from same fallback path and verify all 5 continuity categories reconciled
+  const mergedB = await devB.ctx.pullContinuity(devB.ctx.auth.currentUser);
+  assert.equal(mergedB, true);
+  const expB = devB.fCtx.exportFridayContinuity();
+  assert.equal(expB.mind.workingHypothesis, "Ship continuity fix");
+  assert.equal(expB.lessons.some((l) => l.id === "lsn_keep"), true);
+  assert.equal(expB.lessons.some((l) => l.id === "lsn_drop"), false, "Deleted lesson tombstone must remove lsn_drop on Device B");
+  assert.equal(expB.deletedLessons.lsn_drop, 4500);
+  assert.equal(expB.devHistory[0].id, "hist_1");
+  assert.equal(expB.backlog[0].status, "approved");
+
+  // Live onSnapshot listener on Device B receives new Device A lesson automatically
+  devB.triggerAuthSubscribe();
+  await new Promise((r) => setTimeout(r, 20));
+  devA.fCtx.saveLessons([
+    ...devA.fCtx.exportFridayContinuity().lessons,
+    { id: "lsn_live", text: "Live listener lesson", category: "style", createdAt: 6000 },
+  ], true);
+  await devA.ctx.pushContinuity(devA.ctx.auth.currentUser);
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(devB.fCtx.exportFridayContinuity().lessons.some((l) => l.id === "lsn_live"), true);
+
+  // Error handling: failure surfaces sanitized error & clears continuityConfirmed; recovery restores synced!
+  forceTransportError = Object.assign(new Error("Network failure on users/uid_owner_1/resources/diary75_friday_continuity"), { code: "unavailable" });
+  await assert.rejects(() => devA.ctx.pushContinuity(devA.ctx.auth.currentUser));
+  const errState = devA.ctx.window.DIARY75Integrations.getSyncState();
+  assert.equal(errState.continuityConfirmed, false);
+  assert.equal(errState.continuityStatus, "error");
+  assert.match(errState.lastContinuityError, /Network unavailable/);
+  assert.doesNotMatch(errState.lastContinuityError, /uid_owner_1/);
+
+  // Permissions return (extras collection now allowed) & transport recovers -> primary path extras/friday_continuity succeeds!
+  forceTransportError = null;
+  denyExtrasCollection = false;
+  await devA.ctx.pushContinuity(devA.ctx.auth.currentUser);
+  assert.equal(store.has("users/uid_owner_1/extras/friday_continuity"), true);
+  const recState = devA.ctx.window.DIARY75Integrations.getSyncState();
+  assert.equal(recState.continuityConfirmed, true);
+  assert.equal(recState.continuityFallbackUsed, false);
+  assert.equal(recState.continuityStatus, "synced");
+  assert.equal(recState.lastContinuityError, "");
+
+  // Offline state transitions cleanly
+  devA.setOnline(false);
+  assert.equal(devA.ctx.window.DIARY75Integrations.getSyncState().continuityStatus, "offline");
+  devA.setOnline(true);
+
+  // 3. Verify updateFridayStatus() in friday-client.js never falsely reports "cross-device memory synced"
+  const domMap = {
+    fridayModeStatus: { textContent: "", dataset: {}, style: {} },
+    fridayQuickStatus: { textContent: "", style: {} },
+    fridayWebSearchBtn: { hidden: false, disabled: false },
+  };
+  let mockOnline = true;
+  let mockSyncState = { signedIn: true, online: true, autoSync: true, syncInProgress: false, continuitySyncInProgress: false, continuityConfirmed: false, lastSyncError: "", lastContinuityError: "" };
+  const statusCtx = {
+    $f: (id) => domMap[id] || null,
+    endpoint: () => "",
+    isSignedIn: () => true,
+    isWorkerBackend: () => true,
+    lastServerStatus: { configured: true, workerMode: true, ownerLocked: true },
+    builtInAiReady: true,
+    isWorkerRouteUnsupported: () => true,
+    renderConnectorsList: undefined,
+    navigator: { get onLine() { return mockOnline; } },
+    window: { DIARY75Integrations: { getSyncState: () => mockSyncState } },
+  };
+  const fnBody = friday.slice(friday.indexOf("function updateFridayStatus()"), friday.indexOf("function renderFridayContext()"));
+  vm.runInNewContext(fnBody, statusCtx);
+
+  // Pending / unconfirmed -> must NOT say "synced"
+  statusCtx.updateFridayStatus();
+  assert.match(domMap.fridayModeStatus.textContent, /checking cross-device memory/);
+  assert.doesNotMatch(domMap.fridayModeStatus.textContent, /memory synced/);
+
+  // Syncing
+  mockSyncState = { ...mockSyncState, syncInProgress: true };
+  statusCtx.updateFridayStatus();
+  assert.match(domMap.fridayModeStatus.textContent, /syncing cross-device memory/);
+
+  // Error -> shows sanitized error, never synced
+  mockSyncState = { ...mockSyncState, syncInProgress: false, lastContinuityError: "Firestore permissions denied for sync storage." };
+  statusCtx.updateFridayStatus();
+  assert.match(domMap.fridayModeStatus.textContent, /sync failed: Firestore permissions denied/);
+  assert.doesNotMatch(domMap.fridayModeStatus.textContent, /memory synced/);
+
+  // Offline
+  mockOnline = false;
+  mockSyncState = { ...mockSyncState, online: false, lastContinuityError: "" };
+  statusCtx.updateFridayStatus();
+  assert.match(domMap.fridayModeStatus.textContent, /offline/);
+
+  // Confirmed online without error -> shows synced
+  mockOnline = true;
+  mockSyncState = { ...mockSyncState, online: true, continuityConfirmed: true, lastContinuityError: "", lastSyncError: "" };
+  statusCtx.updateFridayStatus();
+  assert.equal(domMap.fridayModeStatus.textContent, "Live FRIDAY Worker AI active · cross-device memory synced");
+
+  // Clean up listeners
+  devA.ctx.stopRealtimeListeners();
+  devB.ctx.stopRealtimeListeners();
+});
+

@@ -348,15 +348,16 @@
         ? HEALTH_STATES.HEALTHY
         : HEALTH_STATES.PERMISSION_REQUIRED;
 
+    const syncErr = syncState?.lastSyncError || syncState?.lastContinuityError || '';
     const syncStatus = !syncState
       ? HEALTH_STATES.UNKNOWN
       : !syncState.signedIn
         ? HEALTH_STATES.PERMISSION_REQUIRED
         : !online
           ? HEALTH_STATES.UNAVAILABLE
-          : syncState.lastSyncError
+          : syncErr
             ? HEALTH_STATES.DEGRADED
-            : syncState.extrasFallbackUsed
+            : syncState.extrasFallbackUsed || syncState.continuityFallbackUsed
               ? HEALTH_STATES.DEGRADED
               : syncState.pending
                 ? HEALTH_STATES.DEGRADED
@@ -369,15 +370,17 @@
         ? 'Sign in required for cloud sync.'
         : !online
           ? 'Offline — local changes queued.'
-          : syncState.lastSyncError
-            ? `Last sync issue: ${syncState.lastSyncError}`
+          : syncErr
+            ? `Last sync issue: ${syncErr}`
             : syncState.extrasFallbackUsed
               ? 'Using resources fallback doc for extras/state.'
-              : syncState.pending
-                ? 'Local changes waiting to push.'
-                : syncState.lastSyncAt
-                  ? `Last synced ${new Date(syncState.lastSyncAt).toISOString().slice(11, 16)} UTC.`
-                  : 'Auto-sync enabled; awaiting first sync.';
+              : syncState.continuityFallbackUsed
+                ? 'Using resources fallback doc for friday_continuity.'
+                : syncState.pending
+                  ? 'Local changes waiting to push.'
+                  : syncState.lastSyncAt || syncState.lastContinuitySyncAt
+                    ? `Last synced ${new Date(syncState.lastSyncAt || syncState.lastContinuitySyncAt).toISOString().slice(11, 16)} UTC.`
+                    : 'Auto-sync enabled; awaiting first sync.';
 
     const memStatus = !memStats
       ? HEALTH_STATES.UNKNOWN
@@ -631,7 +634,7 @@
         title: 'Firestore sync fallback or failures observed',
         symptom: m.syncFailures >= 2
           ? `${m.syncFailures} sync failures recorded in ${m.windowDays} days.`
-          : 'Sync is writing extras/state via the resources/__diary75_extras__ fallback document.',
+          : 'Sync is writing extras/state via the resources/diary75_extras_state fallback document.',
         evidence: { metric: 'syncFailures', value: m.syncFailures, extrasFallbackHits: m.extrasFallbackHits, windowDays: m.windowDays },
         possibleCauses: ['Deployed firestore.rules missing extras/state rule', 'Temporary offline or token expiry during sync'],
         rootCauseHypothesis: syncState?.extrasFallbackUsed

@@ -4561,9 +4561,9 @@ if('serviceWorker' in navigator && location.protocol!=='file:'){
   window.addEventListener('load',()=>{
     let reloadedForSw=false;
     navigator.serviceWorker.addEventListener('controllerchange',()=>{
-      if(reloadedForSw||sessionStorage.getItem('diary75_sw_v45'))return;
+      if(reloadedForSw||sessionStorage.getItem('diary75_sw_v46'))return;
       reloadedForSw=true;
-      try{sessionStorage.setItem('diary75_sw_v45','1');}catch{}
+      try{sessionStorage.setItem('diary75_sw_v46','1');}catch{}
       window.location.reload();
     });
     navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(reg=>{

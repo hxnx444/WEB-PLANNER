@@ -312,6 +312,16 @@ window.addEventListener('diary75:sync-telemetry', (ev) => {
     extrasFallbackUsed: Boolean(d.extrasFallbackUsed),
     errorCode: d.errorCode || '',
   });
+  if (typeof updateFridayStatus === 'function') updateFridayStatus();
+});
+window.addEventListener('diary75:sync-state-changed', () => {
+  if (typeof updateFridayStatus === 'function') updateFridayStatus();
+});
+window.addEventListener('online', () => {
+  if (typeof updateFridayStatus === 'function') updateFridayStatus();
+});
+window.addEventListener('offline', () => {
+  if (typeof updateFridayStatus === 'function') updateFridayStatus();
 });
 function summarizeBehaviorForPrompt() {
   const p = readBehaviorProfile();
@@ -1997,33 +2007,75 @@ function updateFridayStatus() {
   const qbadge = $f('fridayQuickStatus');
   const hasEndpoint = !!endpoint();
   const signedIn = isSignedIn();
+  const sync = window.DIARY75Integrations?.getSyncState?.() || null;
+  const online = (typeof navigator === 'undefined' || navigator.onLine !== false) && sync?.online !== false;
+  const syncErr = String(sync?.lastContinuityError || sync?.lastSyncError || '').trim();
+  const isSyncing = Boolean(sync?.syncInProgress || sync?.continuitySyncInProgress);
+  const isSynced = Boolean(sync?.continuityConfirmed && online && !syncErr);
+  const isPaused = Boolean(sync && sync.autoSync === false && !sync.continuityConfirmed);
+
   let label = 'Private assistant · sign in to unlock FRIDAY';
+  let qlabel = 'Locked · sign in to chat';
   let mode = 'local';
+  let syncStateAttr = 'local';
+
   if (!signedIn) {
     label = 'Locked · sign in to unlock FRIDAY';
+    qlabel = 'Locked · sign in to chat';
     mode = 'local';
-  } else if (hasEndpoint) {
-    label = 'Connected to secure FRIDAY Worker · synced';
-    mode = 'cloud';
-  } else if (isWorkerBackend() && lastServerStatus?.ownerLocked === false) {
-    label = 'Worker owner access not configured (403 fail-closed)';
-    mode = 'local';
-  } else if (builtInAiReady) {
-    label = isWorkerBackend()
-      ? 'Live FRIDAY Worker AI active · cross-device memory synced'
-      : 'Live FRIDAY AI active · cross-device memory synced';
-    mode = 'cloud';
+    syncStateAttr = 'signed_out';
   } else {
-    label = 'Signed-in smart assistant · synced across your devices';
-    mode = 'local';
+    let prefix = 'Signed-in smart assistant';
+    if (hasEndpoint) {
+      prefix = 'Connected to secure FRIDAY Worker';
+      mode = 'cloud';
+    } else if (isWorkerBackend() && lastServerStatus?.ownerLocked === false) {
+      prefix = 'Worker owner access not configured (403 fail-closed)';
+      mode = 'local';
+    } else if (builtInAiReady) {
+      prefix = isWorkerBackend() ? 'Live FRIDAY Worker AI active' : 'Live FRIDAY AI active';
+      mode = 'cloud';
+    }
+
+    let syncNote = 'checking cross-device memory…';
+    if (!online) {
+      syncStateAttr = 'offline';
+      syncNote = 'offline (changes saved locally)';
+      qlabel = 'Offline · saved on this device';
+    } else if (isSyncing) {
+      syncStateAttr = 'syncing';
+      syncNote = 'syncing cross-device memory…';
+      qlabel = mode === 'cloud' ? 'Live AI · syncing memory…' : 'Syncing memory…';
+    } else if (syncErr) {
+      syncStateAttr = 'error';
+      syncNote = `sync failed: ${syncErr}`;
+      qlabel = `Sync error: ${syncErr}`;
+    } else if (isSynced) {
+      syncStateAttr = 'synced';
+      syncNote = 'cross-device memory synced';
+      qlabel = mode === 'cloud' ? 'Live AI · cross-device memory synced' : 'Synced helper · cross-device memory synced';
+    } else if (isPaused) {
+      syncStateAttr = 'paused';
+      syncNote = 'auto-sync paused (saved locally)';
+      qlabel = mode === 'cloud' ? 'Live AI · auto-sync paused' : 'Local helper · auto-sync paused';
+    } else {
+      syncStateAttr = 'pending';
+      syncNote = 'checking cross-device memory…';
+      qlabel = mode === 'cloud' ? 'Live AI · checking memory sync…' : 'Smart helper · checking memory sync…';
+    }
+
+    label = `${prefix} · ${syncNote}`;
   }
-  if (badge) { badge.textContent = label; badge.dataset.mode = mode; }
+
+  if (badge) {
+    badge.textContent = label;
+    badge.dataset.mode = mode;
+    badge.dataset.syncState = syncStateAttr;
+    badge.style.color = syncStateAttr === 'error' ? '#b42355' : '';
+  }
   if (qbadge) {
-    qbadge.textContent = !signedIn
-      ? 'Locked · sign in to chat'
-      : mode === 'cloud'
-        ? 'Live AI · cross-device memory active'
-        : 'Synced helper · previews every change';
+    qbadge.textContent = qlabel;
+    qbadge.style.color = syncStateAttr === 'error' ? '#b42355' : '';
   }
   const webBtn = $f('fridayWebSearchBtn');
   if (webBtn) {
