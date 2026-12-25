@@ -4852,7 +4852,7 @@ async function speakFridayReply(text, forceSpeak = false, triggerBtn = null, ski
   speakBrowserFallback(clean, finish, fallbackReason);
 }
 
-function speakBrowserFallback(clean, onDone, reason = 'studio_voice_unavailable') {
+function speakBrowserFallback(cleanText, onDone, reason = 'studio_voice_unavailable') {
   updateVoiceProviderStatus('browser', reason);
   if (!browserFallbackToastShown && reason !== 'worker_browser_voice') {
     browserFallbackToastShown = true;
@@ -4862,30 +4862,64 @@ function speakBrowserFallback(clean, onDone, reason = 'studio_voice_unavailable'
   try {
     window.speechSynthesis.cancel();
     const voices = window.speechSynthesis.getVoices() || [];
-    const hasArabic = /[\u0600-\u06FF]/.test(clean);
-    const malePattern = /\b(daniel|david|george|oliver|arthur|thomas|mark|james|alex|fred|paul|richard|ryan|guy|male|man)\b/i;
-    const femalePattern = /\b(libby|sonia|serena|hazel|kate|emma|martha|amy|female|woman|girl|samantha|victoria|karen|moira|aria|zira|fiona|catherine|susan|stephanie|charlotte|alice|clara|georgina|olivia|zoe|lucy|ruby|hoda|salma|laila|zeina|mageda)\b/i;
-    let pick = null;
-    if (hasArabic) {
-      pick = voices.find(v => v.lang.startsWith('ar') && femalePattern.test(v.name) && !malePattern.test(v.name)) ||
-             voices.find(v => v.lang.startsWith('ar') && !malePattern.test(v.name)) ||
-             voices.find(v => v.lang.startsWith('ar'));
-    } else {
-      pick = voices.find(v => /en[-_]gb/i.test(v.lang) && femalePattern.test(v.name) && !malePattern.test(v.name)) ||
-             voices.find(v => /en[-_]gb/i.test(v.lang) && !malePattern.test(v.name)) ||
-             voices.find(v => v.lang.startsWith('en') && femalePattern.test(v.name) && !malePattern.test(v.name)) ||
-             voices.find(v => v.lang.startsWith('en') && !malePattern.test(v.name));
+    const hasArabic = /[\u0600-\u06FF]/.test(cleanText);
+
+    // Score and select the highest quality British feminine voice (or Arabic feminine voice)
+    const malePattern = /\b(daniel|david|george|oliver|arthur|thomas|mark|james|alex|fred|paul|richard|ryan|guy|microsoft zira|male|man)\b/i;
+    const premiumFemalePattern = /\b(libby|sonia|serena|hazel|kate|emma|martha|amy|samantha|victoria|karen|moira|aria|fiona|catherine|susan|stephanie|charlotte|alice|clara|georgina|olivia|zoe|lucy|ruby|hoda|salma|laila|zeina|mageda|natural|online|enhanced)\b/i;
+
+    let bestVoice = null;
+    let bestScore = -999;
+
+    for (const v of voices) {
+      let score = 0;
+      const name = String(v.name || '').toLowerCase();
+      const lang = String(v.lang || '').toLowerCase();
+
+      if (hasArabic) {
+        if (lang.startsWith('ar')) score += 50;
+        if (premiumFemalePattern.test(name)) score += 30;
+        if (malePattern.test(name)) score -= 100;
+        if (v.localService) score += 10;
+      } else {
+        if (/en[-_]gb/i.test(lang)) score += 80;
+        else if (lang.startsWith('en')) score += 30;
+        else score -= 50;
+
+        if (premiumFemalePattern.test(name)) score += 40;
+        if (malePattern.test(name)) score -= 200;
+        if (/natural|enhanced|neural|online|premium/i.test(name)) score += 25;
+        if (v.localService) score += 10;
+      }
+
+      if (score > bestScore) {
+        bestScore = score;
+        bestVoice = v;
+      }
     }
+
     setSpeakingState(true);
-    const u = new SpeechSynthesisUtterance(clean);
-    if (pick) u.voice = pick;
+
+    // Refine text delivery rhythm and natural intonation pauses
+    const refinedText = String(cleanText || '')
+      .replace(/([.?!;–—])\s*/g, '$1 .. ')
+      .replace(/,\s+/g, ', . ')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+    const u = new SpeechSynthesisUtterance(refinedText);
+    if (bestVoice) u.voice = bestVoice;
     u.lang = hasArabic ? 'ar-EG' : 'en-GB';
-    const rate = readVoicePrefs().playbackRate || 1.0;
-    u.rate = Math.max(0.7, Math.min(1.8, 0.99 * rate));
-    u.pitch = 1.0;
+
+    const prefs = readVoicePrefs();
+    const rate = Number.isFinite(Number(prefs.playbackRate)) ? Number(prefs.playbackRate) : 1.0;
+    // Slightly more measured, composed cadence (0.94x rate) for elegant British phrasing
+    u.rate = Math.max(0.7, Math.min(1.6, 0.94 * rate));
+    u.pitch = 1.02; // Warm, feminine articulation without being nasal or sharp
+
     let doneFired = false;
     let safetyTimer = null;
-    const maxWaitMs = Math.max(5000, Math.min(28000, Math.round((clean.length * 85) / (rate || 1))));
+    const maxWaitMs = Math.max(5000, Math.min(32000, Math.round((refinedText.length * 90) / (u.rate || 1))));
     const cleanupFallback = () => {
       if (doneFired) return;
       doneFired = true;
