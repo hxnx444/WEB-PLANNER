@@ -6426,6 +6426,13 @@ $f('fridayForm')?.addEventListener('submit', async e => {
     }
     if (!result) await ensureBuiltInAiReady();
     if (!result) result = await handleLiveIntegrationQuery(message);
+    if (!result) {
+      const lowerTest = String(message || '').toLowerCase().trim();
+      const isGreeting = /^(?:hi|hey|hello|heyy+|hii+|good\s*(?:morning|afternoon|evening)|how\s+are\s+you|how\s+r\s+u|what'?s\s+up|wyd|how\s+are\s+things)(?:\s+(?:friday|there|darling|babe))?\b[!?. ]*$/i.test(lowerTest);
+      if (isGreeting) {
+        result = localFridayReply(message, history);
+      }
+    }
     let liveStreamBubbles = null;
     if (!result && url && signedIn && window.DIARY75?.getIdToken) {
       typingEl?.setStage('Contacting Worker…');
