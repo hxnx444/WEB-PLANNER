@@ -39,7 +39,7 @@
   const IDENTITY_PROFILE = Object.freeze({
     name: 'FRIDAY',
     role: 'Personal planning, study, engineering, and reflective co-pilot inside DIARY75',
-    personaVersion: '1.0',
+    personaVersion: '2.0',
     locale: 'en-GB',
     voiceName: 'Zephyr',
     scientificNote:
@@ -89,6 +89,14 @@
       summary: 'Added persistent self-model, 6-state operational health probes, sanitized telemetry ring buffer, evidence-backed recommendations, and measurable improvement tracking.',
       status: 'completed',
       outcome: 'Self-diagnostic commands operate deterministically from live local checks without extra LLM calls.',
+    }),
+    Object.freeze({
+      id: 'dev_phase5_conversational_intelligence',
+      category: 'capability',
+      title: 'Phase 5: Conversational intelligence & Iron Man persona refinement',
+      summary: 'Natural greetings without unsolicited stats, contextual follow-ups, strict action approval gating, verified completion reporting, and improved browser voice turn-taking.',
+      status: 'completed',
+      outcome: 'Elevated conversational intelligence with zero unsolicited diagnostics in casual dialogue.',
     }),
   ]);
 

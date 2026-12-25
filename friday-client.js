@@ -2726,36 +2726,40 @@ function localFridayReply(message, history = []) {
   const mode = readDecisionMode();
   const actions = [];
 
-  // 0. Casual human greetings & emotional check-ins
-  if (/^(hi|hey|hello|heyy+|hii+|good\s*(morning|afternoon|evening)|how\s+are\s+you|what'?s\s+up|wyd)\b[!?. ]*$/i.test(lower)) {
-    const todOpen = data.tasks.filter(t => !t.done && t.date === today);
-    const soonUni = data.assessments.filter(a => !a.done && a.date >= today).sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')));
+  // 0. Casual human greetings & emotional check-ins (Phase 5: natural, composed British persona with zero unsolicited stats)
+  if (/^(?:hi|hey|hello|heyy+|hii+|good\s*(?:morning|afternoon|evening)|how\s+are\s+you|how\s+r\s+u|what'?s\s+up|wyd|how\s+are\s+things)(?:\s+(?:friday|there|darling|babe))?\b[!?. ]*$/i.test(lower)) {
+    if (/how\s+(are\s+you|r\s+u|are\s+things)/i.test(lower)) {
+      return {
+        reply: mode === 'direct'
+          ? "All systems operational and in fine order, thank you. What are we focusing on?"
+          : mode === 'coach'
+          ? "Running at full capacity and ready to roll. What's on your radar today?"
+          : mode === 'gentle'
+          ? "I'm doing well, thank you for asking. I hope you're having a calm and steady day. How are you feeling?"
+          : "All systems running smoothly and feeling quite sharp today, thank you. How's everything with you?",
+        actions: []
+      };
+    }
     if (mode === 'direct') {
       return {
-        reply: todOpen.length
-          ? `Comms up, darling. ${todOpen.length} open task${todOpen.length === 1 ? '' : 's'} today${soonUni[0] ? `, plus **${soonUni[0].title}** lurking on ${soonUni[0].date}` : ''}. Verdict: tackle the one thing you'd hate dodging tonight and ignore the filler.`
-          : `Board's spotless today—rare, iconic behaviour. Keep it clean unless something genuinely earns a spot.`,
+        reply: "Standing by. All systems online and responsive. What's on the agenda?",
         actions: []
       };
     }
     if (mode === 'gentle') {
       return {
-        reply: `Hey gorgeous. Quick radar check: ${todOpen.length ? `you've got ${todOpen.length} thing${todOpen.length === 1 ? '' : 's'} on today, and honestly half of them can wait their turn` : "your page is blissfully quiet today"}. How's your actual energy holding up?`,
+        reply: "Good to hear from you. I hope you're having a smooth, gentle start. What's on your mind today?",
         actions: []
       };
     }
     if (mode === 'coach') {
       return {
-        reply: todOpen.length
-          ? `Right, mission control check-in: ${todOpen.length} task${todOpen.length === 1 ? '' : 's'} today${soonUni[0] ? ` while **${soonUni[0].title}** is ticking toward ${soonUni[0].date}` : ''}. Hit the hardest Uni block first while your brain's actually switched on—tiny errands can wait.`
-          : `Clear board today—which is prime real estate to get a cheeky head start on **${soonUni[0]?.title || 'your next deadline'}** before it turns theatrical.`,
+        reply: "Good day. Ready for action whenever you are—what are we tackling today?",
         actions: []
       };
     }
     return {
-      reply: todOpen.length
-        ? `Hey darling! Quick radar read: ${todOpen.length} open task${todOpen.length === 1 ? '' : 's'}${soonUni[0] ? ` (and **${soonUni[0].title}** quietly eyeing ${soonUni[0].date})` : ''}. My take? Claim one anchor win before tiny errands hijack your afternoon.`
-        : `Hey babe! Your day actually has main-character breathing room—please don't ruin it by inventing fake chores. What are we plotting?`,
+      reply: "Good to see you. Ready whenever you are—what's on your mind today?",
       actions: []
     };
   }
@@ -4860,7 +4864,7 @@ function speakBrowserFallback(clean, onDone, reason = 'studio_voice_unavailable'
     const voices = window.speechSynthesis.getVoices() || [];
     const hasArabic = /[\u0600-\u06FF]/.test(clean);
     const malePattern = /\b(daniel|david|george|oliver|arthur|thomas|mark|james|alex|fred|paul|richard|ryan|guy|male|man)\b/i;
-    const femalePattern = /\b(libby|sonia|serena|hazel|kate|emma|martha|amy|female|woman|girl|samantha|victoria|karen|moira|aria|zira|fiona|catherine|hoda|salma|laila|zeina|mageda)\b/i;
+    const femalePattern = /\b(libby|sonia|serena|hazel|kate|emma|martha|amy|female|woman|girl|samantha|victoria|karen|moira|aria|zira|fiona|catherine|susan|stephanie|charlotte|alice|clara|georgina|olivia|zoe|lucy|ruby|hoda|salma|laila|zeina|mageda)\b/i;
     let pick = null;
     if (hasArabic) {
       pick = voices.find(v => v.lang.startsWith('ar') && femalePattern.test(v.name) && !malePattern.test(v.name)) ||
@@ -4966,7 +4970,8 @@ function startTalkTurn() {
   }
   const rec = new SR();
   talkRecognition = rec;
-  rec.lang = navigator.language || 'en-US';
+  const navLang = typeof navigator !== 'undefined' ? navigator.language : '';
+  rec.lang = navLang && navLang.startsWith('ar') ? 'ar-EG' : (navLang && /^en/i.test(navLang) ? navLang : 'en-GB');
   rec.interimResults = true;
   rec.continuous = false;
   let captured = '';
@@ -5675,6 +5680,7 @@ window.DIARY75Friday = {
     return url;
   },
   speakGreeting: (text) => speakFridayReply(text || "I'm awake, darling. Tell me what we're sorting out.", true),
+  localReply: (msg, hist) => localFridayReply(msg, hist),
   askPrompt: (text) => {
     if (!text) return;
     if (!isSignedIn()) {
