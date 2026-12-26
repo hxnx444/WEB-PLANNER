@@ -1281,10 +1281,14 @@ test("Pass 35: Voice self-echo loop prevention, Studio TTS rate-limit cooldown, 
   assert.match(friday, /lastSubmittedVoicePrompt/);
   assert.match(friday, /lastFridaySpeechEndedAt >= 600/);
 
-  // 2. Studio TTS 429 cooldown & dedicated speak worker rate-limit bucket
+  // 2. Studio TTS 429 cooldown, model fallback on 429, larger Worker TTS chunks, and clean browser fallback speech
   assert.match(friday, /workerTtsRateLimitUntil/);
   assert.match(friday, /studio voice resting briefly/);
+  assert.match(friday, /minBreakLen = lastServerStatus\?\.workerMode \? 140 : 12/);
+  assert.doesNotMatch(friday, /\.replace\(\/\(\[\.\?!;–—\]\)\\s\*\/g,\s*'\$1 \.\. '\)/);
+  assert.match(friday, /addEventListener\('voiceschanged', launchOnce/);
   assert.match(wrk, /checkAndBumpRate\(env, uid, 'speak', 120\)/);
+  assert.match(wrk, /ttsFallbackModel !== ttsModelName && firstErr\?\.status !== 403\)/);
 
   // 3. Desktop Quick-Add FAB cleared out of sidebar footer and hidden on FRIDAY page
   assert.match(freshCss, /@media \(min-width: 901px\)[\s\S]*?\.quickadd-fab\s*\{\s*left:\s*268px;/);

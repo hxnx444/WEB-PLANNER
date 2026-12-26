@@ -476,7 +476,7 @@ export default {
         try {
           out = await callInteractionsTts(ttsModelName);
         } catch (firstErr) {
-          if (ttsFallbackModel !== ttsModelName && firstErr?.status !== 403 && firstErr?.status !== 429) {
+          if (ttsFallbackModel !== ttsModelName && firstErr?.status !== 403) {
             out = await callInteractionsTts(ttsFallbackModel);
           } else {
             throw firstErr;

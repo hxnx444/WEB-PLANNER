@@ -5691,13 +5691,14 @@ function createSentenceTtsStreamer(onStreamFailed = null) {
   });
 
   const findNaturalSentenceEnd = (text) => {
-    if (text.length < 14) return -1;
+    const minBreakLen = lastServerStatus?.workerMode ? 140 : 12;
+    if (text.length < Math.max(14, minBreakLen)) return -1;
     const re = /[.!?؟؛]+(?:\s+|$)/g;
     let m;
     while ((m = re.exec(text)) !== null) {
       const endPos = m.index + m[0].length;
       const beforePunct = text.slice(0, m.index).trim();
-      if (beforePunct.length < 12) continue;
+      if (beforePunct.length < minBreakLen) continue;
       // Avoid breaking inside decimals or common abbreviations
       if (m[0].startsWith('.') && /\b(?:dr|mr|mrs|ms|prof|st|vs|etc|e\.g|i\.e|\d)$/i.test(beforePunct)) continue;
       return endPos;
@@ -6086,9 +6087,7 @@ function speakBrowserFallback(cleanText, onDone, reason = 'studio_voice_unavaila
     window.toast?.(`Voice fallback: using browser speech (${friendly}).`);
   }
   if (typeof window.speechSynthesis === 'undefined') { onDone?.(); return; }
-  try {
-    window.speechSynthesis.cancel();
-    const voices = window.speechSynthesis.getVoices() || [];
+  const startUtterance = (voices) => {
     const speechLang = window.DIARY75Storage?.detectSpeechLang ? window.DIARY75Storage.detectSpeechLang(cleanText) : ((String(cleanText || '').match(/[\u0600-\u06FF]/g) || []).length >= 4 && (String(cleanText || '').match(/[\u0600-\u06FF]/g) || []).length >= (String(cleanText || '').match(/[A-Za-z]/g) || []).length * 0.35 ? 'ar-EG' : 'en-GB');
     const hasArabic = speechLang.startsWith('ar');
     const prefs = readVoicePrefs();
@@ -6101,10 +6100,8 @@ function speakBrowserFallback(cleanText, onDone, reason = 'studio_voice_unavaila
 
     setSpeakingState(true);
 
-    // Refine text delivery rhythm and natural intonation pauses
     const refinedText = String(cleanText || '')
-      .replace(/([.?!;–—])\s*/g, '$1 .. ')
-      .replace(/,\s+/g, ', . ')
+      .replace(/[–—]/g, ', ')
       .replace(/\s+/g, ' ')
       .trim();
 
@@ -6130,6 +6127,23 @@ function speakBrowserFallback(cleanText, onDone, reason = 'studio_voice_unavaila
     u.onerror = cleanupFallback;
     safetyTimer = setTimeout(cleanupFallback, maxWaitMs);
     window.speechSynthesis.speak(u);
+  };
+  try {
+    window.speechSynthesis.cancel();
+    const voices = window.speechSynthesis.getVoices() || [];
+    if (voices.length > 0 || typeof window.speechSynthesis.addEventListener !== 'function') {
+      startUtterance(voices);
+    } else {
+      let launched = false;
+      const launchOnce = () => {
+        if (launched) return;
+        launched = true;
+        try { window.speechSynthesis.removeEventListener?.('voiceschanged', launchOnce); } catch {}
+        startUtterance(window.speechSynthesis.getVoices() || []);
+      };
+      window.speechSynthesis.addEventListener('voiceschanged', launchOnce, { once: true });
+      setTimeout(launchOnce, 180);
+    }
   } catch {
     setSpeakingState(false);
     onDone?.();
