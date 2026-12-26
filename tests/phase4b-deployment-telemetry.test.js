@@ -128,9 +128,9 @@ test("Phase 4B-3: Service Worker cache version matches index.html and cleans par
   const cacheMatch = swSrc.match(/const CACHE = "(diary75-shell-v\d+)";/);
   assert.ok(cacheMatch);
   const ver = cacheMatch[1].match(/v\d+$/)[0];
-  assert.equal(ver, "v58");
+  assert.equal(ver, "v59");
   assert.match(html, new RegExp(`diary75_sw_${ver}`));
-  assert.doesNotMatch(html, /diary75_sw_v57/);
+  assert.doesNotMatch(html, /diary75_sw_v58/);
 
   const deleted = [];
   const handlers = {};
@@ -155,7 +155,7 @@ test("Phase 4B-3: Service Worker cache version matches index.html and cleans par
   let p = null;
   handlers.install({ waitUntil: (pr) => { p = pr; } });
   await assert.rejects(p, /404 missing core asset/);
-  assert.deepEqual(deleted, ["diary75-shell-v58"]);
+  assert.deepEqual(deleted, ["diary75-shell-v59"]);
 });
 
 test("Phase 4B-4: Missing backend origin on GitHub Pages produces NOT CONFIGURED diagnostic and skips doomed calls", () => {

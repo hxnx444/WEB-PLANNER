@@ -348,7 +348,9 @@ export default {
     const isSpeakRoute = pathname === '/api/friday/speak';
     const isEmbedRoute = pathname === '/api/friday/embed';
     const isConnectorRoute = pathname === '/api/friday/connector/run';
-    if (!['/', '/api/friday', '/api/friday/stream', '/api/friday/speak', '/api/friday/embed', '/api/friday/connector/run'].includes(pathname)) {
+    const isSelfRepairRoute = pathname === '/api/friday/self-repair';
+    const isSelfPatchDraftRoute = pathname === '/api/friday/self-patch/draft';
+    if (!['/', '/api/friday', '/api/friday/stream', '/api/friday/speak', '/api/friday/embed', '/api/friday/connector/run', '/api/friday/self-repair', '/api/friday/self-patch/draft'].includes(pathname)) {
       return json({ error: 'Unsupported Worker route.', errorCode: 'malformed_response', retryable: false }, 404, headers);
     }
 
@@ -382,7 +384,7 @@ export default {
     }
 
     const message = typeof body.message === 'string' ? body.message.trim() : '';
-    if (!isSpeakRoute && !isEmbedRoute && !isConnectorRoute && (!message || message.length > 4000)) {
+    if (!isSpeakRoute && !isEmbedRoute && !isConnectorRoute && !isSelfRepairRoute && !isSelfPatchDraftRoute && (!message || message.length > 4000)) {
       return json({ error: 'Message must be 1 to 4000 characters.', errorCode: 'malformed_response', retryable: false }, 400, headers);
     }
 
@@ -421,6 +423,118 @@ export default {
       return json({ error: rate.error, errorCode: rate.errorCode, retryable: Boolean(rate.retryable) }, rate.status, headers);
     }
 
+    if (isSelfRepairRoute) {
+      const repaired = [];
+      let ttsOk = false;
+      let ttsLatencyMs = null;
+      let ttsUsedModel = ttsModelName;
+      let probeNote = '';
+      const selectedVoice = resolveWorkerVoice(body.voice, ttsVoice);
+      if (body.probeVoice !== false && ttsReady) {
+        const t0 = Date.now();
+        try {
+          const probeRes = await fetchWithTimeout(
+            `https://generativelanguage.googleapis.com/v1beta/interactions?key=${encodeURIComponent(env.GEMINI_API_KEY)}`,
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                model: ttsModelName,
+                input: [{ type: 'text', text: 'Ready.', annotations: [{ type: 'speech_metadata', style: WORKER_TTS_STYLES.balanced }] }],
+                response_format: { type: 'audio' },
+                generation_config: { speech_config: [{ language: 'en-GB', voice: selectedVoice }] },
+                store: false,
+              }),
+            },
+            7500
+          );
+          if (probeRes.ok) {
+            const pData = await probeRes.json().catch(() => ({}));
+            const hasAudio = Boolean(pData?.output_audio?.data || pData?.steps?.some?.((s) => s?.content?.some?.((c) => c?.data)));
+            if (hasAudio) {
+              ttsOk = true;
+              ttsLatencyMs = Date.now() - t0;
+              repaired.push(`Verified Worker ${ttsModelName} synthesis (${ttsLatencyMs}ms).`);
+            }
+          } else {
+            probeNote = `HTTP ${probeRes.status}`;
+          }
+        } catch (err) {
+          probeNote = err?.name === 'AbortError' ? 'tts_timeout' : String(err?.message || 'probe_error').slice(0, 100);
+        }
+      }
+      return json({
+        ok: true,
+        workerMode: true,
+        repaired,
+        configured: Boolean(secretsReady && ownerLocked),
+        activeChatModel: modelName,
+        ttsOk,
+        ttsProvider: ttsReady ? 'gemini' : 'browser',
+        ttsEngine: 'interactions',
+        ttsModel: ttsUsedModel,
+        ttsLatencyMs,
+        probeNote,
+      }, 200, headers);
+    }
+
+    if (isSelfPatchDraftRoute) {
+      const issueTitle = String(body.title || body.symptom || '').trim().slice(0, 160);
+      const issueDetail = String(body.symptom || body.detail || '').trim().slice(0, 600);
+      if (!issueTitle && !issueDetail) {
+        return json({ error: 'Describe the issue to draft a patch for.', errorCode: 'malformed_response', retryable: false }, 400, headers);
+      }
+      const allowedPatchFiles = new Set(['friday-client.js', 'friday-self-model.js', 'friday-persona.js', 'friday-actions.js', 'friday-memory.js', 'server.js', 'worker/index.js', 'stationery.css', 'index.html', 'sw.js']);
+      try {
+        const draftRes = await fetchWithTimeout(
+          `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelName)}:generateContent?key=${encodeURIComponent(env.GEMINI_API_KEY)}`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              contents: [{
+                role: 'user',
+                parts: [{
+                  text:
+                    `Draft a minimal code patch proposal for DIARY75.\nIssue: ${issueTitle}\nDetail: ${issueDetail}\n` +
+                    `Allowed target files ONLY: ${Array.from(allowedPatchFiles).join(', ')}.\n` +
+                    `Return STRICT JSON: { "summary": "...", "rootCause": "...", "edits": [ { "file": "...", "rationale": "...", "search": "...", "replace": "..." } ] }.`
+                }],
+              }],
+              generationConfig: { responseMimeType: 'application/json' },
+            }),
+          },
+          20000
+        );
+        if (!draftRes.ok) {
+          return json({ error: `Patch draft failed (${draftRes.status}).`, errorCode: draftRes.status === 429 ? 'rate_limit' : 'server_unavailable', retryable: true }, draftRes.status, headers);
+        }
+        const dJson = await draftRes.json();
+        const rawTxt = dJson?.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('') || '{}';
+        const parsed = JSON.parse(rawTxt);
+        const edits = (Array.isArray(parsed.edits) ? parsed.edits : [])
+          .filter((e) => e && allowedPatchFiles.has(String(e.file || '').trim()) && typeof e.search === 'string' && e.search.trim() && typeof e.replace === 'string')
+          .slice(0, 4)
+          .map((e) => ({
+            file: String(e.file).trim(),
+            rationale: String(e.rationale || '').trim().slice(0, 200),
+            search: String(e.search).slice(0, 3000),
+            replace: String(e.replace).slice(0, 4000),
+          }));
+        return json({
+          id: `patch_${Date.now().toString(36)}`,
+          createdAt: Date.now(),
+          status: 'pending_approval',
+          summary: String(parsed.summary || issueTitle || 'Targeted DIARY75 fix').slice(0, 220),
+          rootCause: String(parsed.rootCause || issueDetail || 'See proposed edits.').slice(0, 320),
+          verificationCommand: 'npm test && npm run lint',
+          edits,
+        }, 200, headers);
+      } catch (err) {
+        return json({ error: err?.message || 'Patch draft failed.', errorCode: 'malformed_response', retryable: true }, 502, headers);
+      }
+    }
+
     if (isSpeakRoute) {
       const cleanText = String(body.text || '')
         .replace(/```[\s\S]*?```/g, ' ')
@@ -436,7 +550,7 @@ export default {
       const lockToneStyle = body.lockToneStyle !== false;
       const ttsStyle = lockToneStyle ? WORKER_TTS_STYLES.balanced : (WORKER_TTS_STYLES[modeKey] || WORKER_TTS_STYLES.balanced);
       const speechLang = detectWorkerSpeechLanguage(cleanText);
-      const callInteractionsTts = async (mName) => {
+      const callInteractionsTts = async (mName, timeoutMs = 10500) => {
         const ttsRes = await fetchWithTimeout(
           `https://generativelanguage.googleapis.com/v1beta/interactions?key=${encodeURIComponent(env.GEMINI_API_KEY)}`,
           {
@@ -452,7 +566,7 @@ export default {
               store: false,
             }),
           },
-          18000
+          timeoutMs
         );
         if (!ttsRes.ok) {
           throw Object.assign(new Error(`Gemini TTS failed (${ttsRes.status}).`), { status: ttsRes.status });
@@ -474,10 +588,10 @@ export default {
       try {
         let out;
         try {
-          out = await callInteractionsTts(ttsModelName);
+          out = await callInteractionsTts(ttsModelName, 10500);
         } catch (firstErr) {
           if (ttsFallbackModel !== ttsModelName && firstErr?.status !== 403) {
-            out = await callInteractionsTts(ttsFallbackModel);
+            out = await callInteractionsTts(ttsFallbackModel, 9000);
           } else {
             throw firstErr;
           }
@@ -499,9 +613,10 @@ export default {
           fallbackReason: '',
         }, 200, { ...headers, 'X-Friday-TTS-Provider': 'gemini' });
       } catch (e) {
-        const st = Number(e?.status) || 502;
-        const code = st === 429 ? 'rate_limit' : st === 403 ? 'missing_key' : 'server_unavailable';
-        return json({ error: e?.message || 'Voice synthesis failed.', errorCode: code, provider: 'none', retryable: st === 429 || st >= 500 }, st, headers);
+        const isAbort = e?.name === 'AbortError' || /abort|timeout/i.test(String(e?.message || ''));
+        const st = Number(e?.status) || (isAbort ? 504 : 502);
+        const code = st === 429 ? 'rate_limit' : st === 403 ? 'missing_key' : (isAbort ? 'tts_timeout' : 'server_unavailable');
+        return json({ error: isAbort ? 'Voice synthesis timed out.' : (e?.message || 'Voice synthesis failed.'), errorCode: code, provider: 'none', retryable: st === 429 || st >= 500 }, st, headers);
       }
     }
 

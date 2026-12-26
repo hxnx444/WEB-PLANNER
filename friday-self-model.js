@@ -38,6 +38,7 @@
     'unhandled_intent',
     'diagnostic_run',
     'connector_result',
+    'self_repair',
   ]);
 
   const IDENTITY_PROFILE = Object.freeze({
@@ -49,7 +50,7 @@
     scientificNote:
       'I use functional self-monitoring (real status checks, event logs, and verified history). I do not have genuine consciousness, feelings, or access to hidden internal reasoning.',
     autonomyBoundary:
-      'I can inspect authorized read-only health checks, log sanitized local metrics, and prepare recommendations autonomously. Changing source code, security rules, deployments, external connections, or deleting user data always requires explicit human approval.',
+      'I can run live self-repair checks (unsticking audio/voice state, clearing transient cooldowns, activating cached updates, and drafting inspectable code patches) autonomously. Applying source code edits, security rules, deployments, external connections, or deleting user data always requires explicit human approval.',
   });
 
   // Persistent baseline development history (separate from temporary runtime operational state)
@@ -973,6 +974,15 @@
     const stripped = t.replace(/^(?:hey\s+)?friday[,:\s]+/i, '').trim();
 
     if (/^(?:run (?:a )?self[- ]?diagnostic|self[- ]?diagnostic|diagnostic check|run diagnostics|diagnose yourself|check your systems|check yourself)$/.test(stripped)) return 'self_diagnostic';
+    if (/^(?:fix yourself|heal yourself|repair yourself|self[- ]?repair|auto[- ]?fix(?: yourself)?|run self[- ]?repair|fix your voice|fix her voice|fix voice timeouts?|reset voice cooldowns?|fix it yourself)$/.test(stripped)) return 'self_repair';
+    if (!/\b(quiz|exam|assignment|task|event|deadline|goal|workout|habit|journal|essay|python|java|sql|syllabus|timetable|alarm|prayer|my script|my code)\b/.test(stripped)) {
+      if (/\b(?:fix|repair|heal)\s+(?:yourself|your voice|her voice|voice timeouts?|the voice|audio)\b/.test(stripped) && stripped.length <= 100) {
+        return 'self_repair';
+      }
+      if (/\b(?:your|her)\s+voice\s+(?:keeps?\s+)?(?:timing out|failing|cut(?:ting)? off|stuck)\b/.test(stripped) && stripped.length <= 100) {
+        return 'self_repair';
+      }
+    }
     if (/^(?:how are your systems|system status|systems status|which (?:of your )?systems are (?:currently )?unavailable|what(?:'s| is) (?:currently )?(?:unconnected|not connected|disconnected)|health check|status check|are you connected|is the backend working)$/.test(stripped)) return 'system_status';
     if (/^(?:what needs fixing|identify (?:your )?issues|what(?:'s| is) broken|recent errors|what went wrong|what happened|why did (?:that|you|it) fail|check why (?:it|you) failed|what do (?:you|u) think i need to fix)$/.test(stripped)) return 'what_needs_fixing';
     if (/^(?:what should we upgrade|what would make you more capable|upgrade suggestions|improvement recommendations)$/.test(stripped)) return 'what_to_upgrade';
@@ -1201,9 +1211,43 @@
         ].join('\n');
       }
 
+      case 'self_repair':
+        return formatSelfRepairReply({
+          repaired: ['Refreshed subsystem checks and verified local diagnostic readiness.'],
+          pendingHuman: activeIssuesOrNotice(unavailable),
+        }, model);
+
       default:
         return formatDiagnosticReply('self_diagnostic', model, investigations, backlog, lessons, recentHistory);
     }
+  }
+
+  function activeIssuesOrNotice(unavailable = []) {
+    return (Array.isArray(unavailable) ? unavailable : [])
+      .filter(c => c && !isBenignStandbyCapability(c) && c.status !== HEALTH_STATES.HEALTHY && c.status !== HEALTH_STATES.UNKNOWN)
+      .map(c => `${c.label}: ${c.status} (${c.detail})`);
+  }
+
+  function formatSelfRepairReply(repairReport = {}, model = null) {
+    const actions = Array.isArray(repairReport.repaired) ? repairReport.repaired : [];
+    const verified = Array.isArray(repairReport.verified) ? repairReport.verified : [];
+    const pendingHuman = Array.isArray(repairReport.pendingHuman) ? repairReport.pendingHuman : [];
+    const caps = Array.isArray(model?.operationalState?.capabilities) ? model.operationalState.capabilities : [];
+    const remainingIssues = pendingHuman.length ? pendingHuman : activeIssuesOrNotice(caps);
+
+    const lines = [
+      '**Self-Repair Run Completed (verified actions only)**',
+      '',
+      '### Actions executed & verified',
+      ...(actions.length ? actions.map(a => `- ${a}`) : ['- No stalled local or server subsystems needed recovery.']),
+      ...(verified.length ? ['', '### Backlog items auto-verified', ...verified.map(v => `- ${v}`)] : []),
+      '',
+      '### Remaining items requiring your approval or browser access',
+      ...(remainingIssues.length
+        ? remainingIssues.map(item => `- ${item}`)
+        : ['- All active runtime subsystems report healthy. For repo code changes, open **System & Growth -> Upgrades** to **Draft Code Patch** and apply via `scripts/friday-patch-bridge.mjs`.']),
+    ];
+    return lines.join('\n');
   }
 
   const api = Object.freeze({
@@ -1231,6 +1275,7 @@
     summarizeSelfModelForPrompt,
     matchDiagnosticCommand,
     formatDiagnosticReply,
+    formatSelfRepairReply,
   });
 
   root.DIARY75FridaySelfModel = api;

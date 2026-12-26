@@ -84,7 +84,7 @@ test("mobile drawer exposes Workouts, Resources and Settings on small screens", 
 
 test("upcoming deadlines on Home exclude completed assessments and service worker cache is bumped", () => {
   assert.match(html, /data\.assessments\.filter\(a=>!a\.done\)/);
-  assert.match(sw, /diary75-shell-v58/);
+  assert.match(sw, /diary75-shell-v59/);
   assert.match(sw, /request\.mode === "navigate"/);
   assert.ok(sw.includes("./assets/pink-porsche.jpg"), "Service worker missing pink-porsche.jpg");
   for (const asset of ["./stationery.css", "./weekly-planner.js", "./firebase-client.js", "./friday-persona.js", "./friday-memory.js", "./friday-self-model.js", "./friday-storage.js", "./friday-toolkit.js", "./friday-client.js"]) {
@@ -1341,6 +1341,87 @@ test("Pass 36: Optional integrations, debounced pending sync, mic prompt standby
   assert.match(friday, /failedTailSegments/);
   assert.match(friday, /ttsSentenceQueueId !== capturedQueueId/);
   assert.match(friday, /window\.diaryConfirm/);
+});
+
+test("Pass 37: Voice timeout hardening, autonomous self-repair engine, and safe code-patch bridge", async () => {
+  const srv = fs.readFileSync(path.join(root, "server.js"), "utf8");
+  const wrk = fs.readFileSync(path.join(root, "worker/index.js"), "utf8");
+  const sm = require("../friday-self-model.js");
+  const friday = fs.readFileSync(path.join(root, "friday-client.js"), "utf8");
+  const bridge = await import("../scripts/friday-patch-bridge.mjs");
+
+  // 1. Voice timeout hardening & engine defaults
+  assert.match(srv, /FRIDAY_TTS_DEFAULT_ENGINE\s*=.*'interactions'/);
+  assert.match(srv, /sendClientContent\(\{/);
+  assert.match(srv, /turnComplete:\s*true/);
+  assert.match(srv, /runGeminiTtsUnary\(firstTtsModel,\s*9500\)/);
+  assert.match(wrk, /callInteractionsTts\(ttsModelName,\s*10500\)/);
+  assert.match(friday, /const unarySegments = \(clean\.length > 260 && sharedAudioCtx\) \? splitSpeechChunks\(clean, 240\) : \[clean\]/);
+  assert.match(friday, /consecutiveTtsFailures/);
+  assert.match(friday, /lastAutoVoiceHealAt/);
+
+  // 2. Diagnostic command matcher recognizes self-repair requests
+  assert.equal(sm.matchDiagnosticCommand("fix yourself"), "self_repair");
+  assert.equal(sm.matchDiagnosticCommand("repair yourself"), "self_repair");
+  assert.equal(sm.matchDiagnosticCommand("auto-fix"), "self_repair");
+  assert.equal(sm.matchDiagnosticCommand("fix your voice"), "self_repair");
+  assert.equal(sm.matchDiagnosticCommand("her voice keeps timing out"), "self_repair");
+  assert.equal(sm.matchDiagnosticCommand("fix her voice"), "self_repair");
+
+  const repText = sm.formatSelfRepairReply({
+    repaired: ["Cleared wedged speaking lock.", "Resumed suspended Web AudioContext."],
+    verified: ["wsFallbackRate: 40% -> 0%"],
+    pendingHuman: ["Microphone Access: PERMISSION REQUIRED"],
+  });
+  assert.match(repText, /Self-Repair Run Completed/);
+  assert.match(repText, /Cleared wedged speaking lock/);
+  assert.match(repText, /Microphone Access/);
+
+  // 3. Server & Worker self-repair and self-patch draft endpoints
+  assert.match(srv, /\/api\/friday\/self-repair/);
+  assert.match(srv, /\/api\/friday\/self-patch\/draft/);
+  assert.match(wrk, /isSelfRepairRoute/);
+  assert.match(wrk, /isSelfPatchDraftRoute/);
+
+  // 4. Client wiring & UI
+  assert.match(friday, /async function runFridaySelfRepair/);
+  assert.match(friday, /async function draftSelfPatch/);
+  assert.match(friday, /data-self-action="auto-fix"/);
+  assert.match(friday, /data-self-action="draft-patch"/);
+  assert.match(friday, /buildBridgeCommandForPatch/);
+  assert.match(friday, /window\.DIARY75Friday\.runSelfRepair/);
+
+  // 5. Code-patch bridge safety verification
+  assert.equal(typeof bridge.applyPatch, "function");
+  assert.equal(typeof bridge.showStatus, "function");
+  assert.equal(typeof bridge.showHelp, "function");
+
+  // Dry run of a valid patch succeeds
+  const dryPatch = {
+    summary: "Test dry run patch",
+    edits: [
+      {
+        file: "friday-self-model.js",
+        search: "const SELF_MODEL_SCHEMA_VERSION = 1;",
+        replace: "const SELF_MODEL_SCHEMA_VERSION = 1;",
+      },
+    ],
+  };
+  const dryRes = bridge.applyPatch(JSON.stringify(dryPatch), { dryRun: true });
+  assert.equal(dryRes.ok, true);
+  assert.equal(dryRes.dryRun, true);
+
+  // Disallowed target file is rejected
+  assert.throws(
+    () => bridge.applyPatch(JSON.stringify({ summary: "bad", edits: [{ file: "package.json", search: "x", replace: "y" }] }), { dryRun: true }),
+    /not in the allowed patchable file set/
+  );
+
+  // Path traversal is rejected
+  assert.throws(
+    () => bridge.applyPatch(JSON.stringify({ summary: "bad", edits: [{ file: "../../etc/passwd", search: "x", replace: "y" }] }), { dryRun: true }),
+    /not in the allowed patchable file set/
+  );
 });
 
 

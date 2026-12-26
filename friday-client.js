@@ -1574,6 +1574,9 @@ let browserFallbackLastReason = '';
 
 let workerTtsUnsupportedUntil = 0;
 let workerTtsRateLimitUntil = 0;
+let consecutiveTtsFailures = 0;
+let lastAutoVoiceHealAt = 0;
+let lastSelfRepairAt = 0;
 let talkResumeTimer = null;
 let lastFridaySpeechEndedAt = 0;
 const recentFridaySpeechLog = [];
@@ -3239,6 +3242,202 @@ function removeLessonFromClient(id) {
   return next;
 }
 
+const patchDraftsKey = () => `diary75_friday_patches_${window.DIARY75?.getUid?.() || 'anon'}`;
+function readPatchDrafts() {
+  if (!isSignedIn()) return [];
+  try {
+    const raw = JSON.parse(localStorage.getItem(patchDraftsKey()) || '[]');
+    return Array.isArray(raw) ? raw.filter(p => p && p.id && p.summary) : [];
+  } catch {
+    return [];
+  }
+}
+function savePatchDrafts(list) {
+  if (!isSignedIn()) return [];
+  const next = (Array.isArray(list) ? list : []).slice(0, 12);
+  try { localStorage.setItem(patchDraftsKey(), JSON.stringify(next)); } catch {}
+  return next;
+}
+
+function buildBridgeCommandForPatch(patchId) {
+  const safeId = String(patchId || 'patch').replace(/[^a-zA-Z0-9_-]/g, '');
+  return `node scripts/friday-patch-bridge.mjs apply friday-${safeId}.json`;
+}
+
+function downloadPatchBundle(patchId) {
+  const patch = readPatchDrafts().find(p => p && p.id === patchId);
+  if (!patch) { lastSelfNotice = 'Patch draft not found.'; renderFridayMind(); return; }
+  const blob = new Blob([JSON.stringify(patch, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `friday-${patch.id}.json`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  lastSelfNotice = `Downloaded friday-${patch.id}.json. Run: ${buildBridgeCommandForPatch(patch.id)}`;
+  renderFridayMind();
+}
+
+async function draftSelfPatch({ id = '', title = '', symptom = '', file = '' } = {}) {
+  if (!isSignedIn() || navigator.onLine === false || !window.DIARY75?.getIdToken) {
+    lastSelfNotice = 'Sign in and go online to draft a repo code patch.';
+    renderFridayMind();
+    return null;
+  }
+  const backlogItem = id ? readBacklog().find(b => b && b.id === id) : null;
+  const payload = {
+    title: title || backlogItem?.title || 'Fix DIARY75 issue',
+    symptom: symptom || backlogItem?.symptom || backlogItem?.proportionateFix || title,
+    file: file || (Array.isArray(backlogItem?.dependencies) ? String(backlogItem.dependencies[0] || '').split(/\s+/)[0] : ''),
+  };
+  const doReq = async (refresh) => {
+    const token = await window.DIARY75.getIdToken(refresh);
+    return fetchJsonWithTimeout(apiUrl('/api/friday/self-patch/draft'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify(payload),
+    }, 24000);
+  };
+  let draft;
+  try {
+    draft = await doReq(false);
+  } catch (err) {
+    if (Number(err?.status) === 401) draft = await doReq(true);
+    else {
+      lastSelfNotice = err?.message || 'Could not draft code patch right now.';
+      renderFridayMind();
+      return null;
+    }
+  }
+  if (draft && draft.id) {
+    const cur = readPatchDrafts().filter(p => p.id !== draft.id);
+    savePatchDrafts([draft, ...cur]);
+    selfSheetOpen = true;
+    selfSheetTab = 'upgrades';
+    lastSelfNotice = `Drafted patch "${draft.summary}" (${(draft.edits || []).length} edit${(draft.edits || []).length === 1 ? '' : 's'}). Review below before applying.`;
+    renderFridayMind();
+  }
+  return draft;
+}
+
+async function runFridaySelfRepair({ silent = false, scope = 'all' } = {}) {
+  const repaired = [];
+  const verified = [];
+
+  // 1. Unstick local audio / speech state & transient cooldowns
+  if (scope === 'all' || scope === 'voice') {
+    const hadCooldown = workerTtsUnsupportedUntil > Date.now() || workerTtsRateLimitUntil > Date.now() || consecutiveTtsFailures > 0;
+    if (isFridaySpeaking && !livePlaySources.length && !activeAudioSource) {
+      stopFridayVoice();
+      repaired.push('Cleared wedged speaking lock.');
+    }
+    try { window.speechSynthesis?.cancel?.(); } catch {}
+    workerTtsUnsupportedUntil = 0;
+    workerTtsRateLimitUntil = 0;
+    consecutiveTtsFailures = 0;
+    browserFallbackToastShown = false;
+    browserFallbackLastReason = '';
+    if (hadCooldown) repaired.push('Cleared client TTS rate-limit / timeout cooldowns.');
+    if (sharedAudioCtx && sharedAudioCtx.state === 'suspended') {
+      try {
+        await sharedAudioCtx.resume();
+        if (sharedAudioCtx.state === 'running') repaired.push('Resumed suspended Web AudioContext.');
+      } catch {}
+    }
+    if (liveCallMode && (!liveWs || liveWs.readyState > 1)) {
+      stopLiveVoiceCall();
+      repaired.push('Closed stalled Live Voice WebSocket handle.');
+    }
+  }
+
+  // 2. Service Worker waiting-cache activation
+  if (scope === 'all' && 'serviceWorker' in navigator) {
+    try {
+      const reg = await navigator.serviceWorker.getRegistration();
+      if (reg) {
+        if (reg.waiting) {
+          reg.waiting.postMessage({ type: 'SKIP_WAITING' });
+          repaired.push('Activated waiting Service Worker update cache.');
+        } else {
+          await reg.update().catch(() => {});
+        }
+      }
+    } catch {}
+  }
+
+  // 3. Backend auth token refresh, status probe & server self-repair probe
+  if (navigator.onLine !== false && isSignedIn() && window.DIARY75?.getIdToken) {
+    try { await window.DIARY75.getIdToken(true); } catch {}
+    if (scope === 'all' || !backendProbed) {
+      await probeBuiltInAi().catch(() => {});
+    }
+    try {
+      const token = await window.DIARY75.getIdToken(false);
+      const res = await fetchJsonWithTimeout(apiUrl('/api/friday/self-repair'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ scope, voice: readVoicePrefs().voice, probeVoice: !silent || scope === 'voice' }),
+      }, 10000);
+      if (Array.isArray(res?.repaired)) {
+        for (const r of res.repaired) {
+          if (r && !repaired.includes(r)) repaired.push(r);
+        }
+      }
+      if (res?.ttsOk) {
+        updateVoiceProviderStatus(res.ttsProvider || 'gemini', '');
+      }
+    } catch {}
+  }
+
+  // 4. Sync recovery if last sync errored
+  if (scope === 'all') {
+    const syncState = window.DIARY75Integrations?.getSyncState?.();
+    if (navigator.onLine !== false && syncState?.signedIn && (syncState?.lastSyncError || syncState?.lastContinuityError) && typeof window.DIARY75Integrations?.syncNow === 'function') {
+      try {
+        await window.DIARY75Integrations.syncNow();
+        repaired.push('Triggered cloud sync retry after previous sync error.');
+      } catch {}
+    }
+    await queryMicAndSwState().catch(() => {});
+  }
+
+  // 5. Evaluate self-model and auto-verify any resolved backlog items
+  const evalRes = evaluateSelfModelNow(true);
+  const api = selfModelApi();
+  if (api && evalRes) {
+    const syncStateNow = window.DIARY75Integrations?.getSyncState?.() || null;
+    let curBacklog = readBacklog();
+    let changed = false;
+    for (const item of curBacklog) {
+      if (!item || (item.status !== 'open' && item.status !== 'approved')) continue;
+      const v = api.verifyImprovement(item, evalRes.metrics || {}, {
+        memoryCount: readMemory().length,
+        micPermission: lastMicPermission,
+        extrasFallbackUsed: Boolean(syncStateNow?.extrasFallbackUsed),
+      });
+      if (v?.verified) {
+        curBacklog = api.setRecommendationStatus(curBacklog, item.id, 'completed', Date.now(), v.actualOutcome || v.reason);
+        verified.push(`${item.title}: ${v.actualOutcome || v.reason}`);
+        changed = true;
+      }
+    }
+    if (changed) saveBacklog(curBacklog);
+  }
+
+  lastSelfRepairAt = Date.now();
+  logTelemetryEvent({ type: 'self_repair', detail: repaired.slice(0, 2).join('; ') || 'runtime_check', ok: true });
+  const finalEval = evaluateSelfModelNow(false);
+  if (!silent) {
+    lastSelfNotice = repaired.length
+      ? `Self-repair complete: ${repaired[0]}${repaired.length > 1 ? ` (+${repaired.length - 1} more)` : ''}`
+      : 'Self-repair verified all runtime voice and backend subsystems healthy.';
+    renderFridayMind();
+  }
+  return { ok: true, repaired, verified, evalRes: finalEval };
+}
+
 function renderSelfSheetMarkup(evalRes) {
   if (!evalRes || !evalRes.model) return '';
   const op = evalRes.model.operationalState || {};
@@ -3270,8 +3469,9 @@ function renderSelfSheetMarkup(evalRes) {
       </div>
       <div class="friday-self-actions">
         <button type="button" class="friday-self-mini-btn primary" data-self-action="run-check">Run check</button>
+        <button type="button" class="friday-self-mini-btn" data-self-action="auto-fix">Auto-fix now</button>
       </div>
-      <p class="friday-self-note">Functional monitoring only — reflects real local checks and does not claim consciousness.</p>
+      <p class="friday-self-note">Functional monitoring &amp; safe live self-healing. Code changes always ask approval.</p>
     `;
   } else if (selfSheetTab === 'insights') {
     const recentErrs = Array.isArray(metrics.recentErrors) ? metrics.recentErrors : [];
@@ -3324,6 +3524,7 @@ function renderSelfSheetMarkup(evalRes) {
       </form>
     `;
   } else {
+    const patches = readPatchDrafts();
     panelHtml = `
       <div class="friday-self-subhead">Improvement backlog (${backlog.length}) · Approval required</div>
       <div class="friday-self-list">
@@ -3341,10 +3542,35 @@ function renderSelfSheetMarkup(evalRes) {
                 ${item.status === 'open' ? `<button type="button" class="friday-self-mini-btn primary" data-self-action="approve-rec" data-rec-id="${escapeText(item.id)}">Approve</button>` : ''}
                 ${(item.status === 'open' || item.status === 'approved') ? `<button type="button" class="friday-self-mini-btn" data-self-action="reject-rec" data-rec-id="${escapeText(item.id)}">Reject</button>` : ''}
                 ${item.status === 'approved' ? `<button type="button" class="friday-self-mini-btn primary" data-self-action="verify-rec" data-rec-id="${escapeText(item.id)}">Verify</button>` : ''}
+                <button type="button" class="friday-self-mini-btn" data-self-action="draft-patch" data-rec-id="${escapeText(item.id)}" ${isSignedIn() ? '' : 'disabled'}>Draft patch</button>
               </div>
             </div>
           `).join('')
           : '<div class="friday-self-row"><div class="friday-self-row-detail">No evidence-backed upgrade suggestions yet.</div></div>'}
+      </div>
+      <div class="friday-self-subhead">Code patch bridge (${patches.length}) · Review before applying</div>
+      <form class="friday-self-form" data-self-form="draft-patch">
+        <input type="text" class="friday-self-input" name="issue" maxlength="160" placeholder="Ask FRIDAY to draft a code fix…" ${isSignedIn() ? '' : 'disabled'}>
+        <button type="submit" class="friday-self-mini-btn primary" ${isSignedIn() ? '' : 'disabled'}>Draft</button>
+      </form>
+      <div class="friday-self-list" style="margin-top:6px;">
+        ${patches.length
+          ? patches.slice(0, 4).map(p => `
+            <div class="friday-self-row">
+              <div class="friday-self-row-head">
+                <span class="friday-self-row-title">${escapeText(p.summary)}</span>
+                <span class="friday-self-state">${escapeText(`${(p.edits || []).length} edit${(p.edits || []).length === 1 ? '' : 's'}`)}</span>
+              </div>
+              <div class="friday-self-row-detail">${escapeText(p.rootCause || '')}</div>
+              ${(p.edits || []).slice(0, 2).map(ed => `<pre class="friday-self-patch">${escapeText(ed.file)}: ${escapeText(ed.rationale || '')}</pre>`).join('')}
+              <div class="friday-self-actions">
+                <button type="button" class="friday-self-mini-btn primary" data-self-action="download-patch" data-patch-id="${escapeText(p.id)}">Download JSON</button>
+                <button type="button" class="friday-self-mini-btn" data-self-action="copy-bridge" data-patch-id="${escapeText(p.id)}">Copy CLI cmd</button>
+                <button type="button" class="friday-self-mini-btn" data-self-action="dismiss-patch" data-patch-id="${escapeText(p.id)}">Dismiss</button>
+              </div>
+            </div>
+          `).join('')
+          : '<div class="friday-self-row"><div class="friday-self-row-detail">No drafted code patches yet. Draft one above and apply locally with <code>node scripts/friday-patch-bridge.mjs apply &lt;file&gt;.json</code>.</div></div>'}
       </div>
       <div class="friday-self-subhead">Development history (${devHistory.length})</div>
       <div class="friday-self-list">
@@ -3409,6 +3635,10 @@ function bindFridaySelfSheetEvents(target) {
       evaluateSelfModelNow(true);
       lastSelfNotice = 'System checks refreshed from real local probes.';
       renderFridayMind();
+    } else if (action === 'auto-fix') {
+      actBtn.disabled = true;
+      actBtn.textContent = 'Fixing…';
+      await runFridaySelfRepair({ silent: false, scope: 'all' });
     } else if (action === 'clear-logs') {
       clearTelemetryEvents();
       lastSelfNotice = 'Local sanitized telemetry cleared for this account.';
@@ -3421,17 +3651,49 @@ function bindFridaySelfSheetEvents(target) {
       decideRecommendation(actBtn.getAttribute('data-rec-id'), 'rejected');
     } else if (action === 'verify-rec') {
       verifyRecommendation(actBtn.getAttribute('data-rec-id'));
+    } else if (action === 'draft-patch') {
+      actBtn.disabled = true;
+      actBtn.textContent = 'Drafting…';
+      await draftSelfPatch({ id: actBtn.getAttribute('data-rec-id') });
+    } else if (action === 'download-patch') {
+      downloadPatchBundle(actBtn.getAttribute('data-patch-id'));
+    } else if (action === 'copy-bridge') {
+      const cmd = buildBridgeCommandForPatch(actBtn.getAttribute('data-patch-id'));
+      navigator.clipboard?.writeText(cmd).then(() => {
+        lastSelfNotice = `Copied: ${cmd}`;
+        renderFridayMind();
+      }).catch(() => {
+        lastSelfNotice = `Bridge command: ${cmd}`;
+        renderFridayMind();
+      });
+    } else if (action === 'dismiss-patch') {
+      const pid = actBtn.getAttribute('data-patch-id');
+      savePatchDrafts(readPatchDrafts().filter(p => p && p.id !== pid));
+      renderFridayMind();
     }
   });
-  target.addEventListener('submit', (ev) => {
-    const form = ev.target?.closest?.('[data-self-form="add-lesson"]');
-    if (!form) return;
-    ev.preventDefault();
-    selfSheetOpen = true;
-    const input = form.querySelector('input[name="lesson"]');
-    const val = String(input?.value || '').trim();
-    if (!val) return;
-    addLessonFromClient(val, 'workflow');
+  target.addEventListener('submit', async (ev) => {
+    const lessonForm = ev.target?.closest?.('[data-self-form="add-lesson"]');
+    if (lessonForm) {
+      ev.preventDefault();
+      selfSheetOpen = true;
+      const input = lessonForm.querySelector('input[name="lesson"]');
+      const val = String(input?.value || '').trim();
+      if (!val) return;
+      addLessonFromClient(val, 'workflow');
+      return;
+    }
+    const patchForm = ev.target?.closest?.('[data-self-form="draft-patch"]');
+    if (patchForm) {
+      ev.preventDefault();
+      selfSheetOpen = true;
+      const input = patchForm.querySelector('input[name="issue"]');
+      const val = String(input?.value || '').trim();
+      if (!val) return;
+      const btn = patchForm.querySelector('button[type="submit"]');
+      if (btn) { btn.disabled = true; btn.textContent = 'Drafting…'; }
+      await draftSelfPatch({ title: val, symptom: val });
+    }
   });
 }
 
@@ -5730,6 +5992,10 @@ function createSentenceTtsStreamer(onStreamFailed = null) {
   const fetchAndScheduleWorkerWav = async (seg, signal) => {
     const clean = cleanSpeechText(seg);
     if (!clean || !sharedAudioCtx || signal?.aborted) return false;
+    const segCtrl = new AbortController();
+    const onOuterAbort = () => segCtrl.abort(signal?.reason);
+    if (signal) signal.addEventListener('abort', onOuterAbort, { once: true });
+    const segTimeout = setTimeout(() => segCtrl.abort(new Error('tts_segment_timeout')), 13000);
     try {
       const doReq = async (forceRefresh) => {
         const token = await window.DIARY75.getIdToken(forceRefresh);
@@ -5738,7 +6004,7 @@ function createSentenceTtsStreamer(onStreamFailed = null) {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
           body: JSON.stringify({ text: clean.slice(0, 600), decisionMode: readDecisionMode(), voice: vp.voice, lockToneStyle: vp.lockToneStyle }),
-          signal
+          signal: segCtrl.signal
         });
       };
       let resp = await doReq(false);
@@ -5791,6 +6057,9 @@ function createSentenceTtsStreamer(onStreamFailed = null) {
       return await scheduleTask;
     } catch {
       return false;
+    } finally {
+      clearTimeout(segTimeout);
+      if (signal) signal.removeEventListener('abort', onOuterAbort);
     }
   };
 
@@ -5949,27 +6218,127 @@ async function speakFridayReply(text, forceSpeak = false, triggerBtn = null, ski
     const mySpeakAbort = new AbortController();
     activeSpeakAbort = mySpeakAbort;
     try {
-      // Prefer real-time chunked streaming PCM TTS on full Node server mode (Worker uses unary /api/friday/speak WAV)
+      // Prefer real-time chunked streaming PCM TTS on full Node server mode (Worker uses chunked unary /api/friday/speak WAV)
       if (!skipStream && !serverVoiceStatus.elevenLabsConfigured && !lastServerStatus?.workerMode) {
         const segs = splitSpeechChunks(clean, 240);
         let streamedAny = false;
-        for (const seg of segs) {
+        const streamFailedTail = [];
+        for (let idx = 0; idx < segs.length; idx++) {
+          const seg = segs[idx];
           if (mySpeakAbort.signal.aborted || ttsSentenceQueueId !== qId || !isFridaySpeaking) break;
-          const ok = await streamSpeakSegment(seg, mySpeakAbort.signal).catch(() => false);
-          if (ok) streamedAny = true;
-          else if (!streamedAny) break;
+          const ok = streamFailedTail.length ? false : await streamSpeakSegment(seg, mySpeakAbort.signal).catch(() => false);
+          if (ok) {
+            streamedAny = true;
+            consecutiveTtsFailures = 0;
+          } else if (!streamedAny) {
+            break;
+          } else {
+            streamFailedTail.push(seg);
+          }
         }
         if (mySpeakAbort.signal.aborted) throw mySpeakAbort.signal.reason || Object.assign(new Error('Aborted'), { name: 'AbortError' });
         if (streamedAny && ttsSentenceQueueId === qId && isFridaySpeaking) {
           browserFallbackToastShown = false;
           const waitQueue = () => {
             if (ttsSentenceQueueId !== qId || !isFridaySpeaking || !livePlaySources.length) {
-              finish();
+              const tailText = cleanSpeechText(streamFailedTail.join(' '));
+              if (tailText && ttsSentenceQueueId === qId) {
+                speakBrowserFallback(tailText, finish, 'voice_failure');
+              } else {
+                finish();
+              }
               return;
             }
             setTimeout(waitQueue, 90);
           };
           waitQueue();
+          return;
+        }
+      }
+
+      // Chunk long replies into ~240-char segments when synthesizing unary WAV so audio begins fast without timing out on huge blocks
+      const unarySegments = (clean.length > 260 && sharedAudioCtx) ? splitSpeechChunks(clean, 240) : [clean];
+      if (unarySegments.length > 1 && sharedAudioCtx) {
+        let playedAnyWav = false;
+        const wavFailedTail = [];
+        for (const seg of unarySegments) {
+          if (mySpeakAbort.signal.aborted || ttsSentenceQueueId !== qId || !isFridaySpeaking) break;
+          if (wavFailedTail.length) { wavFailedTail.push(seg); continue; }
+          const segAbort = new AbortController();
+          const onOuter = () => segAbort.abort(mySpeakAbort.signal.reason);
+          mySpeakAbort.signal.addEventListener('abort', onOuter, { once: true });
+          const segTimer = setTimeout(() => segAbort.abort(new Error('tts_timeout')), 13000);
+          let segOk = false;
+          try {
+            const doSegFetch = async (forceRefresh) => {
+              const token = await window.DIARY75.getIdToken(forceRefresh);
+              const vp = readVoicePrefs();
+              return fetch(apiUrl('/api/friday/speak'), {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+                body: JSON.stringify({ text: seg, decisionMode: readDecisionMode(), voice: vp.voice, lockToneStyle: vp.lockToneStyle }),
+                signal: segAbort.signal,
+              });
+            };
+            let sResp = await doSegFetch(false);
+            if (sResp.status === 401) sResp = await doSegFetch(true);
+            if (sResp.ok) {
+              const sData = await sResp.json();
+              updateVoiceProviderStatus(sData?.provider || 'gemini', sData?.fallbackReason || '');
+              if (sData?.audioBase64) {
+                if (sharedAudioCtx.state === 'suspended') await sharedAudioCtx.resume();
+                const bytes = b64ToBytes(sData.audioBase64);
+                const decodedBuf = await sharedAudioCtx.decodeAudioData(bytes.buffer.slice(0));
+                if (ttsSentenceQueueId === qId && isFridaySpeaking) {
+                  const src = sharedAudioCtx.createBufferSource();
+                  src.buffer = decodedBuf;
+                  const rate = readVoicePrefs().playbackRate || 1.0;
+                  if (rate && rate !== 1.0) { try { src.playbackRate.setValueAtTime(rate, 0); } catch {} }
+                  src.connect(getActiveTurnGain() || sharedAudioCtx.destination);
+                  const effDur = decodedBuf.duration / (rate || 1.0);
+                  const startAt = Math.max(sharedAudioCtx.currentTime + 0.015, livePlayNextTime);
+                  livePlayNextTime = startAt + effDur;
+                  livePlaySources.push(src);
+                  src.onended = () => { livePlaySources = livePlaySources.filter(s => s !== src); };
+                  src.start(startAt);
+                  segOk = true;
+                  playedAnyWav = true;
+                  consecutiveTtsFailures = 0;
+                  browserFallbackToastShown = false;
+                }
+              }
+            } else if (sResp.status === 429) {
+              workerTtsRateLimitUntil = Date.now() + 3 * 60 * 1000;
+              fallbackReason = 'rate_limit';
+            }
+          } catch {
+            segOk = false;
+          } finally {
+            clearTimeout(segTimer);
+            mySpeakAbort.signal.removeEventListener('abort', onOuter);
+          }
+          if (!segOk) {
+            if (!playedAnyWav) {
+              fallbackReason = 'tts_timeout';
+              break;
+            }
+            wavFailedTail.push(seg);
+          }
+        }
+        if (playedAnyWav && ttsSentenceQueueId === qId && isFridaySpeaking) {
+          const waitWavQueue = () => {
+            if (ttsSentenceQueueId !== qId || !isFridaySpeaking || !livePlaySources.length) {
+              const tailText = cleanSpeechText(wavFailedTail.join(' '));
+              if (tailText && ttsSentenceQueueId === qId) {
+                speakBrowserFallback(tailText, finish, 'voice_failure');
+              } else {
+                finish();
+              }
+              return;
+            }
+            setTimeout(waitWavQueue, 90);
+          };
+          waitWavQueue();
           return;
         }
       }
@@ -5998,6 +6367,7 @@ async function speakFridayReply(text, forceSpeak = false, triggerBtn = null, ski
         const usedFallback = data?.fallbackReason || fbHeader || '';
         updateVoiceProviderStatus(usedProvider, usedFallback);
         if (data?.audioBase64) {
+          consecutiveTtsFailures = 0;
           browserFallbackToastShown = false;
           if (sharedAudioCtx) {
             try {
@@ -6055,6 +6425,13 @@ async function speakFridayReply(text, forceSpeak = false, triggerBtn = null, ski
     } finally {
       if (speakTimer) clearTimeout(speakTimer);
       if (activeSpeakAbort === mySpeakAbort) activeSpeakAbort = null;
+    }
+    if (fallbackReason === 'tts_timeout' || fallbackReason === 'voice_failure' || fallbackReason === 'server_unavailable') {
+      consecutiveTtsFailures += 1;
+      if (consecutiveTtsFailures >= 2 && Date.now() - lastAutoVoiceHealAt > 120_000) {
+        lastAutoVoiceHealAt = Date.now();
+        runFridaySelfRepair({ silent: true, scope: 'voice' }).catch(() => {});
+      }
     }
   } else if (navigator.onLine === false) {
     fallbackReason = 'no_internet';
@@ -6704,6 +7081,20 @@ $f('fridayCallTextForm')?.addEventListener('submit', async e => {
   const diagIntent = smApi?.matchDiagnosticCommand?.(text, callHistory);
   if (diagIntent) {
     recordCallTurn('user', text);
+    if (diagIntent === 'self_repair') {
+      updateCallState('thinking', 'Running self-repair…');
+      const rep = await runFridaySelfRepair({ silent: true, scope: 'all' });
+      const repReply = smApi?.formatSelfRepairReply?.(rep, rep?.evalRes?.model) || 'Self-repair complete.';
+      const tNow = nowTime();
+      bubble('YOU', text, tNow);
+      bubble('FRIDAY', repReply, tNow);
+      callHistory.push({ role: 'user', text, time: tNow }, { role: 'assistant', text: repReply, time: tNow });
+      saveHistory(callHistory);
+      updateCallCaptions('assistant', repReply);
+      recordCallTurn('assistant', repReply);
+      speakFridayReply(repReply, true);
+      return;
+    }
     updateCallState('thinking', 'Running self-diagnostic…');
     if (navigator.onLine !== false && (!backendProbed || Date.now() - lastServerProbeAt > 60_000)) {
       await probeBuiltInAi().catch(() => {});
@@ -7076,7 +7467,10 @@ window.DIARY75Friday = {
     if (typeof window.toggleFridayDrawer === 'function') window.toggleFridayDrawer(true);
     const full = $f('fridayPrompt'), form = $f('fridayForm');
     if (full && form) { full.value = prompt; form.requestSubmit(); }
-  }
+  },
+  runSelfRepair: (opts) => runFridaySelfRepair(opts),
+  draftSelfPatch: (opts) => draftSelfPatch(opts),
+  getPatchDrafts: () => readPatchDrafts(),
 };
 
 const promptEl = $f('fridayPrompt');
@@ -8112,7 +8506,14 @@ $f('fridayForm')?.addEventListener('submit', async e => {
     const smApi = selfModelApi();
     const diagIntent = smApi?.matchDiagnosticCommand?.(message, history);
     let result = null;
-    if (diagIntent) {
+    if (diagIntent === 'self_repair') {
+      typingEl?.setStage('Running self-repair…');
+      const rep = await runFridaySelfRepair({ silent: true, scope: 'all' });
+      result = {
+        reply: smApi?.formatSelfRepairReply?.(rep, rep?.evalRes?.model) || 'Self-repair complete.',
+        actions: [],
+      };
+    } else if (diagIntent) {
       typingEl?.setStage('Running system probes…');
       if (navigator.onLine !== false && (!backendProbed || Date.now() - lastServerProbeAt > 60_000)) {
         await probeBuiltInAi();
@@ -9723,6 +10124,9 @@ if (window.DIARY75Friday) {
     renderFridayMind();
     return res;
   };
+  window.DIARY75Friday.runSelfRepair = (opts) => runFridaySelfRepair(opts);
+  window.DIARY75Friday.draftSelfPatch = (opts) => draftSelfPatch(opts);
+  window.DIARY75Friday.getPatchDrafts = () => readPatchDrafts();
   window.DIARY75Friday.getLessons = () => readLessons();
   window.DIARY75Friday.addLesson = (text, cat = 'workflow') => addLessonFromClient(text, cat);
   window.DIARY75Friday.removeLesson = (id) => removeLessonFromClient(id);

@@ -28,8 +28,8 @@ const FRIDAY_FALLBACK_MODEL = (process.env.GEMINI_FALLBACK_MODEL || 'gemini-3.5-
 const FRIDAY_STREAM_DEFAULT_MODEL = (process.env.GEMINI_CHAT_MODEL || FRIDAY_FALLBACK_MODEL).trim() || FRIDAY_FALLBACK_MODEL;
 const FRIDAY_TTS_PRIMARY_MODEL = (process.env.GEMINI_TTS_MODEL || 'gemini-3.8-flash-lite-tts').trim() || 'gemini-3.8-flash-lite-tts';
 const FRIDAY_TTS_FALLBACK_MODEL = 'gemini-3.8-flash-tts';
-// Default TTS to fast gemini-4-live (~685ms first chunk) because v1beta/interactions TTS currently stalls or caps at 10/day on free tier.
-const FRIDAY_TTS_DEFAULT_ENGINE = (process.env.GEMINI_TTS_ENGINE || 'live').trim().toLowerCase();
+// Default TTS to fast interactions engine (~470ms first chunk, ~2.1s unary) with automatic gemini-4-live fallback on errors/cooldown.
+const FRIDAY_TTS_DEFAULT_ENGINE = (process.env.GEMINI_TTS_ENGINE || 'interactions').trim().toLowerCase();
 
 // Security headers (no X-Frame-Options: DENY so embedded preview iframe works)
 app.use((_req, res, next) => {
@@ -1068,7 +1068,14 @@ function isTimeoutOrConnectionError(err) {
 
 function isFallbackEligibleError(err) {
   const s = Number(err?.status) || 0;
-  return isQuotaOrRateError(err) || isTimeoutOrConnectionError(err) || s === 404 || s >= 500;
+  const msg = String(err?.message || '');
+  return (
+    isQuotaOrRateError(err) ||
+    isTimeoutOrConnectionError(err) ||
+    s === 404 ||
+    s >= 500 ||
+    /no audio|closed before sending audio|live tts|empty audio/i.test(msg)
+  );
 }
 
 // Lightweight in-memory circuit breaker so hung or rate-limited gemini-helium falls back immediately instead of stalling every turn
@@ -1392,7 +1399,10 @@ async function synthesizeLiveTts({ cleanText, mode = 'balanced', voice = FRIDAY_
           return;
         }
         session = sess;
-        sess.sendRealtimeInput({ text: cleanText });
+        sess.sendClientContent({
+          turns: [{ role: 'user', parts: [{ text: cleanText }] }],
+          turnComplete: true,
+        });
       }).catch((err) => {
         signal?.removeEventListener?.('abort', onAbort);
         doneErr(err);
@@ -1499,16 +1509,16 @@ app.post('/api/friday/speak', async (req, res) => {
       const secondTtsModel = firstTtsModel === FRIDAY_TTS_PRIMARY_MODEL ? FRIDAY_TTS_FALLBACK_MODEL : FRIDAY_TTS_PRIMARY_MODEL;
       let interaction = null;
       try {
-        interaction = await runGeminiTtsUnary(firstTtsModel, 5000);
+        interaction = await runGeminiTtsUnary(firstTtsModel, 9500);
         if (firstTtsModel === FRIDAY_TTS_PRIMARY_MODEL) resetTtsPrimaryCooldown();
         resetTtsInteractionsDown();
       } catch (ttsErr) {
         if (firstTtsModel === FRIDAY_TTS_PRIMARY_MODEL) recordTtsPrimaryIssue();
         if (isQuotaOrRateError(ttsErr)) recordTtsInteractionsDown(true);
         if (!isFallbackEligibleError(ttsErr)) throw ttsErr;
-        if (secondTtsModel !== firstTtsModel && !isTimeoutOrConnectionError(ttsErr) && !isQuotaOrRateError(ttsErr)) {
+        if (secondTtsModel !== firstTtsModel && !isQuotaOrRateError(ttsErr)) {
           console.info(`[FRIDAY /api/friday/speak] switching from ${firstTtsModel} to ${secondTtsModel}`);
-          interaction = await runGeminiTtsUnary(secondTtsModel, 5000);
+          interaction = await runGeminiTtsUnary(secondTtsModel, 8500);
           resetTtsInteractionsDown();
         } else {
           throw ttsErr;
@@ -1731,21 +1741,21 @@ app.post('/api/friday/speak-stream', async (req, res) => {
       const firstTtsModel = getActiveTtsModel();
       const secondTtsModel = firstTtsModel === FRIDAY_TTS_PRIMARY_MODEL ? FRIDAY_TTS_FALLBACK_MODEL : FRIDAY_TTS_PRIMARY_MODEL;
       try {
-        const sent = await streamGeminiTts(firstTtsModel, 4200);
+        const sent = await streamGeminiTts(firstTtsModel, 6000);
         if (sent > 0) {
           if (firstTtsModel === FRIDAY_TTS_PRIMARY_MODEL) resetTtsPrimaryCooldown();
           resetTtsInteractionsDown();
           return sent;
         }
-        throw new Error('Voice stream timed out.');
+        throw new Error('Voice stream returned no audio.');
       } catch (firstErr) {
         if (clientDisconnected || res.writableEnded || res.destroyed) return 0;
         if (firstTtsModel === FRIDAY_TTS_PRIMARY_MODEL) recordTtsPrimaryIssue();
         if (isQuotaOrRateError(firstErr)) recordTtsInteractionsDown(true);
         if (!isFallbackEligibleError(firstErr)) throw firstErr;
-        if (!isTimeoutOrConnectionError(firstErr) && !isQuotaOrRateError(firstErr) && secondTtsModel !== firstTtsModel) {
+        if (!isQuotaOrRateError(firstErr) && secondTtsModel !== firstTtsModel) {
           console.info(`[FRIDAY /api/friday/speak-stream] switching from ${firstTtsModel} to ${secondTtsModel}`);
-          const sent2 = await streamGeminiTts(secondTtsModel, 4000);
+          const sent2 = await streamGeminiTts(secondTtsModel, 5500);
           if (sent2 > 0) resetTtsInteractionsDown();
           return sent2;
         }
@@ -2902,10 +2912,194 @@ app.post('/api/friday/analyze-file', async (req, res) => {
   }
 });
 
+app.post('/api/friday/self-repair', async (req, res) => {
+  try {
+    const decoded = await verifyFridayAuth(req, res);
+    if (!decoded) return;
+    if (!enforceApiRateLimit(req, res, 'self-repair', decoded.sub, 20)) return;
+    const body = req.body && typeof req.body === 'object' ? req.body : {};
+    const repaired = [];
+
+    if (primaryCooldownUntil > 0 || ttsPrimaryCooldownUntil > 0 || ttsInteractionsCooldownUntil > 0) {
+      repaired.push('Cleared transient server model and TTS cooldown timers.');
+    }
+    resetPrimaryCooldown();
+    resetTtsPrimaryCooldown();
+    resetTtsInteractionsDown();
+
+    const key = getCleanGeminiKey();
+    const elCfg = getElevenLabsConfig();
+    let ttsOk = Boolean(elCfg.configured);
+    let ttsEngine = elCfg.configured ? 'elevenlabs' : FRIDAY_TTS_DEFAULT_ENGINE;
+    let ttsModelUsed = elCfg.configured ? elCfg.modelId : getActiveTtsModel();
+    let ttsLatencyMs = null;
+    let probeNote = '';
+
+    if (key && !elCfg.configured && body.probeVoice !== false) {
+      const audioAi = await getAudioGenAIClient();
+      if (audioAi) {
+        const t0 = Date.now();
+        try {
+          const ctrl = new AbortController();
+          const tm = setTimeout(() => ctrl.abort(new Error('Voice probe timeout')), 6500);
+          try {
+            const probe = await audioAi.interactions.create(
+              {
+                model: FRIDAY_TTS_PRIMARY_MODEL,
+                input: [{ type: 'text', text: 'Ready.', annotations: [{ type: 'speech_metadata', style: TTS_STYLES.balanced }] }],
+                response_format: { type: 'audio' },
+                generation_config: { speech_config: [{ language: 'en-gb', voice: resolveConfiguredVoice(body.voice) }] },
+                store: false,
+              },
+              { signal: ctrl.signal }
+            );
+            const hasData = Boolean(probe?.output_audio?.data || probe?.steps?.some?.((s) => s?.content?.some?.((c) => c?.data)));
+            if (hasData) {
+              ttsOk = true;
+              ttsEngine = 'interactions';
+              ttsModelUsed = FRIDAY_TTS_PRIMARY_MODEL;
+              ttsLatencyMs = Date.now() - t0;
+              repaired.push(`Verified ${FRIDAY_TTS_PRIMARY_MODEL} TTS synthesis (${ttsLatencyMs}ms).`);
+            }
+          } finally {
+            clearTimeout(tm);
+          }
+        } catch (probeErr) {
+          probeNote = redactSecrets(probeErr?.message || 'probe_failed').slice(0, 120);
+          if (isQuotaOrRateError(probeErr)) recordTtsInteractionsDown(true);
+          try {
+            const liveProbe = await synthesizeLiveTts({
+              cleanText: 'Ready.',
+              voice: resolveConfiguredVoice(body.voice),
+              firstChunkMs: 5000,
+              maxMs: 8000,
+            });
+            if (liveProbe?.sentChunks > 0 || liveProbe?.pcmBuffers?.length > 0) {
+              ttsOk = true;
+              ttsEngine = 'live';
+              ttsModelUsed = 'gemini-4-live';
+              ttsLatencyMs = Date.now() - t0;
+              repaired.push(`Switched probe to gemini-4-live TTS (${ttsLatencyMs}ms).`);
+            }
+          } catch (liveProbeErr) {
+            probeNote = redactSecrets(liveProbeErr?.message || probeNote).slice(0, 120);
+          }
+        }
+      }
+    }
+
+    return res.json({
+      ok: true,
+      repaired,
+      configured: Boolean(key),
+      activeChatModel: FRIDAY_STREAM_DEFAULT_MODEL === FRIDAY_PRIMARY_MODEL ? FRIDAY_PRIMARY_MODEL : FRIDAY_STREAM_DEFAULT_MODEL,
+      ttsOk,
+      ttsProvider: elCfg.configured ? 'elevenlabs' : (key ? 'gemini' : 'browser'),
+      ttsEngine,
+      ttsModel: ttsModelUsed,
+      ttsLatencyMs,
+      probeNote,
+    });
+  } catch (error) {
+    const classified = mapFridayError(error);
+    return res.status(classified.safeStatus).json({ error: classified.msg, errorCode: classified.errorCode });
+  }
+});
+
+const PATCHABLE_REPO_FILES = new Set([
+  'friday-client.js',
+  'friday-self-model.js',
+  'friday-persona.js',
+  'friday-actions.js',
+  'friday-memory.js',
+  'server.js',
+  'worker/index.js',
+  'stationery.css',
+  'index.html',
+  'sw.js',
+]);
+
+app.post('/api/friday/self-patch/draft', async (req, res) => {
+  try {
+    const decoded = await verifyFridayAuth(req, res);
+    if (!decoded) return;
+    if (!enforceApiRateLimit(req, res, 'self-patch', decoded.sub, 12)) return;
+    const ai = await getGenAIClient();
+    if (!ai) {
+      return res.status(503).json({ error: 'Server AI API key is missing.', errorCode: ERROR_CODES.MISSING_KEY });
+    }
+    const body = req.body && typeof req.body === 'object' ? req.body : {};
+    const issueTitle = String(body.title || body.symptom || '').trim().slice(0, 160);
+    const issueDetail = String(body.symptom || body.detail || '').trim().slice(0, 600);
+    const targetFileHint = PATCHABLE_REPO_FILES.has(String(body.file || '').trim()) ? String(body.file).trim() : '';
+    if (!issueTitle && !issueDetail) {
+      return res.status(400).json({ error: 'Describe the issue to draft a patch for.', errorCode: ERROR_CODES.MALFORMED_RESPONSE });
+    }
+    let excerpt = '';
+    if (targetFileHint) {
+      try {
+        const safePath = path.join(__dirname, targetFileHint);
+        if (safePath.startsWith(__dirname + path.sep) && fs.existsSync(safePath)) {
+          excerpt = fs.readFileSync(safePath, 'utf8').slice(0, 7500);
+        }
+      } catch {}
+    }
+
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(new Error('Patch draft timeout')), 22000);
+    let interaction;
+    try {
+      interaction = await ai.interactions.create(
+        {
+          model: FRIDAY_FALLBACK_MODEL,
+          input:
+            `Draft a minimal, safe code patch proposal for the DIARY75 web planner repository.\n` +
+            `Issue: ${issueTitle}\nDetail: ${issueDetail}\n` +
+            `Allowed target files ONLY: ${Array.from(PATCHABLE_REPO_FILES).join(', ')}.\n` +
+            (excerpt ? `Reference excerpt (${targetFileHint}):\n${excerpt}\n` : '') +
+            `Return STRICT JSON only: { "summary": "...", "rootCause": "...", "verificationCommand": "npm test && npm run lint", "edits": [ { "file": "...", "rationale": "...", "search": "exact short snippet to replace", "replace": "replacement code" } ] }. Keep max 3 edits.`,
+          generation_config: { thinking_level: 'low' },
+          store: false,
+        },
+        { signal: ctrl.signal }
+      );
+    } finally {
+      clearTimeout(timer);
+    }
+    const raw = String(interaction?.output_text || '').trim();
+    const parsed = parseLooseJsonObject(stripCodeFences(raw));
+    if (!parsed || typeof parsed !== 'object') {
+      return res.status(502).json({ error: 'Could not parse generated patch draft.', errorCode: ERROR_CODES.MALFORMED_RESPONSE });
+    }
+    const edits = (Array.isArray(parsed.edits) ? parsed.edits : [])
+      .filter((e) => e && PATCHABLE_REPO_FILES.has(String(e.file || '').trim()) && typeof e.search === 'string' && e.search.trim() && typeof e.replace === 'string')
+      .slice(0, 4)
+      .map((e) => ({
+        file: String(e.file).trim(),
+        rationale: String(e.rationale || '').trim().slice(0, 200),
+        search: String(e.search).slice(0, 3000),
+        replace: String(e.replace).slice(0, 4000),
+      }));
+
+    return res.json({
+      id: `patch_${Date.now().toString(36)}`,
+      createdAt: Date.now(),
+      status: 'pending_approval',
+      summary: String(parsed.summary || issueTitle || 'Targeted DIARY75 fix').slice(0, 220),
+      rootCause: String(parsed.rootCause || issueDetail || 'See proposed edits.').slice(0, 320),
+      verificationCommand: 'npm test && npm run lint',
+      edits,
+    });
+  } catch (error) {
+    const classified = mapFridayError(error);
+    return res.status(classified.safeStatus).json({ error: classified.msg, errorCode: classified.errorCode });
+  }
+});
+
 // Keep static file serving strictly scoped so .env / server code stay private
 app.use((req, res, next) => {
   const rel = path.normalize(req.path).replace(/^(\.\.[/\\])+/, '');
-  if (/^\/(\.env|server\.js|Dockerfile|\.dockerignore|package(-lock)?\.json|bun\.lock|firebase-applet-config\.json|firestore\.rules|metadata\.json|README\.md|UPDATE-NOTES\.md|node_modules|worker|tests|\.github|\.aistudio)(\/|$)/i.test(rel)) {
+  if (/^\/(\.env|server\.js|Dockerfile|\.dockerignore|package(-lock)?\.json|bun\.lock|firebase-applet-config\.json|firestore\.rules|metadata\.json|README\.md|UPDATE-NOTES\.md|node_modules|worker|tests|scripts|\.github|\.aistudio)(\/|$)/i.test(rel)) {
     return res.status(404).end();
   }
   return next();

@@ -1374,6 +1374,19 @@ a:focus-visible {
   margin: 6px 0 0;
   line-height: 1.4;
 }
+.friday-self-patch {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 10px;
+  line-height: 1.35;
+  background: var(--pink3, #fff0f6);
+  color: var(--ink, #31252e);
+  border: 1px solid var(--line, #eedae3);
+  border-radius: 6px;
+  padding: 4px 6px;
+  margin: 4px 0;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
 .friday-voice-wave {
   display: inline-flex;
   align-items: center;
