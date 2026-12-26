@@ -973,7 +973,7 @@
     const stripped = t.replace(/^(?:hey\s+)?friday[,:\s]+/i, '').trim();
 
     if (/^(?:run (?:a )?self[- ]?diagnostic|self[- ]?diagnostic|diagnostic check|run diagnostics|diagnose yourself|check your systems|check yourself)$/.test(stripped)) return 'self_diagnostic';
-    if (/^(?:how are your systems|system status|systems status|which (?:of your )?systems are (?:currently )?unavailable|health check|status check|are you connected|is the backend working)$/.test(stripped)) return 'system_status';
+    if (/^(?:how are your systems|system status|systems status|which (?:of your )?systems are (?:currently )?unavailable|what(?:'s| is) (?:currently )?(?:unconnected|not connected|disconnected)|health check|status check|are you connected|is the backend working)$/.test(stripped)) return 'system_status';
     if (/^(?:what needs fixing|identify (?:your )?issues|what(?:'s| is) broken|recent errors|what went wrong|what happened|why did (?:that|you|it) fail|check why (?:it|you) failed|what do (?:you|u) think i need to fix)$/.test(stripped)) return 'what_needs_fixing';
     if (/^(?:what should we upgrade|what would make you more capable|upgrade suggestions|improvement recommendations)$/.test(stripped)) return 'what_to_upgrade';
     if (/^(?:review your recent performance|performance review|how have you been performing|how have you been working|check your errors)$/.test(stripped)) return 'performance_review';

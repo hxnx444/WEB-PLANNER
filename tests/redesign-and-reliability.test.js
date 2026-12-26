@@ -1335,6 +1335,12 @@ test("Pass 36: Optional integrations, debounced pending sync, mic prompt standby
   const srvCaps = Object.fromEntries(serverModel.operationalState.capabilities.map((c) => [c.id, c]));
   assert.equal(srvCaps.tts.status, sm.HEALTH_STATES.HEALTHY);
   assert.match(sm.summarizeSelfModelForPrompt(serverModel), /Non-healthy:\[none\]/);
+  assert.equal(sm.matchDiagnosticCommand("what's unconnected"), "system_status");
+
+  // Mid-reply TTS stream tail fallback, voiceschanged cancel guard, and diaryConfirm priority
+  assert.match(friday, /failedTailSegments/);
+  assert.match(friday, /ttsSentenceQueueId !== capturedQueueId/);
+  assert.match(friday, /window\.diaryConfirm/);
 });
 
 

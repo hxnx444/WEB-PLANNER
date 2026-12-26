@@ -1266,7 +1266,7 @@ $('pushCloudBtn')?.addEventListener('click', async e => {
   const button=e.currentTarget;
   const ok = window.diaryConfirm
     ? await window.diaryConfirm('Back up the entries on this device to your DIARY75 cloud account? This adds or updates matching IDs and does not delete cloud-only entries.', { title: 'Back up to cloud', confirmLabel: 'Back up' })
-    : confirm('Back up the entries on this device to your DIARY75 cloud account? This adds or updates matching IDs and does not delete cloud-only entries.');
+    : false;
   if (!ok) return;
   busy(button,true,'Backing up…');
   const syncStartedAt = Date.now();

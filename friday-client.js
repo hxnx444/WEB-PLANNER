@@ -4233,7 +4233,7 @@ function localFridayReply(message, history = []) {
 $f('fridayClear')?.addEventListener('click', async () => {
   const ok = window.diaryConfirm
     ? await window.diaryConfirm('Clear this conversation thread?', { title: 'Clear chat', confirmLabel: 'Clear' })
-    : confirm('Clear this conversation thread?');
+    : false;
   if (!ok) return;
   const threads = readThreads();
   const activeId = getActiveThreadId(threads);
@@ -5669,6 +5669,8 @@ function createSentenceTtsStreamer(onStreamFailed = null) {
   let finished = false;
   let anyAudioPlayed = false;
   const queue = [];
+  const failedTailSegments = [];
+  let streamCutToFallback = false;
   let running = false;
   let wakeWaiter = null;
   let workerDecodeChain = Promise.resolve();
@@ -5773,7 +5775,7 @@ function createSentenceTtsStreamer(onStreamFailed = null) {
         browserFallbackToastShown = false;
         src.onended = () => {
           livePlaySources = livePlaySources.filter(s => s !== src);
-          if (!livePlaySources.length && ttsSentenceQueueId === qId && finished && !queue.length) {
+          if (!livePlaySources.length && ttsSentenceQueueId === qId && finished && !queue.length && !failedTailSegments.length) {
             setSpeakingState(false);
             liveSpeakingStartedAt = 0;
           }
@@ -5813,20 +5815,41 @@ function createSentenceTtsStreamer(onStreamFailed = null) {
           if (talkLoopActive || callModeActive) startBargeInMonitor();
         }
         recordRecentFridaySpeech(nextSeg);
-        if (Date.now() < workerTtsRateLimitUntil) {
+        if (streamCutToFallback || Date.now() < workerTtsRateLimitUntil) {
+          streamCutToFallback = true;
+          failedTailSegments.push(nextSeg);
+          if (queue.length) failedTailSegments.push(...queue.splice(0));
+          if (!anyAudioPlayed || finished) break;
           continue;
         }
         const useWorkerWav = Boolean(lastServerStatus?.workerMode && serverVoiceStatus.ttsProvider === 'gemini' && Date.now() >= workerTtsUnsupportedUntil);
         const ok = useWorkerWav
           ? await fetchAndScheduleWorkerWav(nextSeg, controller.signal)
           : await streamSpeakSegment(nextSeg, controller.signal).catch(() => false);
-        if (ok) anyAudioPlayed = true;
-        if (Date.now() < workerTtsRateLimitUntil && !anyAudioPlayed) break;
+        if (ok) {
+          anyAudioPlayed = true;
+        } else {
+          failedTailSegments.push(nextSeg);
+          if (Date.now() < workerTtsRateLimitUntil) {
+            streamCutToFallback = true;
+            if (queue.length) failedTailSegments.push(...queue.splice(0));
+            if (!anyAudioPlayed || finished) break;
+          }
+        }
       }
       if (started && ttsSentenceQueueId === qId && !controller.signal.aborted) {
         if (anyAudioPlayed) {
           await waitUntilAudioIdle();
-          if (ttsSentenceQueueId === qId && isFridaySpeaking) resumeListeningAfterSpeech();
+          if (ttsSentenceQueueId === qId && !controller.signal.aborted) {
+            const remainingText = cleanSpeechText(failedTailSegments.join(' '));
+            if (remainingText) {
+              speakBrowserFallback(remainingText, () => {
+                if (ttsSentenceQueueId === qId) resumeListeningAfterSpeech();
+              }, Date.now() < workerTtsRateLimitUntil ? 'rate_limit' : 'voice_failure');
+            } else if (isFridaySpeaking) {
+              resumeListeningAfterSpeech();
+            }
+          }
         } else if (typeof onStreamFailed === 'function') {
           onStreamFailed();
         } else if (ttsSentenceQueueId === qId) {
@@ -5850,7 +5873,8 @@ function createSentenceTtsStreamer(onStreamFailed = null) {
         const sentence = unseen.slice(0, cutAt).trim();
         spokenLength += cutAt;
         if (sentence) {
-          queue.push(sentence);
+          if (streamCutToFallback) failedTailSegments.push(sentence);
+          else queue.push(sentence);
           notifyQueue();
           pump();
         }
@@ -5861,10 +5885,13 @@ function createSentenceTtsStreamer(onStreamFailed = null) {
       const clean = cleanSpeechText(fullReply);
       const tail = clean.slice(spokenLength).trim();
       spokenLength = clean.length;
-      if (tail) queue.push(tail);
+      if (tail) {
+        if (streamCutToFallback) failedTailSegments.push(tail);
+        else queue.push(tail);
+      }
       finished = true;
       notifyQueue();
-      if (queue.length || started) {
+      if (queue.length || failedTailSegments.length || started) {
         pump();
         return true;
       }
@@ -5873,6 +5900,7 @@ function createSentenceTtsStreamer(onStreamFailed = null) {
     abort() {
       finished = true;
       queue.length = 0;
+      failedTailSegments.length = 0;
       if (ttsSentenceQueueId === qId) ttsSentenceQueueId += 1;
       notifyQueue();
       try { controller.abort(); } catch {}
@@ -6136,6 +6164,7 @@ function speakBrowserFallback(cleanText, onDone, reason = 'studio_voice_unavaila
     window.speechSynthesis.speak(u);
   };
   try {
+    const capturedQueueId = ttsSentenceQueueId;
     window.speechSynthesis.cancel();
     const voices = window.speechSynthesis.getVoices() || [];
     if (voices.length > 0 || typeof window.speechSynthesis.addEventListener !== 'function') {
@@ -6143,7 +6172,7 @@ function speakBrowserFallback(cleanText, onDone, reason = 'studio_voice_unavaila
     } else {
       let launched = false;
       const launchOnce = () => {
-        if (launched) return;
+        if (launched || ttsSentenceQueueId !== capturedQueueId) return;
         launched = true;
         try { window.speechSynthesis.removeEventListener?.('voiceschanged', launchOnce); } catch {}
         startUtterance(window.speechSynthesis.getVoices() || []);
@@ -8301,8 +8330,6 @@ $f('fridayForm')?.addEventListener('submit', async e => {
       return;
     }
     typingEl?.remove?.();
-    if (typingEl && typingEl.parentNode) typingEl.remove();
-    else typingEl?.remove?.();
     const replyTime = nowTime();
     const validActions = [];
     let skippedInvalid = 0;
@@ -8765,7 +8792,7 @@ $f('fridayUndo')?.addEventListener('click', async () => {
   if (!undoSnapshot && !undoHabitsSnapshot && !undoExtrasSnapshot) return;
   const ok = window.diaryConfirm
     ? await window.diaryConfirm('Undo the last FRIDAY change batch?', { title: 'Undo FRIDAY changes', confirmLabel: 'Undo' })
-    : confirm('Undo the last FRIDAY change batch?');
+    : false;
   if (!ok) return;
   if (undoSnapshot) {
     const current = snapshot();
