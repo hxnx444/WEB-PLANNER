@@ -84,7 +84,7 @@ test("mobile drawer exposes Workouts, Resources and Settings on small screens", 
 
 test("upcoming deadlines on Home exclude completed assessments and service worker cache is bumped", () => {
   assert.match(html, /data\.assessments\.filter\(a=>!a\.done\)/);
-  assert.match(sw, /diary75-shell-v50/);
+  assert.match(sw, /diary75-shell-v51/);
   assert.match(sw, /request\.mode === "navigate"/);
   assert.ok(sw.includes("./assets/pink-porsche.jpg"), "Service worker missing pink-porsche.jpg");
   for (const asset of ["./stationery.css", "./weekly-planner.js", "./firebase-client.js", "./friday-persona.js", "./friday-memory.js", "./friday-self-model.js", "./friday-client.js"]) {
@@ -912,9 +912,9 @@ test("Pass 23: FRIDAY personality, dry British wit, banned clichés, and opinion
   assert.match(srvPersona, /BANNED CHATBOT CLICHÉS/);
   assert.match(srvPersona, /HAVE REAL OPINIONS & A SPINE/);
   assert.match(srvPersona, /unfiltered verdict|HAVE REAL OPINIONS/);
-  assert.match(friday, /unfiltered verdict/);
+  assert.match(friday, /What's on your mind today\?/);
   assert.match(friday, /FRIDAY blunt pitch/);
-  assert.match(html, /unfiltered verdict/);
+  assert.match(html, /What's on your mind today\?/);
 });
 
 test("Pass 24: SSE routes use safeWriteSse and safeEndSse guards to prevent ERR_STREAM_WRITE_AFTER_END", () => {

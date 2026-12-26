@@ -1065,6 +1065,7 @@ function saveThreads(threads, silent = false) {
     updatedAt: t.updatedAt === 0 ? 0 : (Number(t.updatedAt) || Date.now()),
     source: typeof t.source === 'string' ? t.source.slice(0, 20) : 'web',
     schemaVersion: 2,
+    ...(t.pinned ? { pinned: true } : {}),
     ...(typeof t.summary === 'string' && t.summary.trim() ? { summary: t.summary.trim().slice(0, 900) } : {}),
     messages: Array.isArray(t.messages)
       ? t.messages
@@ -1151,20 +1152,38 @@ function deleteThread(id) {
   window.DIARY75Sync?.pushExtrasNow?.();
 }
 
+function togglePinThread(id) {
+  if (!isSignedIn()) return;
+  const threads = readThreads();
+  const next = threads.map(t => t.id === id ? { ...t, pinned: !t.pinned } : t);
+  saveThreads(next);
+  renderThreadsBar();
+  window.DIARY75Sync?.pushExtrasNow?.();
+}
+
 function renderThreadsBar() {
   const bar = $f('fridayThreadList');
   if (!bar) return;
   if (!isSignedIn()) { bar.innerHTML = ''; return; }
-  const threads = readThreads();
+  const threads = [...readThreads()].sort((a, b) => ((b.pinned ? 1 : 0) - (a.pinned ? 1 : 0)) || ((Number(b.updatedAt) || 0) - (Number(a.updatedAt) || 0)));
   const activeId = getActiveThreadId(threads);
   bar.innerHTML = threads.map(t => {
     const isActive = t.id === activeId;
-    return `<div class="thread-pill${isActive ? ' active' : ''}">
+    const isPinned = Boolean(t.pinned);
+    return `<div class="thread-pill${isActive ? ' active' : ''}${isPinned ? ' is-pinned' : ''}">
       <button type="button" class="thread-pill-btn" data-thread-switch="${escapeText(t.id)}">${escapeText(t.title || 'Chat')}</button>
+      <button type="button" class="thread-pill-pin${isPinned ? ' is-pinned' : ''}" data-thread-pin="${escapeText(t.id)}" aria-label="${isPinned ? 'Unpin' : 'Pin'} ${escapeText(t.title || 'Chat')}" title="${isPinned ? 'Unpin chat' : 'Pin chat'}">${isPinned ? '★' : '☆'}</button>
       ${threads.length > 1 ? `<button type="button" class="thread-pill-del" data-thread-del="${escapeText(t.id)}" aria-label="Delete ${escapeText(t.title)}">×</button>` : ''}
     </div>`;
   }).join('');
-  bar.querySelectorAll('[data-thread-switch]').forEach(btn => btn.addEventListener('click', () => switchThread(btn.dataset.threadSwitch)));
+  bar.querySelectorAll('[data-thread-switch]').forEach(btn => btn.addEventListener('click', () => {
+    switchThread(btn.dataset.threadSwitch);
+    if ($f('fridayMenu')) $f('fridayMenu').open = false;
+  }));
+  bar.querySelectorAll('[data-thread-pin]').forEach(btn => btn.addEventListener('click', e => {
+    e.stopPropagation();
+    togglePinThread(btn.dataset.threadPin);
+  }));
   bar.querySelectorAll('[data-thread-del]').forEach(btn => btn.addEventListener('click', e => {
     e.stopPropagation();
     deleteThread(btn.dataset.threadDel);
@@ -2119,7 +2138,31 @@ function buildAssistantActionsEl(text) {
         $f('fridayForm')?.requestSubmit?.();
       }
     });
-    actions.append(copyBtn, jBtn, retryBtn);
+    const toneWrap = document.createElement('span');
+    toneWrap.className = 'friday-tone-retry';
+    for (const [modeKey, label] of [['coach', 'Study'], ['gentle', 'Cozy'], ['direct', 'Direct']]) {
+      const tBtn = document.createElement('button');
+      tBtn.type = 'button';
+      tBtn.className = 'friday-tone-chip';
+      tBtn.textContent = label;
+      tBtn.title = `Regenerate in ${label} tone`;
+      tBtn.addEventListener('click', () => {
+        if (isSending) return;
+        const history = readHistory();
+        const lastUser = [...history].reverse().find(m => m.role === 'user');
+        if (lastUser && lastUser.text) {
+          setDecisionMode(modeKey);
+          const inp = $f('fridayPrompt');
+          if (inp) {
+            inp.value = lastUser.text.replace(/\n\[Attached:.*?\]$/s, '');
+            inp.focus();
+          }
+          $f('fridayForm')?.requestSubmit?.();
+        }
+      });
+      toneWrap.append(tBtn);
+    }
+    actions.append(copyBtn, jBtn, retryBtn, toneWrap);
   }
   return actions;
 }
@@ -2140,6 +2183,19 @@ function buildMsgEl(who, text, time = nowTime()) {
   }
   el.append(head);
   if (who === 'YOU') {
+    const editBtn = document.createElement('button');
+    editBtn.type = 'button';
+    editBtn.className = 'friday-msg-edit-btn';
+    editBtn.textContent = 'Edit';
+    editBtn.title = 'Edit and resend this message';
+    editBtn.addEventListener('click', () => {
+      const inp = $f('fridayPrompt');
+      if (!inp) return;
+      inp.value = String(text || '').replace(/\n\[Attached:.*?\]$/s, '');
+      inp.focus();
+      inp.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    });
+    head.append(editBtn);
     const p = document.createElement('p');
     p.setAttribute('dir', 'auto');
     p.textContent = text;
@@ -2235,6 +2291,8 @@ function bubble(who, text, time = nowTime(), sources = []) {
   const el = buildMsgEl(who, text, time);
   if (who !== 'YOU' && Array.isArray(sources) && sources.length) appendSearchSources(el, sources);
   box.append(el);
+  const deskEl = $f('fridayDeskMain');
+  if (deskEl && who === 'YOU') deskEl.dataset.hasConvo = 'true';
   el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   const qbox = $f('fridayQuickMessages');
   if (qbox) {
@@ -2370,25 +2428,17 @@ function restoreHistory() {
   box.innerHTML = '';
   if (qbox) qbox.innerHTML = '';
   const history = readHistory();
+  const deskMain = $f('fridayDeskMain');
+  if (deskMain) deskMain.dataset.hasConvo = history.length > 0 ? 'true' : 'false';
   if (!history.length) {
-    const a = computeFridayAnalytics();
     const loops = getOpenLoops();
-    const mind = readConsciousMind();
     const live = captureLiveAwareness();
-    const hr = new Date().getHours();
     const epLoop = loops.find(l => l.kind === 'episodic')?.text;
-    const epHint = epLoop ? ` Last session's thread is still warm (${epLoop.replace(/^\d{4}-\d{2}-\d{2}\s+/, '').slice(0, 88)}).` : '';
+    const epHint = epLoop ? ` Last time we were looking at ${epLoop.replace(/^\d{4}-\d{2}-\d{2}\s+/, '').slice(0, 80)}.` : '';
     const gapHint = live.hoursSinceLastChat !== null && live.hoursSinceLastChat >= 12
-      ? ` Been ~${Math.round(live.hoursSinceLastChat)}h since we last talked.`
-      : (hr >= 0 && hr <= 4 ? ' Also—it is past midnight, so keep this sharp and get some actual sleep after.' : '');
-    const concernHint = !epHint && mind.unfinishedConcern ? ` Still keeping an eye on: ${mind.unfinishedConcern}.` : '';
-    const opening = a.nudgeSignals?.emptyPlanner && a.nudgeSignals?.zeroWorkouts7d && a.nudgeSignals?.zeroFocus7d
-      ? `Alright darling, comms check—your planner is giving complete blank canvas right now. Zero tasks, zero workouts, nada.${epHint || gapHint} What's the tea?`
-      : a.overdueCount > 0
-        ? `Right, full system scan before we chat: you've got ${a.overdueCount} overdue task${a.overdueCount === 1 ? '' : 's'} giving us side-eye${a.nextUni ? ` while **${a.nextUni.title}** sits there due ${a.nextUni.date}` : ''}.${epHint || concernHint || gapHint} Tell me what actually stays and let's bin the rest.`
-        : a.stalledGoals >= 4
-          ? `Morning boss—cute side-eye: ${a.stalledGoals} stalled goals sitting open isn't ambition, it's clutter on the radar.${epHint || gapHint} Drop what actually matters today and let's protect your Top 3.`
-          : `Hey darling—systems are online and I've got opinions ready.${epHint || concernHint || gapHint || " Drop a messy brain dump, a Uni dilemma, gossip, or a syllabus PDF and let's sort it for my unfiltered verdict."}`;
+      ? ' Lovely to have you back.'
+      : '';
+    const opening = `Hello.${gapHint}${epHint || " What's on your mind today? Drop a thought, ask a question, or share a file whenever you're ready."}`;
     bubble('FRIDAY', opening, '');
   } else {
     for (const item of history) bubble(item.role === 'user' ? 'YOU' : 'FRIDAY', item.text, item.time || '');
@@ -8535,7 +8585,51 @@ function initApiOriginSettingsUi() {
   });
 }
 
+function initCalmUiControls() {
+  const desk = $f('fridayDeskMain');
+  const side = $f('fridaySidePanel');
+  const toggleBtn = $f('fridaySideToggle');
+  const closeBtn = $f('fridaySideClose');
+  const menuEl = $f('fridayMenu');
+  const attachEl = $f('fridayAttachMenu');
+
+  const setSideOpen = (open) => {
+    if (!side || !toggleBtn || !desk) return;
+    side.hidden = !open;
+    desk.classList.toggle('is-side-open', Boolean(open));
+    toggleBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    toggleBtn.textContent = open ? 'Hide' : 'Insights';
+  };
+
+  toggleBtn?.addEventListener('click', () => {
+    if (!side) return;
+    setSideOpen(side.hidden);
+  });
+  closeBtn?.addEventListener('click', () => setSideOpen(false));
+
+  // Close menus when clicking outside
+  document.addEventListener('click', (e) => {
+    if (menuEl?.open && !menuEl.contains(e.target)) menuEl.open = false;
+    if (attachEl?.open && !attachEl.contains(e.target)) attachEl.open = false;
+  });
+
+  // Auto-close attach popover once user picks Drive / Web / File / Camera
+  attachEl?.querySelectorAll('button, label').forEach((ctrl) => {
+    ctrl.addEventListener('click', () => {
+      setTimeout(() => { if (attachEl) attachEl.open = false; }, 120);
+    });
+  });
+
+  // Auto-close main menu after selecting destructive/navigation actions
+  ['fridaySyncNowBtn', 'fridayUndo', 'fridayClear', 'fridayNewThreadBtn'].forEach((id) => {
+    $f(id)?.addEventListener('click', () => {
+      if (menuEl) menuEl.open = false;
+    });
+  });
+}
+
 initApiOriginSettingsUi();
+initCalmUiControls();
 initCronAndSwListeners();
 
 

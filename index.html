@@ -865,30 +865,54 @@ button{cursor:pointer;min-height:44px}
         <button class="btn soft" id="fridayLockGoogleBtn" type="button">Continue with Google</button>
         <div class="taskmeta" id="fridayLockStatus" aria-live="polite">Your private memory &amp; chat history load automatically as soon as you sign in.</div>
       </div>
-      <div class="friday-desk" id="fridayDeskMain" hidden>
+      <div class="friday-desk" id="fridayDeskMain" hidden data-has-convo="false">
         <article class="card friday-chat-card">
-          <div class="friday-mode-bar">
-            <span class="friday-mode-text" id="fridayModeStatus">Checking FRIDAY connection…</span>
+          <div class="friday-topbar">
+            <div class="friday-topbar-left">
+              <strong class="friday-brand-label">FRIDAY</strong>
+              <span class="friday-mode-text" id="fridayModeStatus">Checking FRIDAY connection…</span>
+            </div>
             <div class="friday-head-actions">
-              <button class="btn small soft friday-speak-btn" id="fridaySpeakToggle" type="button" aria-pressed="false" title="Read FRIDAY replies aloud">🔈 Speak</button>
-              <button class="textaction" id="fridaySyncNowBtn" type="button" title="Sync chats &amp; memories across devices">Sync</button>
+              <button type="button" class="btn small soft" id="fridayNewThreadBtn" title="Start a new chat">＋ New</button>
+              <button type="button" class="btn small primary" id="fridayCallBtn" title="Open calm full-screen voice call with FRIDAY">Call</button>
+              <button type="button" class="btn small soft" id="fridaySideToggle" aria-expanded="false" aria-controls="fridaySidePanel" title="Show or hide insights, memory, and quick asks">Insights</button>
+              <details class="friday-menu" id="fridayMenu">
+                <summary class="btn small soft friday-menu-trigger" aria-label="Chats, tone, voice, and actions" title="More options">⋯</summary>
+                <div class="friday-menu-popover">
+                  <div class="friday-menu-section">
+                    <div class="friday-menu-heading">Saved chats</div>
+                    <div class="friday-threads-bar" aria-label="Saved chat threads">
+                      <div class="friday-thread-list" id="fridayThreadList"></div>
+                    </div>
+                  </div>
+                  <div class="friday-menu-section">
+                    <div class="friday-menu-heading">Tone</div>
+                    <div class="friday-persona-row" role="group" aria-label="FRIDAY personality style">
+                      <button type="button" class="chip-btn active" data-friday-mode="balanced">Best friend</button>
+                      <button type="button" class="chip-btn" data-friday-mode="coach">Study Coach</button>
+                      <button type="button" class="chip-btn" data-friday-mode="gentle">Soft &amp; cozy</button>
+                      <button type="button" class="chip-btn" data-friday-mode="direct">Real talk</button>
+                    </div>
+                  </div>
+                  <div class="friday-menu-section">
+                    <div class="friday-menu-heading">Voice</div>
+                    <div class="friday-voice-bar" aria-label="FRIDAY voice and wake word">
+                      <button class="btn small soft friday-speak-btn" id="fridaySpeakToggle" type="button" aria-pressed="false" title="Read FRIDAY replies aloud">Speak</button>
+                      <button type="button" class="btn small soft friday-wake-btn" id="fridayWakeToggle" aria-pressed="false" title="Listen for &quot;Hey FRIDAY&quot; or &quot;Hey FRIDAY, wake up&quot;">Hey FRIDAY</button>
+                      <button type="button" class="btn small soft friday-talk-btn" id="fridayVoiceLoopBtn" aria-pressed="false" title="Have a continuous spoken conversation with FRIDAY">Talk</button>
+                      <button type="button" class="btn small soft" id="fridayVoiceSpeedBtn" title="Speech speed: 1.0x, 1.15x, or 1.25x">1.0x</button>
+                    </div>
+                  </div>
+                  <div class="friday-menu-section friday-menu-actions">
+                    <button class="btn small soft" id="fridaySyncNowBtn" type="button" title="Sync chats &amp; memories across devices">Sync now</button>
+                    <button class="btn small soft" id="fridayUndo" type="button" disabled>Undo</button>
+                    <button class="btn small ghost" id="fridayClear" type="button">Clear thread</button>
+                  </div>
+                </div>
+              </details>
             </div>
           </div>
-          <div class="friday-threads-bar" aria-label="Saved chat threads">
-            <button type="button" class="btn small soft" id="fridayNewThreadBtn">＋ New chat</button>
-            <div class="friday-thread-list" id="fridayThreadList"></div>
-          </div>
-          <div class="friday-persona-row" role="group" aria-label="FRIDAY personality style">
-            <button type="button" class="chip-btn active" data-friday-mode="balanced">Best friend</button>
-            <button type="button" class="chip-btn" data-friday-mode="coach">Study Coach</button>
-            <button type="button" class="chip-btn" data-friday-mode="gentle">Soft &amp; cozy</button>
-            <button type="button" class="chip-btn" data-friday-mode="direct">Real talk</button>
-          </div>
-          <div class="friday-voice-bar" aria-label="FRIDAY voice and wake word">
-            <button type="button" class="btn small primary" id="fridayCallBtn" title="Open calm full-screen voice call with FRIDAY">📞 Call</button>
-            <button type="button" class="btn small soft friday-wake-btn" id="fridayWakeToggle" aria-pressed="false" title="Listen for &quot;Hey FRIDAY&quot; or &quot;Hey FRIDAY, wake up&quot;">🎙️ Hey FRIDAY</button>
-            <button type="button" class="btn small soft friday-talk-btn" id="fridayVoiceLoopBtn" aria-pressed="false" title="Have a continuous spoken conversation with FRIDAY">💬 Talk</button>
-            <button type="button" class="btn small soft" id="fridayVoiceSpeedBtn" title="Speech speed: 1.0x, 1.15x, or 1.25x">1.0x</button>
+          <div class="friday-live-inline">
             <div class="friday-voice-wave" id="fridayVoiceWave" hidden aria-hidden="true" title="FRIDAY is speaking"><span></span><span></span><span></span><span></span></div>
             <button type="button" class="btn small primary" id="fridayWakeArmBtn" hidden>Tap to arm mic</button>
             <span class="friday-wake-status" id="fridayWakeStatus" hidden></span>
@@ -896,22 +920,25 @@ button{cursor:pointer;min-height:44px}
           <div id="fridayMessages" class="friday-messages" aria-live="polite">
             <div class="friday-msg friday-msg-assistant">
               <strong>FRIDAY</strong>
-              <p>Hey love—what are we tackling, avoiding, or overthinking today? Drop a messy brain dump, vent, or throw a syllabus PDF at me and I'll give you my unfiltered verdict.</p>
+              <p>Hello. What's on your mind today? Drop a thought, ask a question, or share a file whenever you're ready.</p>
             </div>
           </div>
           <div id="fridaySmartSuggestions" class="friday-smart-suggestions" role="group" aria-label="Smart suggestions right now"></div>
           <div id="fridayAttachmentChip" class="friday-attachment-chip" hidden></div>
           <form id="fridayForm" class="quickform friday-composer">
-            <textarea class="field" id="fridayPrompt" dir="auto" rows="2" maxlength="4000" placeholder="Ask in English, Arabic, or Franco-Arab…"></textarea>
+            <textarea class="field" id="fridayPrompt" dir="auto" rows="2" maxlength="4000" placeholder="Message FRIDAY in English, Arabic, or Franco-Arab…"></textarea>
             <div class="friday-composer-btns">
-              <div class="friday-composer-tools">
-                <label class="btn soft" for="fridayFileInput" title="Upload PDF, image, audio, code, or any document">＋ File</label>
-                <input id="fridayFileInput" type="file" accept="*/*" hidden>
-                <label class="btn soft" for="fridayCameraInput" title="Attach a photo using your camera">◎ Cam</label>
-                <input id="fridayCameraInput" type="file" accept="image/*" capture="environment" hidden>
-                <button class="btn soft" id="fridayDrivePickBtn" type="button" title="Attach a file from Google Drive">⌁ Drive</button>
-                <button class="btn soft" id="fridayWebSearchBtn" type="button" title="Search the live web with cited sources">⊕ Web</button>
-              </div>
+              <details class="friday-attach-menu" id="fridayAttachMenu">
+                <summary class="btn small soft friday-attach-trigger" title="Attach file, photo, Drive, or search web">＋</summary>
+                <div class="friday-composer-tools">
+                  <label class="btn soft" for="fridayFileInput" title="Upload PDF, image, audio, code, or any document">File</label>
+                  <input id="fridayFileInput" type="file" accept="*/*" hidden>
+                  <label class="btn soft" for="fridayCameraInput" title="Attach a photo using your camera">Camera</label>
+                  <input id="fridayCameraInput" type="file" accept="image/*" capture="environment" hidden>
+                  <button class="btn soft" id="fridayDrivePickBtn" type="button" title="Attach a file from Google Drive">Drive</button>
+                  <button class="btn soft" id="fridayWebSearchBtn" type="button" title="Search the live web with cited sources">Web search</button>
+                </div>
+              </details>
               <div class="friday-composer-submit">
                 <button class="btn soft voice-btn" id="fridayVoiceBtn" type="button" aria-label="Voice dictation" aria-pressed="false" title="Speak your message">◉</button>
                 <button class="btn primary" id="fridaySend" type="submit">Send</button>
@@ -932,13 +959,13 @@ button{cursor:pointer;min-height:44px}
               <button class="btn soft" id="fridayCancel" type="button">Cancel</button>
             </div>
           </div>
-          <div class="toolbar" style="margin-top:12px">
-            <button class="btn soft" id="fridayUndo" type="button" disabled>↶ Undo</button>
-            <button class="btn soft" id="fridayClear" type="button">Clear thread</button>
-          </div>
         </article>
 
-        <aside class="friday-side">
+        <aside class="friday-side" id="fridaySidePanel" hidden>
+          <div class="friday-side-head">
+            <strong>Workspace &amp; Memory</strong>
+            <button type="button" class="btn small ghost" id="fridaySideClose" aria-label="Close insights panel">Close</button>
+          </div>
           <article class="card friday-mind-card" id="fridayMindCard">
             <div class="washi-tape washi-tape-pink" aria-hidden="true"></div>
             <div class="cardhead" style="margin-bottom:8px">
@@ -4561,9 +4588,9 @@ if('serviceWorker' in navigator && location.protocol!=='file:'){
   window.addEventListener('load',()=>{
     let reloadedForSw=false;
     navigator.serviceWorker.addEventListener('controllerchange',()=>{
-      if(reloadedForSw||sessionStorage.getItem('diary75_sw_v50'))return;
+      if(reloadedForSw||sessionStorage.getItem('diary75_sw_v51'))return;
       reloadedForSw=true;
-      try{sessionStorage.setItem('diary75_sw_v50','1');}catch{}
+      try{sessionStorage.setItem('diary75_sw_v51','1');}catch{}
       window.location.reload();
     });
     navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(reg=>{
