@@ -61,6 +61,7 @@ const redactSecrets = (raw = '') =>
 
 // Isolate-scoped rate counter to avoid burning Cloudflare Free 1,000 KV puts/day on every chat message.
 const rateCache = new Map();
+const workerEmbedCache = new Map();
 async function checkAndBumpRate(env, uid) {
   if(!env.RATE_LIMIT) return { ok: false, status: 503, error: 'Rate-limit storage is not configured.', errorCode: 'server_unavailable' };
   const key = `friday:${uid}:${new Date().toISOString().slice(0, 13)}`;
@@ -289,6 +290,7 @@ export default {
       .filter(Boolean);
     const ownerLocked = ownerAllowList.length > 0;
     const ttsReady = Boolean(env.GEMINI_API_KEY && ownerLocked);
+    const embeddingsReady = Boolean(env.GEMINI_API_KEY && ownerLocked);
     const connectorsReady = Boolean(secretsReady && ownerLocked);
 
     if (request.method === 'GET' && pathname === '/api/health') {
@@ -307,7 +309,7 @@ export default {
         ttsModel: ttsReady ? ttsModelName : null,
         ttsVoice: ttsReady ? ttsVoice : null,
         ttsReady,
-        embeddingsReady: false,
+        embeddingsReady,
         transcribeReady: false,
         searchReady: false,
         connectorsReady,
@@ -324,8 +326,9 @@ export default {
 
     const isStreamRoute = pathname === '/api/friday/stream';
     const isSpeakRoute = pathname === '/api/friday/speak';
+    const isEmbedRoute = pathname === '/api/friday/embed';
     const isConnectorRoute = pathname === '/api/friday/connector/run';
-    if (!['/', '/api/friday', '/api/friday/stream', '/api/friday/speak', '/api/friday/connector/run'].includes(pathname)) {
+    if (!['/', '/api/friday', '/api/friday/stream', '/api/friday/speak', '/api/friday/embed', '/api/friday/connector/run'].includes(pathname)) {
       return json({ error: 'Unsupported Worker route.', errorCode: 'malformed_response', retryable: false }, 404, headers);
     }
 
@@ -359,7 +362,7 @@ export default {
     }
 
     const message = typeof body.message === 'string' ? body.message.trim() : '';
-    if (!isSpeakRoute && !isConnectorRoute && (!message || message.length > 4000)) {
+    if (!isSpeakRoute && !isEmbedRoute && !isConnectorRoute && (!message || message.length > 4000)) {
       return json({ error: 'Message must be 1 to 4000 characters.', errorCode: 'malformed_response', retryable: false }, 400, headers);
     }
 
@@ -476,6 +479,83 @@ export default {
         const code = st === 429 ? 'rate_limit' : st === 403 ? 'missing_key' : 'server_unavailable';
         return json({ error: e?.message || 'Voice synthesis failed.', errorCode: code, provider: 'none', retryable: st === 429 || st >= 500 }, st, headers);
       }
+    }
+
+    if (isEmbedRoute) {
+      const rawTexts = Array.isArray(body.texts) ? body.texts : (typeof body.text === 'string' ? [body.text] : []);
+      const texts = rawTexts.slice(0, 16).map((t) => String(t || '').trim().slice(0, 600)).filter(Boolean);
+      if (!texts.length) return json({ embeddings: [] }, 200, headers);
+      const taskType = body.taskType === 'RETRIEVAL_QUERY' ? 'RETRIEVAL_QUERY' : 'RETRIEVAL_DOCUMENT';
+      const results = new Array(texts.length).fill(null);
+      const missingIdx = [];
+      const missingTexts = [];
+      for (let i = 0; i < texts.length; i++) {
+        const ck = `${taskType}:${texts[i].toLowerCase()}`;
+        if (workerEmbedCache.has(ck)) {
+          results[i] = workerEmbedCache.get(ck);
+        } else {
+          missingIdx.push(i);
+          missingTexts.push(texts[i]);
+        }
+      }
+      if (missingTexts.length) {
+        const embedPrimary = (env.GEMINI_EMBED_MODEL || 'gemini-embedding-2').trim();
+        const embedFallback = embedPrimary === 'gemini-embedding-001' ? 'gemini-embedding-2' : 'gemini-embedding-001';
+        const runBatchEmbed = async (mName) => {
+          const r = await fetchWithTimeout(
+            `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(mName)}:batchEmbedContents?key=${encodeURIComponent(env.GEMINI_API_KEY)}`,
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                requests: missingTexts.map((txt) => ({
+                  model: `models/${mName}`,
+                  content: { parts: [{ text: txt }] },
+                  taskType,
+                  outputDimensionality: 256,
+                })),
+              }),
+            },
+            7000
+          );
+          if (!r.ok) {
+            throw Object.assign(new Error(`Embedding failed (${r.status}).`), { status: r.status });
+          }
+          return await r.json();
+        };
+        try {
+          let embData;
+          try {
+            embData = await runBatchEmbed(embedPrimary);
+          } catch (e1) {
+            if (e1?.status === 404 || e1?.status === 400) {
+              embData = await runBatchEmbed(embedFallback);
+            } else {
+              throw e1;
+            }
+          }
+          const list = Array.isArray(embData?.embeddings) ? embData.embeddings : [];
+          for (let k = 0; k < missingIdx.length; k++) {
+            const vals = Array.isArray(list[k]?.values)
+              ? list[k].values.map((v) => Math.round(Number(v) * 10000) / 10000)
+              : null;
+            if (vals && vals.length) {
+              results[missingIdx[k]] = vals;
+              const ck = `${taskType}:${missingTexts[k].toLowerCase()}`;
+              if (workerEmbedCache.size >= 400) {
+                const oldest = workerEmbedCache.keys().next().value;
+                if (oldest) workerEmbedCache.delete(oldest);
+              }
+              workerEmbedCache.set(ck, vals);
+            }
+          }
+        } catch (e) {
+          const st = Number(e?.status) || 502;
+          const code = st === 429 ? 'rate_limit' : st === 403 ? 'missing_key' : 'server_unavailable';
+          return json({ error: e?.message || 'Embedding request failed.', errorCode: code, retryable: st === 429 || st >= 500 }, st, headers);
+        }
+      }
+      return json({ embeddings: results }, 200, headers);
     }
 
     if (isConnectorRoute) {

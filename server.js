@@ -1942,14 +1942,20 @@ app.post('/api/friday/embed', async (req, res) => {
       const ctrl = new AbortController();
       const timer = setTimeout(() => ctrl.abort(new Error('embed_timeout')), 4500);
       try {
-        const resp = await raceAbort(
-          ai.models.embedContent({
-            model: 'gemini-embedding-001',
-            contents: missingContents,
-            config: { outputDimensionality: 256, taskType },
-          }),
-          ctrl.signal
-        );
+        const runEmbed = (mName) => ai.models.embedContent({
+          model: mName,
+          contents: missingContents,
+          config: { outputDimensionality: 256, taskType },
+        });
+        let resp;
+        try {
+          resp = await raceAbort(runEmbed('gemini-embedding-2'), ctrl.signal);
+        } catch (embErr) {
+          if (embErr?.message === 'embed_timeout' || Number(embErr?.status) === 429 || Number(embErr?.status) === 403) {
+            throw embErr;
+          }
+          resp = await raceAbort(runEmbed('gemini-embedding-001'), ctrl.signal);
+        }
         const embs = Array.isArray(resp?.embeddings) ? resp.embeddings : (resp?.embedding ? [resp.embedding] : []);
         for (let k = 0; k < missingIdx.length; k++) {
           const vals = Array.isArray(embs[k]?.values) ? embs[k].values.map((v) => Math.round(Number(v) * 10000) / 10000) : null;

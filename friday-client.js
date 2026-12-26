@@ -7,6 +7,7 @@ const activeThreadKey = () => `diary75_friday_active_thread_${window.DIARY75?.ge
 const deletedThreadsKey = () => `diary75_friday_deleted_threads_${window.DIARY75?.getUid?.() || 'signed-out'}`;
 const memoryKey = () => `diary75_friday_memory_${window.DIARY75?.getUid?.() || 'signed-out'}`;
 const memoryMetaKey = () => `diary75_friday_memory_meta_${window.DIARY75?.getUid?.() || 'signed-out'}`;
+const memoryArchiveKey = () => `diary75_friday_memory_archive_${window.DIARY75?.getUid?.() || 'signed-out'}`;
 const speakKey = () => `diary75_friday_speak_${window.DIARY75?.getUid?.() || 'signed-out'}`;
 const MODE_KEY = 'diary75_friday_mode';
 const endpointKey = 'diary75_friday_endpoint';
@@ -61,6 +62,21 @@ function readMemoryMeta() {
 function saveMemoryMeta(meta) {
   if (!isSignedIn()) return;
   try { localStorage.setItem(memoryMetaKey(), JSON.stringify(meta || {})); } catch {}
+}
+function readMemoryArchive() {
+  if (!isSignedIn()) return [];
+  try {
+    const v = JSON.parse(localStorage.getItem(memoryArchiveKey()) || '[]');
+    return Array.isArray(v) ? v.slice(0, 240) : [];
+  } catch {
+    return [];
+  }
+}
+function saveMemoryArchive(list) {
+  if (!isSignedIn()) return [];
+  const clean = (Array.isArray(list) ? list : []).slice(0, 240);
+  try { localStorage.setItem(memoryArchiveKey(), JSON.stringify(clean)); } catch {}
+  return clean;
 }
 function readDeletedThreads() {
   if (!isSignedIn()) return {};
@@ -957,8 +973,9 @@ function applyMemoryUpdates(updates) {
   if (!isSignedIn() || !Array.isArray(updates) || !updates.length) return [];
   const memEngine = window.DIARY75FridayMemory;
   if (memEngine?.applyUpdates) {
-    const res = memEngine.applyUpdates(readMemory(), readMemoryMeta(), updates, Date.now());
+    const res = memEngine.applyUpdates(readMemory(), readMemoryMeta(), updates, Date.now(), readMemoryArchive());
     saveMemoryMeta(res.meta);
+    if (Array.isArray(res.archive)) saveMemoryArchive(res.archive);
     saveMemory(res.list, false);
     return res.noted || [];
   }
@@ -1378,6 +1395,47 @@ function renderSmartSuggestions(analytics = null) {
   const a = analytics || computeFridayAnalytics();
   const items = buildSmartSuggestions(a);
   box.innerHTML = '';
+  try {
+    if (isSignedIn()) {
+      const h = new Date().getHours();
+      const period = h < 12 ? 'morning' : h < 17 ? 'afternoon' : 'evening';
+      const tKey = localToday();
+      const dismissKey = `diary75_briefing_dismissed_${window.DIARY75?.getUid?.() || 'u'}_${tKey}_${period}`;
+      if (!sessionStorage.getItem(dismissKey)) {
+        const data = window.DIARY75?.getData?.() || {};
+        const openCount = (data.tasks || []).filter(t => !t.done && t.date === tKey).length;
+        const nextAssess = (data.assessments || []).filter(x => !x.done && x.date && x.date >= tKey).sort((x, y) => String(x.date).localeCompare(String(y.date)))[0];
+        if (openCount > 0 || nextAssess) {
+          const card = document.createElement('div');
+          card.className = 'friday-briefing-bar';
+          card.style.cssText = 'display:flex;align-items:center;gap:8px;width:100%;padding:6px 10px;border:1px solid var(--border);border-radius:10px;font-size:12px;margin-bottom:4px;';
+          const summary = period === 'morning'
+            ? `Morning briefing ready · ${openCount} today${nextAssess ? ` · next: ${escapeText(String(nextAssess.title || '').slice(0, 24))}` : ''}`
+            : period === 'afternoon'
+              ? `Afternoon check-in · ${openCount} left today`
+              : `Evening wrap-up ready · plan tomorrow's calm top 3`;
+          card.innerHTML = `<span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${summary}</span><button type="button" class="btn small soft" data-briefing-open="1">Open</button><button type="button" class="btn small ghost" data-briefing-dismiss="1" aria-label="Dismiss briefing">×</button>`;
+          card.querySelector('[data-briefing-open]')?.addEventListener('click', () => {
+            const input = $f('fridayPrompt');
+            const form = $f('fridayForm');
+            if (input && form) {
+              input.value = period === 'morning'
+                ? 'Give me a calm morning briefing: top 3 priorities today, any deadlines close by, and one gentle win.'
+                : period === 'afternoon'
+                  ? 'Give me a quick afternoon reset: what matters most before tonight and what can wait.'
+                  : 'Help me wrap up today gently and choose tomorrow\'s calm top 3.';
+              form.requestSubmit();
+            }
+          });
+          card.querySelector('[data-briefing-dismiss]')?.addEventListener('click', () => {
+            try { sessionStorage.setItem(dismissKey, '1'); } catch {}
+            card.remove();
+          });
+          box.append(card);
+        }
+      }
+    }
+  } catch {}
   for (const item of items) {
     const btn = document.createElement('button');
     btn.type = 'button';
@@ -1432,6 +1490,8 @@ let serverVoiceStatus = { ttsProvider: 'unknown', elevenLabsConfigured: false, e
 let lastTtsProvider = '';
 let lastTtsFallback = '';
 let browserFallbackToastShown = false;
+let browserFallbackLastToastAt = 0;
+let browserFallbackLastReason = '';
 
 let workerTtsUnsupportedUntil = 0;
 
@@ -4954,7 +5014,7 @@ function createSentenceTtsStreamer(onStreamFailed = null) {
 
   const findNaturalSentenceEnd = (text) => {
     if (text.length < 14) return -1;
-    const re = /[.!?؟]+(?:\s+|$)/g;
+    const re = /[.!?؟؛]+(?:\s+|$)/g;
     let m;
     while ((m = re.exec(text)) !== null) {
       const endPos = m.index + m[0].length;
@@ -4979,6 +5039,59 @@ function createSentenceTtsStreamer(onStreamFailed = null) {
     return -1;
   };
 
+  const fetchAndScheduleWorkerWav = async (seg, signal) => {
+    const clean = cleanSpeechText(seg);
+    if (!clean || !sharedAudioCtx || signal?.aborted) return false;
+    try {
+      const doReq = async (forceRefresh) => {
+        const token = await window.DIARY75.getIdToken(forceRefresh);
+        return fetch(apiUrl('/api/friday/speak'), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+          body: JSON.stringify({ text: clean.slice(0, 600), decisionMode: readDecisionMode() }),
+          signal
+        });
+      };
+      let resp = await doReq(false);
+      if (resp.status === 401) resp = await doReq(true);
+      if (resp.status === 404 && lastServerStatus?.workerMode) {
+        workerTtsUnsupportedUntil = Date.now() + 5 * 60 * 1000;
+        return false;
+      }
+      if (!resp.ok) return false;
+      const data = await resp.json().catch(() => ({}));
+      if (!data?.audioBase64 || signal?.aborted || ttsSentenceQueueId !== qId) return false;
+      updateVoiceProviderStatus(data?.provider || 'gemini', data?.fallbackReason || '');
+      if (sharedAudioCtx.state === 'suspended') await sharedAudioCtx.resume();
+      const bytes = b64ToBytes(data.audioBase64);
+      const decodedBuf = await sharedAudioCtx.decodeAudioData(bytes.buffer.slice(0));
+      if (signal?.aborted || ttsSentenceQueueId !== qId) return false;
+      const src = sharedAudioCtx.createBufferSource();
+      src.buffer = decodedBuf;
+      const rate = readVoicePrefs().playbackRate || 1.0;
+      if (rate && rate !== 1.0) {
+        try { src.playbackRate.setValueAtTime(rate, 0); } catch {}
+      }
+      src.connect(getActiveTurnGain() || sharedAudioCtx.destination);
+      const effectiveDur = decodedBuf.duration / (rate || 1.0);
+      const startAt = Math.max(sharedAudioCtx.currentTime + 0.015, livePlayNextTime);
+      livePlayNextTime = startAt + effectiveDur;
+      livePlaySources.push(src);
+      browserFallbackToastShown = false;
+      src.onended = () => {
+        livePlaySources = livePlaySources.filter(s => s !== src);
+        if (!livePlaySources.length && ttsSentenceQueueId === qId && finished && !queue.length) {
+          setSpeakingState(false);
+          liveSpeakingStartedAt = 0;
+        }
+      };
+      src.start(startAt);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
   const pump = async () => {
     if (running) return;
     running = true;
@@ -4999,7 +5112,10 @@ function createSentenceTtsStreamer(onStreamFailed = null) {
           syncVoiceControlsUI();
           if (talkLoopActive || callModeActive) startBargeInMonitor();
         }
-        const ok = await streamSpeakSegment(nextSeg, controller.signal).catch(() => false);
+        const useWorkerWav = Boolean(lastServerStatus?.workerMode && serverVoiceStatus.ttsProvider === 'gemini' && Date.now() >= workerTtsUnsupportedUntil);
+        const ok = useWorkerWav
+          ? await fetchAndScheduleWorkerWav(nextSeg, controller.signal)
+          : await streamSpeakSegment(nextSeg, controller.signal).catch(() => false);
         if (ok) anyAudioPlayed = true;
       }
       if (started && ttsSentenceQueueId === qId && !controller.signal.aborted) {
@@ -5207,9 +5323,18 @@ async function speakFridayReply(text, forceSpeak = false, triggerBtn = null, ski
 
 function speakBrowserFallback(cleanText, onDone, reason = 'studio_voice_unavailable') {
   updateVoiceProviderStatus('browser', reason);
-  if (!browserFallbackToastShown && reason !== 'worker_browser_voice') {
+  const now = Date.now();
+  const shouldToast = reason !== 'worker_browser_voice' && (!browserFallbackToastShown || (reason !== browserFallbackLastReason && now - browserFallbackLastToastAt > 5 * 60 * 1000));
+  if (shouldToast) {
     browserFallbackToastShown = true;
-    window.toast?.(`Voice fallback: using browser speech (${reason}).`);
+    browserFallbackLastToastAt = now;
+    browserFallbackLastReason = reason;
+    const friendly = reason === 'worker_tts_redeploy_needed'
+      ? 'Worker redeploy needed'
+      : reason === 'no_internet'
+        ? 'offline'
+        : reason;
+    window.toast?.(`Voice fallback: using browser speech (${friendly}).`);
   }
   if (typeof window.speechSynthesis === 'undefined') { onDone?.(); return; }
   try {
@@ -6675,6 +6800,12 @@ function findRelevantPastContext(message, activeId, queryVector = null) {
         scored.push({ score: 17, text: `[Memory ${rec.layer}] ${rec.fact}` });
       }
     }
+    if (memEngine?.searchArchive) {
+      const archived = memEngine.searchArchive(message, readMemoryArchive(), 3, { queryVector, localQueryVector, itemVectors, localItemVectors });
+      for (const rec of archived) {
+        scored.push({ score: 14, text: `[Archive ${rec.layer}] ${rec.fact}` });
+      }
+    }
     for (const t of readThreads()) {
       if (t.id === activeId || !Array.isArray(t.messages) || !t.messages.length) continue;
       for (const m of t.messages) {
@@ -6912,7 +7043,15 @@ $f('fridayForm')?.addEventListener('submit', async e => {
         })(),
         today: tKey
       };
-      const canStreamServerTts = Boolean(wantsSpokenOut && !liveCallMode && !serverVoiceStatus.elevenLabsConfigured && serverVoiceStatus.ttsProvider !== 'browser' && !lastServerStatus?.workerMode && navigator.onLine !== false);
+      const workerTtsReadyNow = Boolean(lastServerStatus?.workerMode && serverVoiceStatus.ttsProvider === 'gemini' && Date.now() >= workerTtsUnsupportedUntil && sharedAudioCtx);
+      const canStreamServerTts = Boolean(
+        wantsSpokenOut &&
+        !liveCallMode &&
+        !serverVoiceStatus.elevenLabsConfigured &&
+        serverVoiceStatus.ttsProvider !== 'browser' &&
+        (!lastServerStatus?.workerMode || workerTtsReadyNow) &&
+        navigator.onLine !== false
+      );
       if (canStreamServerTts) {
         sentenceTts = createSentenceTtsStreamer(() => {
           if (turnId === activeTurnId && lastStreamedFinalText) speakFridayReply(lastStreamedFinalText, isVoiceTurn, null, true);
@@ -8028,7 +8167,8 @@ function renderConnectorsList() {
           <div class="taskmeta" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${c.enabled ? 'Active' : 'Paused'}${hintLine}${statusLine}</div>
         </div>
         <div class="row" style="gap:6px">
-          <button type="button" class="btn small soft" data-conn-action="run" data-conn-id="${escapeText(c.id)}"${connectorsBlocked ? ' disabled title="Unavailable in Cloudflare Worker free mode"' : ''}>Run</button>
+          <button type="button" class="btn small ghost" data-conn-action="test" data-conn-id="${escapeText(c.id)}"${connectorsBlocked ? ' disabled title="Requires configured server or Worker"' : ''}>Test</button>
+          <button type="button" class="btn small soft" data-conn-action="run" data-conn-id="${escapeText(c.id)}"${connectorsBlocked ? ' disabled title="Requires configured server or Worker"' : ''}>Run</button>
           <button type="button" class="btn small ghost" data-conn-action="delete" data-conn-id="${escapeText(c.id)}">Remove</button>
         </div>
       </div>`;
@@ -8263,6 +8403,15 @@ function initCronAndSwListeners() {
       window.toast?.('Connector removed.');
       return;
     }
+    if (action === 'test') {
+      btn.disabled = true;
+      btn.textContent = 'Testing…';
+      const res = await runWorkflowConnector(id, { note: 'Connection test from Settings', test: true });
+      btn.disabled = false;
+      btn.textContent = 'Test';
+      window.toast?.(res.ok ? `Connected: HTTP ${res.status} (${res.latencyMs}ms)` : `Test failed: ${res.error || 'Unreachable'}`);
+      return;
+    }
     if (action === 'run') {
       btn.disabled = true;
       btn.textContent = 'Running…';
@@ -8332,6 +8481,29 @@ if (window.DIARY75Friday) {
   window.DIARY75Friday.clearTelemetry = () => {
     clearTelemetryEvents();
     renderFridayMind();
+  };
+  window.DIARY75Friday.getMemoryArchiveCount = () => readMemoryArchive().length;
+  window.DIARY75Friday.getDailyBriefingSnapshot = () => {
+    const tKey = localToday();
+    const h = new Date().getHours();
+    const data = window.DIARY75?.getData?.() || {};
+    const openToday = (data.tasks || []).filter(t => !t.done && t.date === tKey).slice(0, 5);
+    const upcoming = (data.assessments || [])
+      .filter(a => !a.done && a.date && a.date >= tKey)
+      .sort((a, b) => String(a.date).localeCompare(String(b.date)))
+      .slice(0, 3);
+    const period = h < 12 ? 'morning' : h < 17 ? 'afternoon' : 'evening';
+    return {
+      period,
+      today: tKey,
+      topTasks: openToday.map(t => t.title),
+      nextAssessments: upcoming.map(a => ({ title: a.title, subject: a.subject || '', date: a.date })),
+      suggestedPrompt: period === 'morning'
+        ? 'Give me a calm morning briefing: top 3 priorities today, any deadlines close by, and one gentle win.'
+        : period === 'afternoon'
+          ? 'Give me a quick afternoon reset: what matters most before tonight and what can wait.'
+          : 'Help me wrap up today gently and choose tomorrow\'s calm top 3.',
+    };
   };
 }
 

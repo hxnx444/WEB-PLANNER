@@ -6,6 +6,7 @@
 
   const MEMORY_LAYERS = Object.freeze(['PERSONAL', 'LONG_TERM', 'WORKING', 'EPISODIC', 'DOMAIN']);
   const MAX_MEMORIES = 80;
+  const MAX_ARCHIVE_MEMORIES = 240;
   const STOPWORDS = new Set([
     'the', 'and', 'for', 'with', 'that', 'this', 'what', 'how', 'you', 'are', 'can',
     'from', 'have', 'about', 'when', 'why', 'she', 'her', 'his', 'him', 'our', 'your',
@@ -188,9 +189,23 @@
     return out;
   }
 
-  function applyUpdates(flatList, metaMap, updates, now = Date.now()) {
+  function applyUpdates(flatList, metaMap, updates, now = Date.now(), archiveList = []) {
     let list = Array.isArray(flatList) ? flatList.map(normalizeText).filter(Boolean) : [];
     const meta = { ...(metaMap && typeof metaMap === 'object' ? metaMap : {}) };
+    const archiveIn = Array.isArray(archiveList) ? archiveList.map((a) => {
+      if (typeof a === 'string') {
+        const fact = normalizeText(a);
+        return fact ? { fact, layer: inferLayer(fact), archivedAt: 0 } : null;
+      }
+      const fact = normalizeText(a?.fact);
+      if (!fact) return null;
+      return {
+        fact,
+        layer: MEMORY_LAYERS.includes(a?.layer) ? a.layer : inferLayer(fact),
+        archivedAt: Number(a?.archivedAt || a?.updatedAt || 0),
+        explicit: Boolean(a?.explicit),
+      };
+    }).filter(Boolean) : [];
     const noted = [];
 
     const markRemoved = (entry) => {
@@ -286,8 +301,10 @@
       }
     }
 
-    // Deduplicate and enforce cap (preserve PERSONAL & explicit facts first)
+    // Deduplicate and enforce cap (preserve PERSONAL & explicit facts first); archive overflow instead of dropping
     const unique = [...new Set(list.map(normalizeText).filter(Boolean))];
+    let activeList = unique;
+    let overflow = [];
     if (unique.length > MAX_MEMORIES) {
       unique.sort((a, b) => {
         const ma = meta[a.toLowerCase()] || {};
@@ -297,12 +314,75 @@
         if (pb !== pa) return pb - pa;
         return Number(mb.updatedAt || 0) - Number(ma.updatedAt || 0);
       });
+      activeList = unique.slice(0, MAX_MEMORIES);
+      overflow = unique.slice(MAX_MEMORIES);
     }
+    const activeKeys = new Set(activeList.map((f) => f.toLowerCase()));
+    const archiveMap = new Map();
+    for (const item of archiveIn) {
+      const k = item.fact.toLowerCase();
+      if (!activeKeys.has(k) && !archiveMap.has(k)) archiveMap.set(k, item);
+    }
+    for (const fact of overflow) {
+      const k = fact.toLowerCase();
+      if (activeKeys.has(k)) continue;
+      const m = meta[k] || {};
+      archiveMap.set(k, {
+        fact,
+        layer: MEMORY_LAYERS.includes(m.layer) ? m.layer : inferLayer(fact),
+        archivedAt: Number(m.updatedAt || now),
+        explicit: Boolean(m.explicit),
+      });
+    }
+    const archive = [...archiveMap.values()]
+      .sort((a, b) => (Number(b.explicit ? 1 : 0) - Number(a.explicit ? 1 : 0)) || (Number(b.archivedAt || 0) - Number(a.archivedAt || 0)))
+      .slice(0, MAX_ARCHIVE_MEMORIES);
     return {
-      list: unique.slice(0, MAX_MEMORIES),
+      list: activeList,
       meta,
       noted,
+      archive,
+      archivedCount: overflow.length,
     };
+  }
+
+  function searchArchive(query, archiveList = [], limit = 4, opts = {}) {
+    const clean = (Array.isArray(archiveList) ? archiveList : []).map((a) => {
+      const fact = normalizeText(typeof a === 'string' ? a : a?.fact);
+      if (!fact) return null;
+      return {
+        fact,
+        layer: MEMORY_LAYERS.includes(a?.layer) ? a.layer : inferLayer(fact),
+        updatedAt: Number(a?.archivedAt || a?.updatedAt || 0),
+        explicit: Boolean(a?.explicit),
+      };
+    }).filter(Boolean);
+    if (!clean.length) return [];
+    const meta = {};
+    const flat = [];
+    for (const c of clean) {
+      flat.push(c.fact);
+      meta[c.fact.toLowerCase()] = { layer: c.layer, updatedAt: c.updatedAt, explicit: c.explicit, deletedAt: 0 };
+    }
+    const qTokens = tokenize(query);
+    const qConcepts = expandSemanticTokens(qTokens);
+    const qVec = Array.isArray(opts?.queryVector) ? opts.queryVector : null;
+    const localQVec = localSemanticVector(query);
+    const itemVectors = opts?.itemVectors && typeof opts.itemVectors === 'object' ? opts.itemVectors : null;
+    return scoreAndSelectRelevant(query, flat, meta, Math.max(limit * 2, 6), opts)
+      .filter((rec) => {
+        const hay = rec.key;
+        const rToks = tokenize(hay);
+        const rSet = new Set(rToks);
+        if (qTokens.some((qt) => rSet.has(qt) || (qt.length >= 4 && hay.includes(qt)))) return true;
+        if (rToks.some((rt) => qConcepts.has(rt))) return true;
+        const vec = itemVectors ? (itemVectors[rec.key] || itemVectors[rec.fact]) : null;
+        if (qVec && Array.isArray(vec) && vec.length === qVec.length) {
+          return cosineSimilarity(qVec, vec) >= 0.42;
+        }
+        return cosineSimilarity(localQVec, localSemanticVector(rec.fact)) >= 0.28;
+      })
+      .slice(0, Math.max(1, limit));
   }
 
   function scoreAndSelectRelevant(query, flatList, metaMap = {}, limit = 24, opts = {}) {
@@ -550,6 +630,7 @@
   const api = {
     MEMORY_LAYERS,
     MAX_MEMORIES,
+    MAX_ARCHIVE_MEMORIES,
     inferLayer,
     tokenize,
     expandSemanticTokens,
@@ -558,6 +639,7 @@
     parseRecords,
     applyUpdates,
     scoreAndSelectRelevant,
+    searchArchive,
     groupByLayer,
     extractEpisodicDigest,
     buildOpenLoops,
