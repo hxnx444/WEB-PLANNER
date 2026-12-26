@@ -969,51 +969,62 @@
   }
 
   function matchDiagnosticCommand(rawText, history = []) {
-    const t = String(rawText || '').trim().toLowerCase().replace(/[?!.]+$/g, '');
-    if (!t) return null;
-    const stripped = t.replace(/^(?:hey\s+)?friday[,:\s]+/i, '').trim();
+    const rawClean = String(rawText || '').trim();
+    if (!rawClean) return null;
+    const t = rawClean.toLowerCase().replace(/[?!.]+$/g, '').trim();
+    const stripped = (t ? t.replace(/^(?:hey\s+)?friday[,:\s]+/i, '') : '').trim();
+    const isPunctuationOnly = /^[\s?!.,;]+$/.test(rawClean);
 
-    if (/^(?:run (?:a )?self[- ]?diagnostic|self[- ]?diagnostic|diagnostic check|run diagnostics|diagnose yourself|check your systems|check yourself)$/.test(stripped)) return 'self_diagnostic';
-    if (/^(?:fix yourself|heal yourself|repair yourself|self[- ]?repair|auto[- ]?fix(?: yourself)?|run self[- ]?repair|fix your voice|fix her voice|fix voice timeouts?|reset voice cooldowns?|fix it yourself)$/.test(stripped)) return 'self_repair';
-    if (!/\b(quiz|exam|assignment|task|event|deadline|goal|workout|habit|journal|essay|python|java|sql|syllabus|timetable|alarm|prayer|my script|my code)\b/.test(stripped)) {
-      if (/\b(?:fix|repair|heal)\s+(?:yourself|your voice|her voice|voice timeouts?|the voice|audio)\b/.test(stripped) && stripped.length <= 100) {
+    if (/^(?:run (?:a )?self[- ]?diagnostic|self[- ]?diagnostic|diagnostic check|run diagnostics|diagnose yourself|check your systems|check yourself)$/i.test(stripped)) return 'self_diagnostic';
+
+    const isSelfRepairDirect = /^(?:(?:can you|could you|please\s+)?(?:fix|heal|repair|sort out|auto[- ]?fix|patch)\s+(?:yourself|friday|the app|the planner|her voice|your voice|the voice|voice|audio|things|everything|it|errors?|glitches?|hiccups?)|fix friday|repair friday|heal friday|self[- ]?repair|auto[- ]?fix(?: yourself)?|run self[- ]?repair|run auto[- ]?fix|fix your voice|fix her voice|fix voice timeouts?|reset voice cooldowns?|fix it yourself)(?:\s+(?:idk|now|please|plz|tbh|asap|already|already\s+please))?$/i.test(stripped);
+    if (isSelfRepairDirect) return 'self_repair';
+
+    if (!/\b(quiz|exam|assignment|task|event|deadline|goal|workout|habit|journal|essay|python|java|sql|syllabus|timetable|alarm|prayer|my script|my code)\b/i.test(stripped)) {
+      if (/\b(?:fix|repair|heal|sort out|patch)\s+(?:yourself|friday|your voice|her voice|voice timeouts?|the voice|audio|the app|errors?|glitches?|hiccups?)\b/i.test(stripped) && stripped.length <= 120) {
         return 'self_repair';
       }
-      if (/\b(?:your|her)\s+voice\s+(?:keeps?\s+)?(?:timing out|failing|cut(?:ting)? off|stuck)\b/.test(stripped) && stripped.length <= 100) {
+      if (/\b(?:your|her|the)\s+voice\s+(?:keeps?\s+)?(?:timing out|failing|cut(?:ting)? off|stuck|resting|silent)\b/i.test(stripped) && stripped.length <= 120) {
+        return 'self_repair';
+      }
+      if (/^(?:fix|repair|heal)\s+(?:her|you|it)(?:\s+(?:idk|now|please|plz|tbh))?$/i.test(stripped)) {
         return 'self_repair';
       }
     }
-    if (/^(?:how are your systems|system status|systems status|which (?:of your )?systems are (?:currently )?unavailable|what(?:'s| is) (?:currently )?(?:unconnected|not connected|disconnected)|health check|status check|are you connected|is the backend working)$/.test(stripped)) return 'system_status';
-    if (/^(?:what needs fixing|identify (?:your )?issues|what(?:'s| is) broken|recent errors|what went wrong|what happened|why did (?:that|you|it) fail|check why (?:it|you) failed|what do (?:you|u) think i need to fix)$/.test(stripped)) return 'what_needs_fixing';
-    if (/^(?:what should we upgrade|what would make you more capable|upgrade suggestions|improvement recommendations)$/.test(stripped)) return 'what_to_upgrade';
-    if (/^(?:review your recent performance|performance review|how have you been performing|how have you been working|check your errors)$/.test(stripped)) return 'performance_review';
-    if (/^(?:what have you learned|show (?:your )?lessons|lessons learned)$/.test(stripped)) return 'what_learned';
-    if (/^(?:identify your limitations|what are your limitations|your limitations)$/.test(stripped)) return 'limitations';
-    if (/^(?:prepare an improvement plan|improvement plan|show (?:your )?backlog)$/.test(stripped)) return 'improvement_plan';
-    if (/^(?:what can you do now that you couldn'?t do before|development history|your upgrade history|changelog)$/.test(stripped)) return 'development_history';
-    if (/^(?:who are you|what is your identity)$/.test(stripped)) return 'identity';
-    if (/^(?:what are you currently working on|active processes)$/.test(stripped)) return 'active_processes';
+    if (/^(?:how are your systems|system status|systems status|which (?:of your )?systems are (?:currently )?unavailable|what(?:'s| is) (?:currently )?(?:unconnected|not connected|disconnected)|health check|status check|are you connected|is the backend working)$/i.test(stripped)) return 'system_status';
+    if (/^(?:what needs fixing|identify (?:your )?issues|what(?:'s| is) broken|recent errors|what went wrong|what happened|why did (?:that|you|it) fail|check why (?:it|you) failed|what do (?:you|u) think i need to fix)$/i.test(stripped)) return 'what_needs_fixing';
+    if (/^(?:what should we upgrade|what would make you more capable|upgrade suggestions|improvement recommendations)$/i.test(stripped)) return 'what_to_upgrade';
+    if (/^(?:review your recent performance|performance review|how have you been performing|how have you been working|check your errors)$/i.test(stripped)) return 'performance_review';
+    if (/^(?:what have you learned|show (?:your )?lessons|lessons learned)$/i.test(stripped)) return 'what_learned';
+    if (/^(?:identify your limitations|what are your limitations|your limitations)$/i.test(stripped)) return 'limitations';
+    if (/^(?:prepare an improvement plan|improvement plan|show (?:your )?backlog)$/i.test(stripped)) return 'improvement_plan';
+    if (/^(?:what can you do now that you couldn'?t do before|development history|your upgrade history|changelog)$/i.test(stripped)) return 'development_history';
+    if (/^(?:who are you|what is your identity)$/i.test(stripped)) return 'identity';
+    if (/^(?:what are you currently working on|active processes)$/i.test(stripped)) return 'active_processes';
 
     // Natural conversational complaints / requests to diagnose reliability issues
-    if (!/\b(quiz|exam|assignment|task|event|deadline|goal|workout|habit|journal|essay|code|python|java|sql|syllabus|timetable|alarm|prayer)\b/.test(stripped)) {
-      if (/\b(?:keep|kept|always|constantly)\s+(?:making errors|having hiccups|glitching|failing|breaking|crashing|stalling|dropping)\b/.test(stripped)) {
+    if (!/\b(quiz|exam|assignment|task|event|deadline|goal|workout|habit|journal|essay|code|python|java|sql|syllabus|timetable|alarm|prayer)\b/i.test(stripped)) {
+      if (/\b(?:keep|kept|always|constantly)\s+(?:making errors|having hiccups|glitching|failing|breaking|crashing|stalling|dropping)\b/i.test(stripped)) {
         return 'what_needs_fixing';
       }
-      if (/\bwhy\s+(?:do|are)\s+(?:you|u)\s+(?:keep\s+)?(?:making errors|having hiccups|glitching|failing|breaking|broken|unreliable)\b/.test(stripped)) {
+      if (/\bwhy\s+(?:do|are)\s+(?:you|u)\s+(?:keep\s+)?(?:making errors|having hiccups|glitching|failing|breaking|broken|unreliable)\b/i.test(stripped)) {
         return 'what_needs_fixing';
       }
-      if (/\bwhat\s+(?:do\s+(?:you|u)\s+think\s+)?(?:i|we)\s+need\s+to\s+fix\b/.test(stripped) && (stripped.length <= 72 || /\b(error|hiccup|glitch|bug|issue|app|friday|system|rely|reliable|broken)\b/.test(stripped))) {
+      if (/\bwhat\s+(?:do\s+(?:you|u)\s+think\s+)?(?:i|we)\s+need\s+to\s+fix\b/i.test(stripped) && (stripped.length <= 72 || /\b(error|hiccup|glitch|bug|issue|app|friday|system|rely|reliable|broken)\b/i.test(stripped))) {
         return 'what_needs_fixing';
       }
-      if (/\b(?:making errors|having hiccups|errors or hiccups|having glitches)\b/.test(stripped) && stripped.length <= 140) {
+      if (/\b(?:making errors|having hiccups|errors or hiccups|having glitches)\b/i.test(stripped) && stripped.length <= 140) {
         return 'what_needs_fixing';
       }
     }
 
-    // Contextual short follow-ups ("plz do", "so?", "why?", "status?") right after a reliability complaint, error bubble, or unexecuted promise
-    const isShortFollowUp = /^(?:plz\s+do|please\s+do|do\s+it|go\s+ahead|yes\s+please|ok(?:ay)?\s+do\s+it|so|well|and|why|status|update|results|check\s+now|anything\s+else|what\s+did\s+you\s+find|did\s+you\s+check)$/.test(stripped);
+    // Contextual short follow-ups ("?", "plz do", "so?", "why?", "status?") right after a reliability complaint, error bubble, defeatist lecture, or unexecuted promise
+    const isShortFollowUp = isPunctuationOnly || /^(?:plz\s+do|please\s+do|do\s+it|go\s+ahead|yes\s+please|ok(?:ay)?\s+do\s+it|so|well|and|why|status|update|results|check\s+now|anything\s+else|what\s+did\s+you\s+find|did\s+you\s+check)$/i.test(stripped);
     if (isShortFollowUp && Array.isArray(history) && history.length) {
       const recent = history.slice(-6).map(x => String(x?.text || '')).join('\n');
+      if (/(?:fix yourself|fix friday|Short answer\? No|root access|admin rights|self-repair|voice fallback|studio voice resting|timing out)/i.test(recent)) {
+        return 'self_repair';
+      }
       if (/(\[(?:Connection issue|Web search error)|making errors|having hiccups|glitch|what.*need to fix|get this sorted|look into our recent|let me investigate|self-diagnostic|Investigated Issues)/i.test(recent)) {
         return 'what_needs_fixing';
       }

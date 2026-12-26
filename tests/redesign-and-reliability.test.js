@@ -1347,6 +1347,7 @@ test("Pass 37: Voice timeout hardening, autonomous self-repair engine, and safe 
   const srv = fs.readFileSync(path.join(root, "server.js"), "utf8");
   const wrk = fs.readFileSync(path.join(root, "worker/index.js"), "utf8");
   const sm = require("../friday-self-model.js");
+  const persona = require("../friday-persona.js");
   const friday = fs.readFileSync(path.join(root, "friday-client.js"), "utf8");
   const bridge = await import("../scripts/friday-patch-bridge.mjs");
 
@@ -1364,9 +1365,16 @@ test("Pass 37: Voice timeout hardening, autonomous self-repair engine, and safe 
   assert.equal(sm.matchDiagnosticCommand("fix yourself"), "self_repair");
   assert.equal(sm.matchDiagnosticCommand("repair yourself"), "self_repair");
   assert.equal(sm.matchDiagnosticCommand("auto-fix"), "self_repair");
+  assert.equal(sm.matchDiagnosticCommand("fix friday"), "self_repair");
+  assert.equal(sm.matchDiagnosticCommand("fix friday idk"), "self_repair");
+  assert.equal(sm.matchDiagnosticCommand("can you fix yourself"), "self_repair");
+  assert.equal(sm.matchDiagnosticCommand("fix the app"), "self_repair");
   assert.equal(sm.matchDiagnosticCommand("fix your voice"), "self_repair");
   assert.equal(sm.matchDiagnosticCommand("her voice keeps timing out"), "self_repair");
   assert.equal(sm.matchDiagnosticCommand("fix her voice"), "self_repair");
+  assert.equal(sm.matchDiagnosticCommand("?", [{ role: "assistant", text: "Short answer? No. I'm an AI model running inside your browser tab—I don't have root access" }]), "self_repair");
+  assert.match(persona.FRIDAY_PERSONA_CORE, /NO DEFEATIST REFUSALS/);
+  assert.match(wrk, /NO DEFEATIST REFUSALS/);
 
   const repText = sm.formatSelfRepairReply({
     repaired: ["Cleared wedged speaking lock.", "Resumed suspended Web AudioContext."],

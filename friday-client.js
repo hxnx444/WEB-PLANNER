@@ -6308,7 +6308,7 @@ async function speakFridayReply(text, forceSpeak = false, triggerBtn = null, ski
                 }
               }
             } else if (sResp.status === 429) {
-              workerTtsRateLimitUntil = Date.now() + 3 * 60 * 1000;
+              workerTtsRateLimitUntil = Date.now() + 35 * 1000;
               fallbackReason = 'rate_limit';
             }
           } catch {
@@ -6407,7 +6407,7 @@ async function speakFridayReply(text, forceSpeak = false, triggerBtn = null, ski
           workerTtsUnsupportedUntil = Date.now() + 5 * 60 * 1000;
           fallbackReason = 'worker_tts_redeploy_needed';
         } else if (resp.status === 429 || errBody?.errorCode === 'rate_limit') {
-          workerTtsRateLimitUntil = Date.now() + 3 * 60 * 1000;
+          workerTtsRateLimitUntil = Date.now() + 35 * 1000;
           fallbackReason = 'rate_limit';
         } else {
           fallbackReason = errBody?.errorCode || `tts_http_${resp.status}`;
