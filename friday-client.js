@@ -1667,7 +1667,14 @@ function pauseAllSpeechCapture() {
 }
 
 function updateVoiceProviderStatus(provider = '', fallbackReason = '') {
-  if (provider && lastTtsProvider && lastTtsProvider !== provider && fallbackReason && fallbackReason !== 'worker_browser_voice') {
+  if (
+    provider &&
+    lastTtsProvider &&
+    lastTtsProvider !== provider &&
+    fallbackReason &&
+    fallbackReason !== 'worker_browser_voice' &&
+    fallbackReason !== 'elevenlabs_not_configured'
+  ) {
     logTelemetryEvent({ type: 'tts_fallback', from: lastTtsProvider, to: provider, reason: fallbackReason });
   }
   if (provider) lastTtsProvider = provider;
@@ -1682,19 +1689,19 @@ function updateVoiceProviderStatus(provider = '', fallbackReason = '') {
     const voiceLabel = serverVoiceStatus.ttsVoice || 'Zephyr';
     text = lastServerStatus?.workerMode
       ? `Gemini Studio TTS (${voiceLabel} British voice) via Cloudflare Worker`
-      : (lastTtsFallback === 'elevenlabs_not_configured' || !serverVoiceStatus.elevenLabsConfigured
-        ? `Gemini TTS (${voiceLabel} British style) · ElevenLabs not configured yet`
-        : `Gemini TTS fallback (${lastTtsFallback || 'ElevenLabs unavailable'})`);
+      : (!lastTtsFallback || lastTtsFallback === 'elevenlabs_not_configured' || !serverVoiceStatus.elevenLabsConfigured
+        ? `Gemini Studio TTS (${voiceLabel} British voice) active`
+        : `Gemini TTS fallback (${lastTtsFallback})`);
   } else if (active === 'browser') {
     text = lastTtsFallback === 'worker_tts_redeploy_needed'
       ? 'Browser British voice active · redeploy Cloudflare Worker to enable Gemini Zephyr studio voice on GitHub Pages'
       : (lastServerStatus?.workerMode || lastTtsFallback === 'worker_browser_voice'
-        ? 'Browser British speech active (redeploy Worker for Gemini studio voice)'
+        ? 'Browser British speech active (Cloudflare Worker fallback)'
         : `Browser speech fallback (${lastTtsFallback || 'studio TTS unavailable'})`);
   } else if (serverVoiceStatus.elevenLabsConfigured) {
     text = `ElevenLabs British voice ready (${serverVoiceStatus.elevenLabsModel || 'eleven_flash_v2_5'})`;
   } else if (builtInAiReady) {
-    text = `Gemini TTS ready (${serverVoiceStatus.ttsVoice || 'Zephyr'}) · add ElevenLabs credentials on the server for studio UK voice`;
+    text = `Gemini Studio TTS ready (${serverVoiceStatus.ttsVoice || 'Zephyr'})`;
   }
   el.textContent = text;
 }

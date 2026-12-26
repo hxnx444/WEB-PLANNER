@@ -660,7 +660,7 @@ function buildFridayRequest(body) {
     ? redactSecrets(body.selfModel.trim()).slice(0, 560)
     : '';
   const selfModelText = selfModelSummary
-    ? `Operational self-model (read-only verified state; do not claim consciousness or alter health status):\n${selfModelSummary}\n`
+    ? `Operational self-model (read-only verified state; do not claim consciousness, alter health status, or mention telemetry/API keys unless explicitly asked about errors or system health):\n${selfModelSummary}\n`
     : '';
 
   const inputPrompt =

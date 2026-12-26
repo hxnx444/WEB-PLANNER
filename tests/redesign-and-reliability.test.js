@@ -84,7 +84,7 @@ test("mobile drawer exposes Workouts, Resources and Settings on small screens", 
 
 test("upcoming deadlines on Home exclude completed assessments and service worker cache is bumped", () => {
   assert.match(html, /data\.assessments\.filter\(a=>!a\.done\)/);
-  assert.match(sw, /diary75-shell-v57/);
+  assert.match(sw, /diary75-shell-v58/);
   assert.match(sw, /request\.mode === "navigate"/);
   assert.ok(sw.includes("./assets/pink-porsche.jpg"), "Service worker missing pink-porsche.jpg");
   for (const asset of ["./stationery.css", "./weekly-planner.js", "./firebase-client.js", "./friday-persona.js", "./friday-memory.js", "./friday-self-model.js", "./friday-storage.js", "./friday-toolkit.js", "./friday-client.js"]) {
@@ -1293,6 +1293,48 @@ test("Pass 35: Voice self-echo loop prevention, Studio TTS rate-limit cooldown, 
   // 3. Desktop Quick-Add FAB cleared out of sidebar footer and hidden on FRIDAY page
   assert.match(freshCss, /@media \(min-width: 901px\)[\s\S]*?\.quickadd-fab\s*\{\s*left:\s*268px;/);
   assert.match(freshCss, /body:has\(#page-friday\.active\) \.friday-fab,\s*body:has\(#page-friday\.active\) \.quickadd-fab/);
+});
+
+test("Pass 36: Optional integrations, debounced pending sync, mic prompt standby, and Gemini TTS do not emit false Non-healthy alerts", () => {
+  const sm = require("../friday-self-model.js");
+  const wrk = fs.readFileSync(path.join(root, "worker/index.js"), "utf8");
+  const friday = fs.readFileSync(path.join(root, "friday-client.js"), "utf8");
+
+  // Worker /api/friday/speak returns empty fallbackReason instead of 'elevenlabs_not_configured'
+  assert.match(wrk, /fallbackReason:\s*''/);
+  assert.match(friday, /fallbackReason !== 'elevenlabs_not_configured'/);
+
+  // Worker free mode + pending auto-sync + mic prompt + unlinked optional Google/connectors => zero Non-healthy alerts in prompt summary
+  const workerModel = sm.buildSelfModel({
+    online: true,
+    backendChecked: true,
+    backendOk: true,
+    serverStatus: { configured: true, workerMode: true, streamingReady: true, ttsProvider: "gemini", ttsVoice: "Zephyr" },
+    syncState: { signedIn: true, autoSync: true, pending: true, googleConnected: false },
+    micPermission: "prompt",
+    memoryStats: { count: 12, cap: 80 },
+    swActive: true,
+  });
+  const capsById = Object.fromEntries(workerModel.operationalState.capabilities.map((c) => [c.id, c]));
+  assert.equal(capsById.tts.status, sm.HEALTH_STATES.HEALTHY);
+  assert.equal(capsById.sync.status, sm.HEALTH_STATES.HEALTHY);
+  const summary = sm.summarizeSelfModelForPrompt(workerModel);
+  assert.match(summary, /Non-healthy:\[none\]/);
+
+  // Same-origin server with GEMINI_API_KEY and optional ElevenLabs omitted also stays HEALTHY for TTS
+  const serverModel = sm.buildSelfModel({
+    online: true,
+    backendChecked: true,
+    backendOk: true,
+    serverStatus: { configured: true, streamingReady: true, liveVoiceReady: true, elevenLabsConfigured: false, ttsVoice: "Zephyr" },
+    syncState: { signedIn: true, autoSync: true, googleConnected: false },
+    micPermission: "prompt",
+    memoryStats: { count: 10, cap: 80 },
+    swActive: true,
+  });
+  const srvCaps = Object.fromEntries(serverModel.operationalState.capabilities.map((c) => [c.id, c]));
+  assert.equal(srvCaps.tts.status, sm.HEALTH_STATES.HEALTHY);
+  assert.match(sm.summarizeSelfModelForPrompt(serverModel), /Non-healthy:\[none\]/);
 });
 
 

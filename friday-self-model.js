@@ -337,13 +337,11 @@
           ? HEALTH_STATES.UNKNOWN
           : serverStatus?.elevenLabsConfigured
             ? (metrics.ttsFallbackCount >= 3 ? HEALTH_STATES.DEGRADED : HEALTH_STATES.HEALTHY)
-            : (isWorkerMode && serverStatus?.configured && serverStatus?.ttsProvider === 'gemini')
-              ? (metrics.ttsFallbackCount >= 3 ? HEALTH_STATES.DEGRADED : HEALTH_STATES.HEALTHY)
-              : (isWorkerMode && serverStatus?.configured && serverStatus?.ttsProvider === 'browser')
-                ? HEALTH_STATES.HEALTHY
-                : serverStatus?.configured
-                  ? HEALTH_STATES.DEGRADED
-                  : HEALTH_STATES.NOT_CONFIGURED;
+            : (isWorkerMode && serverStatus?.configured && serverStatus?.ttsProvider === 'browser')
+              ? HEALTH_STATES.HEALTHY
+              : serverStatus?.configured
+                ? (metrics.ttsFallbackCount >= 3 ? HEALTH_STATES.DEGRADED : HEALTH_STATES.HEALTHY)
+                : HEALTH_STATES.NOT_CONFIGURED;
     const ttsDetail = apiOriginMissing
       ? missingOriginMsg
       : !backendChecked
@@ -355,7 +353,7 @@
             : (isWorkerMode && serverStatus?.configured && serverStatus?.ttsProvider === 'browser')
               ? 'Browser Web Speech active (Cloudflare Worker zero-cost voice mode).'
               : serverStatus?.configured
-                ? 'Using Gemini TTS fallback (ElevenLabs not configured).'
+                ? `Gemini Studio TTS active (${serverStatus.ttsVoice || 'Zephyr'}).`
                 : 'Server TTS key not configured; browser speech only.';
 
     const authStatus = !syncState
@@ -375,11 +373,9 @@
             ? HEALTH_STATES.DEGRADED
             : syncState.extrasFallbackUsed || syncState.continuityFallbackUsed
               ? HEALTH_STATES.DEGRADED
-              : syncState.pending
-                ? HEALTH_STATES.DEGRADED
-                : syncState.autoSync
-                  ? HEALTH_STATES.HEALTHY
-                  : HEALTH_STATES.NOT_CONFIGURED;
+              : syncState.autoSync || syncState.pending
+                ? HEALTH_STATES.HEALTHY
+                : HEALTH_STATES.NOT_CONFIGURED;
     const syncDetail = !syncState
       ? 'Sync state unavailable.'
       : !syncState.signedIn
@@ -393,7 +389,7 @@
               : syncState.continuityFallbackUsed
                 ? 'Using resources fallback doc for friday_continuity.'
                 : syncState.pending
-                  ? 'Local changes waiting to push.'
+                  ? 'Auto-sync active — saving latest changes.'
                   : syncState.lastSyncAt || syncState.lastContinuitySyncAt
                     ? `Last synced ${new Date(syncState.lastSyncAt || syncState.lastContinuitySyncAt).toISOString().slice(11, 16)} UTC.`
                     : 'Auto-sync enabled; awaiting first sync.';
@@ -575,22 +571,22 @@
     }
 
     // 3. TTS fallback degradation
-    if (m.ttsFallbackCount >= 3 || (capById.tts?.status === HEALTH_STATES.DEGRADED && !capById.tts.detail.includes('ElevenLabs not configured'))) {
+    if (m.ttsFallbackCount >= 3 || (capById.tts?.status === HEALTH_STATES.DEGRADED && !/Gemini Studio TTS active/i.test(capById.tts.detail || ''))) {
       findings.push({
         id: 'rec_tts_fallback',
         category: 'voice',
         title: 'Frequent TTS voice fallback',
         symptom: `Voice output fell back ${m.ttsFallbackCount} time(s) over ${m.windowDays} days.`,
         evidence: { metric: 'ttsFallbackCount', value: m.ttsFallbackCount, sampleSize: m.ttsFallbackCount, windowDays: m.windowDays },
-        possibleCauses: ['Provider rate-limit cooldown', 'ElevenLabs credentials missing or invalid', 'Network timeout on /api/friday/speak-stream'],
-        rootCauseHypothesis: 'Hypothesis: primary TTS provider is intermittently unavailable or unconfigured.',
+        possibleCauses: ['Provider rate-limit cooldown', 'Temporary voice synthesis timeout', 'Network timeout on /api/friday/speak'],
+        rootCauseHypothesis: 'Hypothesis: primary TTS provider hit temporary rate-limit or network fallback.',
         confidence: m.ttsFallbackCount >= 5 ? 'medium' : 'low',
-        proportionateFix: 'Confirm server-side TTS provider configuration and verify cooldown duration.',
+        proportionateFix: 'Wait for temporary voice quota cooldown or keep browser speech fallback enabled.',
         verificationMethod: 'Track ttsFallbackCount across the next 10 spoken replies.',
         expectedOutcome: 'Zero unexpected TTS fallbacks per 10 replies.',
         baseline: { metric: 'ttsFallbackCount', value: m.ttsFallbackCount, sampleSize: m.ttsFallbackCount },
         severity: 'P2',
-        dependencies: ['server.js (/api/friday/speak-stream)', 'ELEVENLABS_API_KEY'],
+        dependencies: ['worker/index.js (/api/friday/speak)', 'server.js (/api/friday/speak-stream)'],
         risks: 'Switching providers changes vocal cadence slightly.',
         requiresApproval: true,
       });
@@ -668,8 +664,11 @@
       });
     }
 
-    // 7. Microphone permission required
-    if (capById.microphone?.status === HEALTH_STATES.PERMISSION_REQUIRED) {
+    // 7. Microphone permission blocked/denied
+    if (
+      capById.microphone?.status === HEALTH_STATES.PERMISSION_REQUIRED &&
+      !/will ask when calling/i.test(capById.microphone.detail || '')
+    ) {
       findings.push({
         id: 'rec_mic_permission',
         category: 'voice',
@@ -924,13 +923,26 @@
     };
   }
 
+  function isBenignStandbyCapability(cap) {
+    if (!cap) return false;
+    if (cap.id === 'microphone' && cap.status === HEALTH_STATES.PERMISSION_REQUIRED && /will ask when calling/i.test(cap.detail || '')) {
+      return true;
+    }
+    if (cap.status !== HEALTH_STATES.NOT_CONFIGURED) return false;
+    return (
+      cap.id === 'google_tools' ||
+      cap.id === 'connectors' ||
+      (cap.id === 'live_voice' && /Worker free mode/i.test(cap.detail || ''))
+    );
+  }
+
   function summarizeSelfModelForPrompt(model) {
     if (!model || typeof model !== 'object') return '';
     const op = model.operationalState || {};
     const caps = Array.isArray(op.capabilities) ? op.capabilities : [];
     const m = op.metrics || {};
     const issues = caps
-      .filter(c => c.status !== HEALTH_STATES.HEALTHY)
+      .filter(c => c.status !== HEALTH_STATES.HEALTHY && !isBenignStandbyCapability(c))
       .map(c => `${c.label}:${c.status}`)
       .slice(0, 4);
     const active = Object.entries(op.activeProcesses || {})
@@ -950,7 +962,7 @@
       `Self-model (monitoring, not consciousness) — FRIDAY(${model.identity?.toneMode || 'balanced'},${model.identity?.activeApiOriginMode || 'same-origin'}) | ` +
       `Non-healthy:[${issues.length ? issues.join(';') : 'none'}] | ` +
       `Metrics:${extraFlags},events=${Number(m.totalEvents || 0)} | ` +
-      `Active:${active.length ? active.join(',') : 'idle'}. Never invent telemetry or promise unexecuted checks.`,
+      `Active:${active.length ? active.join(',') : 'idle'}. Optional unconfigured add-ons are normal; never invent telemetry or complain about keys unprompted.`,
       520
     );
   }
