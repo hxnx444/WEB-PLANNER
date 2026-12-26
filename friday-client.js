@@ -1573,6 +1573,98 @@ let browserFallbackLastToastAt = 0;
 let browserFallbackLastReason = '';
 
 let workerTtsUnsupportedUntil = 0;
+let workerTtsRateLimitUntil = 0;
+let talkResumeTimer = null;
+let lastFridaySpeechEndedAt = 0;
+const recentFridaySpeechLog = [];
+const activeDictationPauseCbs = new Set();
+let lastSubmittedVoicePrompt = { norm: '', at: 0 };
+
+function normalizeVoiceEchoText(raw) {
+  return String(raw || '')
+    .toLowerCase()
+    .replace(/[\u064B-\u065F\u0670]/g, '')
+    .replace(/['’`]/g, '')
+    .replace(/[^a-z0-9\u0600-\u06ff\s]/gi, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function recordRecentFridaySpeech(rawText) {
+  const clean = cleanSpeechText(rawText);
+  const norm = normalizeVoiceEchoText(clean);
+  if (!norm || norm.length < 6) return;
+  const now = Date.now();
+  const prev = recentFridaySpeechLog[recentFridaySpeechLog.length - 1];
+  if (prev && prev.norm === norm && now - prev.at < 2500) {
+    prev.at = now;
+    return;
+  }
+  const tokens = norm.split(' ').filter(Boolean);
+  recentFridaySpeechLog.push({ norm, tokens, at: now });
+  while (recentFridaySpeechLog.length > 10 || (recentFridaySpeechLog.length && now - recentFridaySpeechLog[0].at > 30000)) {
+    recentFridaySpeechLog.shift();
+  }
+}
+
+function isLikelyFridaySelfEcho(rawTranscript) {
+  const tNorm = normalizeVoiceEchoText(rawTranscript);
+  if (!tNorm) return false;
+  const tTokens = tNorm.split(' ').filter(Boolean);
+  if (tTokens.length < 2 && tNorm.length < 12) return false;
+  const now = Date.now();
+  const maxAgeMs = isFridaySpeaking ? 35000 : 18000;
+  const candidates = recentFridaySpeechLog.filter(entry => now - entry.at <= maxAgeMs);
+  if (isFridaySpeaking || (now - lastFridaySpeechEndedAt < 6500)) {
+    try {
+      const hist = typeof readHistory === 'function' ? readHistory() : [];
+      for (let i = hist.length - 1; i >= Math.max(0, hist.length - 3); i--) {
+        if (hist[i]?.role === 'assistant' && hist[i]?.text) {
+          const cNorm = normalizeVoiceEchoText(cleanSpeechText(hist[i].text));
+          if (cNorm && !candidates.some(c => c.norm === cNorm)) {
+            candidates.push({ norm: cNorm, tokens: cNorm.split(' ').filter(Boolean), at: now });
+          }
+        }
+      }
+    } catch {}
+  }
+  for (const c of candidates) {
+    if (!c.norm) continue;
+    if (tNorm === c.norm) return true;
+    if ((c.norm.includes(tNorm) || tNorm.includes(c.norm)) && (tNorm.length >= 16 || tTokens.length >= 4)) {
+      return true;
+    }
+    if (tTokens.length >= 4 && c.tokens.length >= 4) {
+      const cSet = new Set(c.tokens);
+      let hits = 0;
+      for (const tok of tTokens) {
+        if (cSet.has(tok)) hits += 1;
+      }
+      if (hits / tTokens.length >= 0.68) return true;
+    }
+  }
+  return false;
+}
+
+function pauseAllSpeechCapture() {
+  if (talkResumeTimer) {
+    clearTimeout(talkResumeTimer);
+    talkResumeTimer = null;
+  }
+  pauseWakeRecognition();
+  if (talkRecognition) {
+    try {
+      talkRecognition.onresult = null;
+      talkRecognition.onerror = null;
+      talkRecognition.onend = null;
+      talkRecognition.abort();
+    } catch {}
+    talkRecognition = null;
+  }
+  for (const pauseFn of activeDictationPauseCbs) {
+    try { pauseFn(); } catch {}
+  }
+}
 
 function updateVoiceProviderStatus(provider = '', fallbackReason = '') {
   if (provider && lastTtsProvider && lastTtsProvider !== provider && fallbackReason && fallbackReason !== 'worker_browser_voice') {
@@ -4246,7 +4338,11 @@ function saveVoicePrefs(patch, silent = false) {
 }
 
 function setSpeakingState(speaking) {
+  const wasSpeaking = Boolean(isFridaySpeaking);
   isFridaySpeaking = Boolean(speaking);
+  if (wasSpeaking && !isFridaySpeaking) {
+    lastFridaySpeechEndedAt = Date.now();
+  }
   const wave = $f('fridayVoiceWave');
   if (wave) wave.hidden = !speaking;
   const bar = document.querySelector('.friday-voice-bar');
@@ -5157,8 +5253,8 @@ function syncVoiceControlsUI() {
         ? 'Smart audio wake armed · say “Hey FRIDAY”'
         : 'Armed · say “Hey FRIDAY”';
     } else if (prefs.wakeWordEnabled) {
-      wakeStatus.hidden = false;
-      wakeStatus.textContent = 'Tap “Tap to arm mic” on this device';
+      wakeStatus.hidden = true;
+      wakeStatus.textContent = '';
     } else {
       wakeStatus.hidden = true;
       wakeStatus.textContent = '';
@@ -5453,10 +5549,24 @@ function resumeListeningAfterSpeech() {
   setSpeakingState(false);
   syncVoiceControlsUI();
   if (!isSignedIn()) return;
+  if (talkResumeTimer) {
+    clearTimeout(talkResumeTimer);
+    talkResumeTimer = null;
+  }
   if (talkLoopActive && !liveCallMode) {
-    setTimeout(() => { if (talkLoopActive && !isFridaySpeaking && !isSending) startTalkTurn(); }, 280);
+    talkResumeTimer = setTimeout(() => {
+      talkResumeTimer = null;
+      if (talkLoopActive && !isFridaySpeaking && !isSending && Date.now() - lastFridaySpeechEndedAt >= 600) {
+        startTalkTurn();
+      }
+    }, 700);
   } else if (readVoicePrefs().wakeWordEnabled && wakeRuntimeArmed && !callModeActive) {
-    setTimeout(() => { if (readVoicePrefs().wakeWordEnabled && wakeRuntimeArmed && !isFridaySpeaking && !talkLoopActive && !callModeActive) startWakeRecognition(); }, 350);
+    talkResumeTimer = setTimeout(() => {
+      talkResumeTimer = null;
+      if (readVoicePrefs().wakeWordEnabled && wakeRuntimeArmed && !isFridaySpeaking && !talkLoopActive && !callModeActive) {
+        startWakeRecognition();
+      }
+    }, 750);
   }
 }
 
@@ -5502,7 +5612,10 @@ async function streamSpeakSegment(segmentText, signal, mode = readDecisionMode()
       updateVoiceProviderStatus('elevenlabs', '');
       return false;
     }
-    if (!resp.ok || !resp.body) return false;
+    if (!resp.ok || !resp.body) {
+      if (resp.status === 429) workerTtsRateLimitUntil = Date.now() + 3 * 60 * 1000;
+      return false;
+    }
     if (provHeader) updateVoiceProviderStatus(provHeader, fbHeader);
     armStallTimer(10000);
 
@@ -5624,6 +5737,10 @@ function createSentenceTtsStreamer(onStreamFailed = null) {
         workerTtsUnsupportedUntil = Date.now() + 5 * 60 * 1000;
         return false;
       }
+      if (resp.status === 429) {
+        workerTtsRateLimitUntil = Date.now() + 3 * 60 * 1000;
+        return false;
+      }
       if (!resp.ok) return false;
       const data = await resp.json().catch(() => ({}));
       if (!data?.audioBase64 || signal?.aborted || ttsSentenceQueueId !== qId) return false;
@@ -5682,16 +5799,21 @@ function createSentenceTtsStreamer(onStreamFailed = null) {
           started = true;
           stopFridayVoice();
           ttsSentenceQueueId = qId;
-          pauseWakeRecognition();
+          pauseAllSpeechCapture();
           setSpeakingState(true);
           syncVoiceControlsUI();
           if (talkLoopActive || callModeActive) startBargeInMonitor();
+        }
+        recordRecentFridaySpeech(nextSeg);
+        if (Date.now() < workerTtsRateLimitUntil) {
+          continue;
         }
         const useWorkerWav = Boolean(lastServerStatus?.workerMode && serverVoiceStatus.ttsProvider === 'gemini' && Date.now() >= workerTtsUnsupportedUntil);
         const ok = useWorkerWav
           ? await fetchAndScheduleWorkerWav(nextSeg, controller.signal)
           : await streamSpeakSegment(nextSeg, controller.signal).catch(() => false);
         if (ok) anyAudioPlayed = true;
+        if (Date.now() < workerTtsRateLimitUntil && !anyAudioPlayed) break;
       }
       if (started && ttsSentenceQueueId === qId && !controller.signal.aborted) {
         if (anyAudioPlayed) {
@@ -5757,7 +5879,8 @@ async function speakFridayReply(text, forceSpeak = false, triggerBtn = null, ski
   if (!clean) { resumeListeningAfterSpeech(); return; }
 
   stopFridayVoice();
-  pauseWakeRecognition();
+  pauseAllSpeechCapture();
+  recordRecentFridaySpeech(clean);
   const qId = ++ttsSentenceQueueId;
   setSpeakingState(true);
   syncVoiceControlsUI();
@@ -5774,12 +5897,15 @@ async function speakFridayReply(text, forceSpeak = false, triggerBtn = null, ski
   let fallbackReason = 'voice_service_unavailable';
   await ensureBuiltInAiReady();
   const workerTtsCoolingDown = Boolean(lastServerStatus?.workerMode && Date.now() < workerTtsUnsupportedUntil);
+  const workerTtsRateLimited = Date.now() < workerTtsRateLimitUntil;
   const workerBrowserVoice = Boolean(
     lastServerStatus?.workerMode &&
     (serverVoiceStatus.ttsProvider === 'browser' || workerTtsCoolingDown) &&
     !serverVoiceStatus.elevenLabsConfigured
   );
-  if (workerBrowserVoice) {
+  if (workerTtsRateLimited) {
+    fallbackReason = 'rate_limit';
+  } else if (workerBrowserVoice) {
     fallbackReason = workerTtsCoolingDown ? 'worker_tts_redeploy_needed' : 'worker_browser_voice';
   } else if ((builtInAiReady || serverVoiceStatus.elevenLabsConfigured) && navigator.onLine !== false && window.DIARY75?.getIdToken) {
     let timedOut = false;
@@ -5874,6 +6000,9 @@ async function speakFridayReply(text, forceSpeak = false, triggerBtn = null, ski
         if (lastServerStatus?.workerMode && resp.status === 404) {
           workerTtsUnsupportedUntil = Date.now() + 5 * 60 * 1000;
           fallbackReason = 'worker_tts_redeploy_needed';
+        } else if (resp.status === 429 || errBody?.errorCode === 'rate_limit') {
+          workerTtsRateLimitUntil = Date.now() + 3 * 60 * 1000;
+          fallbackReason = 'rate_limit';
         } else {
           fallbackReason = errBody?.errorCode || `tts_http_${resp.status}`;
         }
@@ -5937,6 +6066,9 @@ function selectConsistentBrowserVoice(voices, speechLang, prefs) {
 }
 
 function speakBrowserFallback(cleanText, onDone, reason = 'studio_voice_unavailable') {
+  pauseAllSpeechCapture();
+  stopBargeInMonitor();
+  recordRecentFridaySpeech(cleanText);
   updateVoiceProviderStatus('browser', reason);
   const now = Date.now();
   const shouldToast = reason !== 'worker_browser_voice' && (!browserFallbackToastShown || (reason !== browserFallbackLastReason && now - browserFallbackLastToastAt > 5 * 60 * 1000));
@@ -5946,9 +6078,11 @@ function speakBrowserFallback(cleanText, onDone, reason = 'studio_voice_unavaila
     browserFallbackLastReason = reason;
     const friendly = reason === 'worker_tts_redeploy_needed'
       ? 'Worker redeploy needed'
-      : reason === 'no_internet'
-        ? 'offline'
-        : reason;
+      : reason === 'rate_limit'
+        ? 'studio voice resting briefly'
+        : reason === 'no_internet'
+          ? 'offline'
+          : reason;
     window.toast?.(`Voice fallback: using browser speech (${friendly}).`);
   }
   if (typeof window.speechSynthesis === 'undefined') { onDone?.(); return; }
@@ -6029,6 +6163,22 @@ function isStopVoicePhrase(text) {
 function submitVoicePromptToFriday(spokenText) {
   const text = String(spokenText || '').trim();
   if (!text) return;
+  if (isLikelyFridaySelfEcho(text)) {
+    if (talkLoopActive && !isFridaySpeaking && !isSending) {
+      if (talkResumeTimer) clearTimeout(talkResumeTimer);
+      talkResumeTimer = setTimeout(() => {
+        talkResumeTimer = null;
+        if (talkLoopActive && !isFridaySpeaking && !isSending) startTalkTurn();
+      }, 500);
+    }
+    return;
+  }
+  const norm = normalizeVoiceEchoText(text);
+  const now = Date.now();
+  if (norm && lastSubmittedVoicePrompt.norm === norm && now - lastSubmittedVoicePrompt.at < 3000) {
+    return;
+  }
+  lastSubmittedVoicePrompt = { norm, at: now };
   if (isStopVoicePhrase(text)) {
     talkLoopActive = false;
     syncVoiceControlsUI();
@@ -6045,6 +6195,10 @@ function submitVoicePromptToFriday(spokenText) {
 }
 
 function startTalkTurn() {
+  if (talkResumeTimer) {
+    clearTimeout(talkResumeTimer);
+    talkResumeTimer = null;
+  }
   if (!isSignedIn() || !talkLoopActive || isFridaySpeaking || isSending || liveCallMode) return;
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SR) {
@@ -6064,7 +6218,7 @@ function startTalkTurn() {
   }
   pauseWakeRecognition();
   if (talkRecognition) {
-    try { talkRecognition.onend = null; talkRecognition.abort(); } catch {}
+    try { talkRecognition.onresult = null; talkRecognition.onerror = null; talkRecognition.onend = null; talkRecognition.abort(); } catch {}
     talkRecognition = null;
   }
   const rec = new SR();
@@ -6079,22 +6233,32 @@ function startTalkTurn() {
 
   rec.onresult = ev => {
     startTalkTurn._retriedNet = false;
+    if (talkRecognition !== rec || sent) return;
+    if (isFridaySpeaking) {
+      try { rec.onresult = null; rec.onend = null; rec.abort(); } catch {}
+      talkRecognition = null;
+      return;
+    }
     let txt = '';
     for (let i = 0; i < ev.results.length; i++) txt += ev.results[i][0].transcript + ' ';
     captured = txt.trim();
+    if (isLikelyFridaySelfEcho(captured)) {
+      captured = '';
+      return;
+    }
     const q = $f('fridayQuickPrompt'), f = $f('fridayPrompt');
     if (q) q.value = captured;
     if (f) f.value = captured;
     if (callModeActive) updateCallCaptions('user', captured);
     if (ev.results[ev.results.length - 1]?.isFinal && captured && !sent) {
       sent = true;
-      try { rec.stop(); } catch {}
+      try { rec.onresult = null; rec.stop(); } catch {}
       if (q) q.value = '';
       submitVoicePromptToFriday(captured);
     }
   };
   rec.onerror = ev => {
-    talkRecognition = null;
+    if (talkRecognition === rec) talkRecognition = null;
     const code = ev?.error || '';
     if (code === 'not-allowed' || code === 'service-not-allowed') {
       fatalError = 'Allow microphone access to talk with FRIDAY.';
@@ -6125,8 +6289,8 @@ function startTalkTurn() {
     }
   };
   rec.onend = () => {
-    talkRecognition = null;
-    if (!sent && captured && talkLoopActive) {
+    if (talkRecognition === rec) talkRecognition = null;
+    if (!sent && captured && talkLoopActive && !isFridaySpeaking && !isLikelyFridaySelfEcho(captured)) {
       sent = true;
       const q = $f('fridayQuickPrompt');
       if (q) q.value = '';
@@ -6134,8 +6298,12 @@ function startTalkTurn() {
       return;
     }
     if (!sent && !fatalError && talkLoopActive && !isFridaySpeaking && !isSending) {
-      setTimeout(() => { if (talkLoopActive && !isFridaySpeaking && !isSending) startTalkTurn(); }, 450);
-    } else if (!talkLoopActive && !callModeActive && readVoicePrefs().wakeWordEnabled && wakeRuntimeArmed) {
+      if (talkResumeTimer) clearTimeout(talkResumeTimer);
+      talkResumeTimer = setTimeout(() => {
+        talkResumeTimer = null;
+        if (talkLoopActive && !isFridaySpeaking && !isSending) startTalkTurn();
+      }, 520);
+    } else if (!talkLoopActive && !callModeActive && readVoicePrefs().wakeWordEnabled && wakeRuntimeArmed && !isFridaySpeaking) {
       startWakeRecognition();
     }
   };
@@ -6263,6 +6431,7 @@ function startWakeRecognition() {
       const conf = typeof alt?.confidence === 'number' ? alt.confidence : 1;
       if (conf > 0 && conf < 0.35) continue;
       const seg = alt?.transcript || '';
+      if (isLikelyFridaySelfEcho(seg)) continue;
       const hit = parseWakeTranscript(seg);
       if (hit) {
         triggered = true;
@@ -6677,6 +6846,21 @@ function attachVoiceDictation(btnId, inputId) {
     }
   };
 
+  const pauseDictation = () => {
+    if (rec) {
+      try { rec.onresult = null; rec.onerror = null; rec.onend = null; rec.abort(); } catch {}
+      rec = null;
+    }
+    if (mediaRec && mediaRec.state === 'recording') {
+      try { mediaRec.onstop = null; mediaRec.stop(); } catch {}
+      mediaRec = null;
+    }
+    listening = false;
+    btn.classList.remove('is-listening');
+    btn.setAttribute('aria-pressed', 'false');
+  };
+  activeDictationPauseCbs.add(pauseDictation);
+
   btn.addEventListener('click', () => {
     if (listening) {
       if (rec) { try { rec.stop(); } catch {} }
@@ -6696,8 +6880,10 @@ function attachVoiceDictation(btnId, inputId) {
     btn.classList.add('is-listening');
     btn.setAttribute('aria-pressed', 'true');
     rec.onresult = ev => {
+      if (isFridaySpeaking) return;
       let transcript = '';
       for (let i = 0; i < ev.results.length; i++) transcript += ev.results[i][0].transcript;
+      if (isLikelyFridaySelfEcho(transcript)) return;
       inp.value = base + transcript.trim();
       inp.dispatchEvent(new Event('input'));
     };
@@ -7985,12 +8171,13 @@ $f('fridayForm')?.addEventListener('submit', async e => {
         })(),
         today: tKey
       };
-      const workerTtsReadyNow = Boolean(lastServerStatus?.workerMode && serverVoiceStatus.ttsProvider === 'gemini' && Date.now() >= workerTtsUnsupportedUntil && sharedAudioCtx);
+      const workerTtsReadyNow = Boolean(lastServerStatus?.workerMode && serverVoiceStatus.ttsProvider === 'gemini' && Date.now() >= workerTtsUnsupportedUntil && Date.now() >= workerTtsRateLimitUntil && sharedAudioCtx);
       const canStreamServerTts = Boolean(
         wantsSpokenOut &&
         !liveCallMode &&
         !serverVoiceStatus.elevenLabsConfigured &&
         serverVoiceStatus.ttsProvider !== 'browser' &&
+        Date.now() >= workerTtsRateLimitUntil &&
         (!lastServerStatus?.workerMode || workerTtsReadyNow) &&
         navigator.onLine !== false
       );

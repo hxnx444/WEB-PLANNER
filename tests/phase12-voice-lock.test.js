@@ -47,7 +47,7 @@ test("Phase 12-4: Settings UI exposes locked Studio voice, browser fallbacks, to
   assert.match(html, /id="fridayLockVoiceTone"/);
   assert.match(html, /id="fridayTestVoiceBtn"/);
   assert.match(html, /friday-client\.js\?v=45/);
-  assert.match(html, /diary75_sw_v55/);
+  assert.match(html, /diary75_sw_v57/);
 });
 
 test("Phase 12-5: friday-client.js pins browser fallback voice and sends voice + lockToneStyle on all TTS/Live paths", () => {

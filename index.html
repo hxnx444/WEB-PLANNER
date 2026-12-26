@@ -167,7 +167,6 @@ button{cursor:pointer;min-height:44px}
         <path d="M88 12C90 7 96 6 99 10C95 12 91 12 88 12Z" stroke="currentColor" stroke-width="1.05" stroke-linejoin="round"/>
       </svg>
       <span class="sidebottom-script">paper, ink &amp; calm days</span>
-      <strong>Made for your next chapter.</strong>
     </div>
   </aside>
 
@@ -264,9 +263,9 @@ button{cursor:pointer;min-height:44px}
           <div class="intention-block">
             <div class="intention-label-row">
               <label class="intention-label" for="dailyIntention">Today's intention</label>
-              <span class="intention-status" id="intentionStatus" aria-live="polite">Saved on this device</span>
+              <span class="intention-status" id="intentionStatus" aria-live="polite">Saved</span>
             </div>
-            <input class="intention-input" id="dailyIntention" dir="auto" type="text" maxlength="160" placeholder="Write a gentle note or focus for today…" autocomplete="off">
+            <input class="intention-input" id="dailyIntention" dir="auto" type="text" maxlength="160" placeholder="Focus or note for today…" autocomplete="off">
             <div class="mood-row" role="group" aria-label="Daily mood">
               <span class="mood-caption">Feeling:</span>
               <button type="button" class="mood-btn" data-mood="Calm">Calm</button>
@@ -343,7 +342,6 @@ button{cursor:pointer;min-height:44px}
             <div class="memo-tape" aria-hidden="true"></div>
             <div class="cardhead" style="margin-bottom:6px">
               <h3>Desk memo</h3>
-              <span class="handwritten-note">little note</span>
             </div>
             <textarea class="memo-textarea" id="scratchpadInput" dir="auto" rows="4" maxlength="1000" placeholder="Errands, thoughts, links to remember…"></textarea>
           </article>
@@ -359,7 +357,6 @@ button{cursor:pointer;min-height:44px}
             <div class="washi-tape washi-tape-sage washi-tape-mini" aria-hidden="true"></div>
             <div class="cardhead" style="margin-bottom:8px">
               <h3>Quick capture</h3>
-              <span class="handwritten-note">jot it down</span>
             </div>
             <form id="quickForm" class="quickform">
               <input class="field" id="quickInput" dir="auto" placeholder="Add a task for today…" required>
@@ -386,7 +383,6 @@ button{cursor:pointer;min-height:44px}
           <article class="card habits-card" data-home-card="habits">
             <div class="cardhead" style="margin-bottom:4px">
               <h3>Daily habits <span class="sticker-star" aria-hidden="true">♡</span></h3>
-              <span class="handwritten-note">gentle rhythm</span>
             </div>
             <div class="taskmeta habit-reminder" id="habitReminder"></div>
             <div id="habitList"></div>
@@ -444,7 +440,6 @@ button{cursor:pointer;min-height:44px}
         <div>
           <div class="eyebrow">The weekly folio</div>
           <h2>Your week</h2>
-          <p>An open two-column journal spread for tasks, events and Uni deadlines. Drag to move days, or tap Edit.</p>
         </div>
         <div class="weeknav">
           <button class="iconbtn" type="button" onclick="shiftWeek(-1)" aria-label="Previous week">‹</button>
@@ -468,7 +463,6 @@ button{cursor:pointer;min-height:44px}
         <div>
           <div class="eyebrow">The big picture</div>
           <h2>Calendar</h2>
-          <p>See your month, then make a little space.</p>
         </div>
         <div class="weeknav">
           <button class="iconbtn" type="button" onclick="shiftMonth(-1)" aria-label="Previous month">‹</button>
@@ -482,7 +476,6 @@ button{cursor:pointer;min-height:44px}
         <div class="cardhead">
           <div>
             <h3 id="selectedDateTitle">Selected day</h3>
-            <div class="sub">What is happening on this page?</div>
           </div>
           <div class="toolbar">
             <button class="btn small" type="button" onclick="openModal('task', selectedDate)">＋ Task</button>
@@ -498,7 +491,6 @@ button{cursor:pointer;min-height:44px}
         <div>
           <div class="eyebrow">A space to unload</div>
           <h2>Journal &amp; notes <em class="script-inline">dear diary</em></h2>
-          <p>Keep the thoughts, moods and tiny memories you want to come back to.</p>
         </div>
         <div class="toolbar no-print">
           <button class="btn soft" type="button" id="journalVoiceMemoBtn" onclick="toggleJournalVoiceMemo()">🎙️ Voice memo</button>
@@ -525,7 +517,6 @@ button{cursor:pointer;min-height:44px}
             <div class="binder-holes" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
             <div class="cardhead">
               <h3>New journal entry</h3>
-              <span class="handwritten-note">little reflections ♥</span>
             </div>
             <div class="prompt-chips" role="group" aria-label="Journal prompt templates">
               <button type="button" class="chip-btn" onclick="applyJournalTemplate('morning')">Morning pages</button>
@@ -589,10 +580,7 @@ button{cursor:pointer;min-height:44px}
         </div>
         <article class="card mood-pixels-card" id="moodPixelsCard" style="margin-top:16px">
           <div class="cardhead" style="margin-bottom:8px">
-            <div>
-              <h3>Year in Pixels <em class="script-inline">mood calendar</em></h3>
-              <div class="taskmeta">Combines your Journal moods &amp; Home daily check-ins</div>
-            </div>
+            <h3>Year in Pixels <em class="script-inline">mood calendar</em></h3>
             <span class="handwritten-note" id="moodPixelsYear"></span>
           </div>
           <div class="mood-legend" id="moodPixelsLegend"></div>
@@ -608,7 +596,6 @@ button{cursor:pointer;min-height:44px}
         <div>
           <div class="eyebrow">Lectures, deadlines &amp; exams</div>
           <h2>Uni planner <em class="script-inline">study desk</em></h2>
-          <p>Keep academic dates, class timetable and subject folders together calmly.</p>
         </div>
         <button class="btn primary" type="button" onclick="openModal('assessment')">＋ Add assessment</button>
       </div>
@@ -651,7 +638,6 @@ button{cursor:pointer;min-height:44px}
         <div class="card" style="margin-bottom:16px">
           <div class="cardhead">
             <h3>Add weekly class</h3>
-            <span class="handwritten-note">lectures &amp; labs</span>
           </div>
           <form id="timetableForm" class="timetable-form">
             <input class="field" id="ttSubject" dir="auto" maxlength="60" placeholder="Subject (e.g. CS201 Lecture)" required>
@@ -683,16 +669,12 @@ button{cursor:pointer;min-height:44px}
       <div id="uniDecksPanel" hidden>
         <div class="card" style="margin-bottom:16px">
           <div class="cardhead">
-            <div>
-              <h3>Flashcard Study Decks</h3>
-              <span class="handwritten-note">active recall &amp; quizzes</span>
-            </div>
+            <h3>Flashcard Study Decks</h3>
             <div class="toolbar">
               <button class="btn small soft" type="button" onclick="window.DIARY75Friday?.askPrompt?.('Quiz me on my tracked study weak spots using active recall — one short question at a time.')">Quiz weak spots</button>
               <button class="btn small primary" type="button" onclick="openNewDeckModal()">＋ New deck</button>
             </div>
           </div>
-          <p class="sub">Organise flashcard decks by module, review due cards with spaced repetition (Again / Good / Easy), or let FRIDAY generate cards from your notes.</p>
         </div>
         <div id="uniDecksList" class="grid cols2"></div>
         <div id="uniDeckQuizArea" class="card" style="margin-top:16px" hidden></div>
@@ -704,7 +686,6 @@ button{cursor:pointer;min-height:44px}
         <div>
           <div class="eyebrow">Small steps add up</div>
           <h2>Goals &amp; projects <em class="script-inline">in progress</em></h2>
-          <p>Break big dreams into tiny milestones, or curate a soft collage on your vision board.</p>
         </div>
         <button class="btn primary" type="button" onclick="openModal('goal')">＋ New goal</button>
       </div>
@@ -744,7 +725,7 @@ button{cursor:pointer;min-height:44px}
             </select>
             <button type="button" class="btn primary" onclick="addVisionTextPin()">＋ Pin note</button>
           </div>
-          <div class="taskmeta" style="margin-top:8px">Drag any pin around your collage board. Double-tap or click × to remove.</div>
+          <div class="taskmeta" style="margin-top:8px">Drag pins to arrange · tap × to remove.</div>
         </div>
         <div class="vision-canvas" id="visionBoardCanvas" aria-label="Pinterest-style drag and drop vision board"></div>
       </div>
@@ -755,14 +736,13 @@ button{cursor:pointer;min-height:44px}
         <div>
           <div class="eyebrow">Move with kindness</div>
           <h2>Workout log <em class="script-inline">soft strength</em></h2>
-          <p>Track sessions and keep a gentle weekly movement rhythm.</p>
         </div>
         <button class="btn primary" type="button" onclick="openModal('workout')">＋ Log workout</button>
       </div>
       <div class="card workout-routine-card" style="margin-bottom:16px">
         <div class="cardhead" style="margin-bottom:8px">
           <h3>This week's rhythm</h3>
-          <span class="handwritten-note" id="workoutStreakLine">move at your pace</span>
+          <span class="handwritten-note" id="workoutStreakLine"></span>
         </div>
         <div class="routine-week" id="workoutRoutine"></div>
         <div class="prompt-chips" style="margin-top:12px" aria-label="Quick workout templates">
@@ -775,7 +755,7 @@ button{cursor:pointer;min-height:44px}
       <div class="card workout-timer-card" id="workoutTimerCard" style="margin-bottom:16px">
         <div class="cardhead" style="margin-bottom:8px">
           <h3>Workout timer</h3>
-          <span class="sub" id="workoutTimerStatus">Ready when you are</span>
+          <span class="sub" id="workoutTimerStatus">Ready</span>
         </div>
         <div class="workout-timer-body">
           <div class="workout-timer-display" id="workoutTimerDisplay" aria-live="off">20:00</div>
@@ -794,7 +774,7 @@ button{cursor:pointer;min-height:44px}
       </div>
       <div class="grid cols3" id="workoutStats"></div>
       <div class="card" style="margin-top:16px">
-        <div class="cardhead"><h3>Recent sessions</h3><span class="sub">Tap re-log to repeat a session today</span></div>
+        <div class="cardhead"><h3>Recent sessions</h3></div>
         <div id="workoutList"></div>
       </div>
     </section>
@@ -804,7 +784,6 @@ button{cursor:pointer;min-height:44px}
         <div>
           <div class="eyebrow">Your digital desk</div>
           <h2>Resources <em class="script-inline">reading shelf</em></h2>
-          <p>Save, pin, tag by subject, and track reading progress across all your references.</p>
         </div>
         <div class="toolbar">
           <label class="btn soft" for="resDeviceUpload" title="Upload and analyze a file from this device">＋ File</label>
@@ -856,7 +835,7 @@ button{cursor:pointer;min-height:44px}
       <div class="card friday-auth-gate" id="fridayAuthGate">
         <span class="friday-auth-badge">🔒 Private Assistant</span>
         <h3>Sign in to talk with FRIDAY</h3>
-        <p class="sub">FRIDAY stays locked to your account so no one else can open her—and signing in syncs her memories and every chat thread between your phone and laptop.</p>
+        <p class="sub">Unlock FRIDAY and keep her memories &amp; chats synced across your devices.</p>
         <div class="friday-auth-fields">
           <input class="field" id="fridayLockEmail" type="email" placeholder="Email address" autocomplete="email">
           <input class="field" id="fridayLockPass" type="password" placeholder="Password" autocomplete="current-password">
@@ -866,7 +845,7 @@ button{cursor:pointer;min-height:44px}
           <button class="btn soft" id="fridayLockCreateBtn" type="button">Create account</button>
         </div>
         <button class="btn soft" id="fridayLockGoogleBtn" type="button">Continue with Google</button>
-        <div class="taskmeta" id="fridayLockStatus" aria-live="polite">Your private memory &amp; chat history load automatically as soon as you sign in.</div>
+        <div class="taskmeta" id="fridayLockStatus" aria-live="polite"></div>
       </div>
       <div class="friday-desk" id="fridayDeskMain" hidden data-has-convo="false">
         <article class="card friday-chat-card">
@@ -923,7 +902,7 @@ button{cursor:pointer;min-height:44px}
           <div id="fridayMessages" class="friday-messages" aria-live="polite">
             <div class="friday-msg friday-msg-assistant">
               <strong>FRIDAY</strong>
-              <p>Hello. What's on your mind today? Drop a thought, ask a question, or share a file whenever you're ready.</p>
+              <p>What's on your mind today?</p>
             </div>
           </div>
           <div id="fridaySmartSuggestions" class="friday-smart-suggestions" role="group" aria-label="Smart suggestions right now"></div>
@@ -988,7 +967,6 @@ button{cursor:pointer;min-height:44px}
             <div class="washi-tape washi-tape-lav" aria-hidden="true"></div>
             <div class="cardhead" style="margin-bottom:8px">
               <h3>Right now</h3>
-              <span class="handwritten-note">snapshot</span>
             </div>
             <div id="fridayContext"></div>
           </article>
@@ -996,7 +974,6 @@ button{cursor:pointer;min-height:44px}
           <article class="card friday-analytics-card">
             <div class="cardhead" style="margin-bottom:8px">
               <h3>Smarter insights</h3>
-              <span class="handwritten-note">live metrics</span>
             </div>
             <div id="fridayAnalytics"></div>
           </article>
@@ -1004,22 +981,21 @@ button{cursor:pointer;min-height:44px}
           <article class="card friday-mood-synthesis-card" id="fridayMoodSynthesisCard">
             <div class="cardhead" style="margin-bottom:8px">
               <h3>Mood synthesis</h3>
-              <span class="handwritten-note">14-day patterns</span>
+              <span class="handwritten-note">14 days</span>
             </div>
-            <div id="fridayMoodSynthesisBody" class="meta-text">Checking your recent notes and focus rhythm…</div>
+            <div id="fridayMoodSynthesisBody" class="meta-text">Loading patterns…</div>
           </article>
 
           <article class="card friday-repo-card" id="fridayRepoCard">
             <div class="cardhead" style="margin-bottom:8px">
               <h3>Codebase index</h3>
-              <span class="handwritten-note">multi-file</span>
             </div>
-            <div id="fridayRepoStatus" class="meta-text">No repo indexed yet. Index a local folder or public GitHub repo for cross-file bug tracing.</div>
+            <div id="fridayRepoStatus" class="meta-text">No repo indexed yet.</div>
             <form id="fridayRepoGhForm" class="quickform" style="margin-top:8px">
               <input class="field" id="fridayRepoGhInput" maxlength="120" placeholder="owner/repo or GitHub URL">
               <button class="btn small soft" type="submit">Index</button>
             </form>
-            <input class="field" id="fridayRepoTokenInput" type="password" autocomplete="off" style="margin-top:6px;font-size:11.5px" placeholder="Optional GitHub token (this tab only, never saved)">
+            <input class="field" id="fridayRepoTokenInput" type="password" autocomplete="off" style="margin-top:6px;font-size:11.5px" placeholder="Optional GitHub token (tab only)">
             <div class="friday-repo-actions">
               <button class="btn small soft" id="fridayRepoFolderBtn" type="button">Local folder</button>
               <button class="btn small ghost" id="fridayRepoClearBtn" type="button" hidden>Clear</button>
@@ -1029,7 +1005,6 @@ button{cursor:pointer;min-height:44px}
           <article class="card friday-memory-card">
             <div class="cardhead" style="margin-bottom:8px">
               <h3>Unified memory</h3>
-              <span class="handwritten-note">every chat</span>
             </div>
             <div class="friday-memory-list" id="fridayMemoryList"></div>
             <form id="fridayMemoryForm" class="quickform" style="margin-top:8px">
@@ -1041,7 +1016,6 @@ button{cursor:pointer;min-height:44px}
           <article class="card friday-prompts-card">
             <div class="cardhead" style="margin-bottom:8px">
               <h3>Quick asks</h3>
-              <span class="sub" style="margin:0">Tap to ask</span>
             </div>
             <div class="friday-prompt-group">
               <div class="friday-prompt-cat">Plan &amp; rescue</div>
@@ -1085,8 +1059,7 @@ button{cursor:pointer;min-height:44px}
       <div class="grid cols2">
         <div class="card">
           <h3>Cloud sync</h3>
-          <p class="sub" style="line-height:1.7">Sign in to connect this planner to your private DIARY75 account. Your browser copy remains available offline.</p>
-          <div id="cloudStatus" class="sub" role="status" aria-live="polite" style="margin:12px 0">Checking cloud connection…</div>
+          <div id="cloudStatus" class="sub" role="status" aria-live="polite" style="margin:8px 0 12px">Checking cloud connection…</div>
           <div id="authControls">
             <label class="sub" for="cloudEmail">Email</label>
             <input class="field" id="cloudEmail" type="email" autocomplete="username" placeholder="you@example.com">
@@ -1101,36 +1074,35 @@ button{cursor:pointer;min-height:44px}
           <div id="syncControls" hidden>
             <div class="google-connect-banner" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;padding:12px 14px;background:var(--paper);border:1px solid var(--line);border-radius:12px;margin:12px 0">
               <div>
-                <strong style="display:block;font-size:14px">Google Services · Drive &amp; Calendar</strong>
+                <strong style="display:block;font-size:14px">Google Drive &amp; Calendar</strong>
                 <div id="googleStatusBadge" class="sub" style="margin-top:2px">Not connected</div>
               </div>
               <button class="btn small primary" id="connectGoogleBtn" type="button">Connect Google</button>
             </div>
             <label class="sub" style="display:flex;align-items:center;gap:9px;margin:12px 0">
-              <input id="autoSyncToggle" type="checkbox" style="width:18px;height:18px;accent-color:var(--rose)"> Keep this device in sync automatically
+              <input id="autoSyncToggle" type="checkbox" style="width:18px;height:18px;accent-color:var(--rose)"> Auto-sync this device
             </label>
             <div class="toolbar">
               <button class="btn primary" id="pushCloudBtn" type="button">↑ Back up to cloud</button>
               <button class="btn soft" id="pullCloudBtn" type="button">↓ Merge cloud data</button>
-              <button class="btn soft" id="calendarSyncBtn" type="button">▦ Add planner dates to Google Calendar</button>
-              <button class="btn soft" id="calendarCheckBtn" type="button">◎ Check Calendar conflicts</button>
-              <label class="btn soft" for="googleDriveUpload" style="cursor:pointer;min-height:44px">↑ Upload file to Google Drive</label>
+              <button class="btn soft" id="calendarSyncBtn" type="button">▦ Sync to Google Calendar</button>
+              <button class="btn soft" id="calendarCheckBtn" type="button">◎ Check conflicts</button>
+              <label class="btn soft" for="googleDriveUpload" style="cursor:pointer;min-height:44px">↑ Upload to Drive</label>
               <input id="googleDriveUpload" type="file" hidden>
               <button class="btn soft" id="signOutBtn" type="button">Sign out</button>
             </div>
             <div class="integration-panel">
               <form id="driveSearchForm" class="quickform" style="margin-top:0">
-                <input class="field" id="driveSearchInput" type="search" placeholder="Search your Google Drive files…" aria-label="Search Google Drive files">
+                <input class="field" id="driveSearchInput" type="search" placeholder="Search Google Drive…" aria-label="Search Google Drive files">
                 <button class="btn soft" id="driveSearchBtn" type="submit">Search Drive</button>
               </form>
               <div id="integrationResults" class="sub" aria-live="polite" style="margin-top:8px"></div>
             </div>
-            <p class="sub" style="margin-top:10px">Cloud sync carries deletions between devices. Google Drive and Calendar actions require signing in with Google and granting their requested access. Files up to 20 MB can be uploaded from here.</p>
           </div>
         </div>
         <div class="card">
           <h3>Data &amp; privacy</h3>
-          <p class="sub" style="line-height:1.7">DIARY75 keeps your entries saved locally on this device and syncs privately when signed in.</p>
+          <p class="sub">Saved locally on this device; synced privately when signed in.</p>
           <div class="toolbar" style="margin-top:14px">
             <button class="btn primary" type="button" onclick="exportData()">↓ Export backup</button>
             <label class="btn soft" for="importFile" style="cursor:pointer;min-height:44px">↑ Import backup</label>
@@ -1140,7 +1112,7 @@ button{cursor:pointer;min-height:44px}
             <summary>Privacy, PIN lock &amp; reminders</summary>
             <div class="pin-settings-box">
               <strong>Journal PIN lock</strong>
-              <div class="sub" id="journalPinStatus">No PIN set — Journal opens immediately.</div>
+              <div class="sub" id="journalPinStatus">No PIN set.</div>
               <div class="toolbar" style="margin-top:8px">
                 <input class="field lock-pin-input" id="newJournalPin" type="password" inputmode="numeric" pattern="[0-9]{4,6}" maxlength="6" placeholder="4–6 digits" aria-label="New Journal PIN">
                 <button class="btn small soft" id="setJournalPinBtn" type="button" onclick="setupJournalPin()">Set PIN</button>
@@ -1148,15 +1120,15 @@ button{cursor:pointer;min-height:44px}
               </div>
             </div>
             <div class="pin-settings-box">
-              <strong>Browser deadline &amp; event reminders</strong>
-              <div class="sub" id="remindersStatus">Off — turn on gentle browser notifications 15 min before timed events and on Uni deadline days.</div>
+              <strong>Event &amp; deadline reminders</strong>
+              <div class="sub" id="remindersStatus">Off — alerts 15 min before events and on Uni deadlines.</div>
               <div class="toolbar" style="margin-top:8px">
                 <button class="btn small soft" id="remindersToggleBtn" type="button" onclick="toggleBrowserReminders()">Enable reminders</button>
-                <button class="btn small soft" type="button" onclick="testReminderNotification()">Send test alert</button>
+                <button class="btn small soft" type="button" onclick="testReminderNotification()">Test alert</button>
               </div>
             </div>
             <div id="storageHealthBox" class="storage-health-box" style="margin-top:12px">
-              <div class="meta-text" id="storageHealthText">Checking browser storage…</div>
+              <div class="meta-text" id="storageHealthText">Checking storage…</div>
               <button class="btn small soft" type="button" style="margin-top:6px" onclick="window.DIARY75Friday?.refreshStorageHealth?.()">Refresh health</button>
             </div>
             <button class="btn soft" type="button" style="margin-top:12px" onclick="resetData()">Reset all planner data</button>
@@ -1164,15 +1136,14 @@ button{cursor:pointer;min-height:44px}
         </div>
         <div class="card">
           <h3>Appearance</h3>
-          <p class="sub">Pick a stationery theme for your whole desk.</p>
           <div class="theme-picker" role="group" aria-label="Stationery theme">
             <button class="theme-swatch active" type="button" data-theme-btn="pink"><i class="swatch-dot swatch-pink"></i>Pink</button>
             <button class="theme-swatch" type="button" data-theme-btn="lavender"><i class="swatch-dot swatch-lav"></i>Lavender</button>
             <button class="theme-swatch" type="button" data-theme-btn="matcha"><i class="swatch-dot swatch-matcha"></i>Matcha</button>
             <button class="theme-swatch" type="button" data-theme-btn="midnight"><i class="swatch-dot swatch-midnight"></i>Midnight</button>
           </div>
-          <p class="sub" style="margin-top:12px">Or fine-tune your fountain-pen ink accent.</p>
-          <div class="toolbar" style="margin-top:8px">
+          <label class="sub" style="display:block;margin-top:12px">Ink accent</label>
+          <div class="toolbar" style="margin-top:6px">
             <button class="btn soft" type="button" onclick="setAccent('#DA4F88')">Rose</button>
             <button class="btn soft" type="button" onclick="setAccent('#7f5fc0')">Lavender</button>
             <button class="btn soft" type="button" onclick="setAccent('#498467')">Sage</button>
@@ -1186,12 +1157,10 @@ button{cursor:pointer;min-height:44px}
               <button type="button" class="seg-btn" data-paper-pattern-btn="blank">Blank</button>
             </div>
           </div>
-          <p class="sub" style="margin-top:16px">DIARY75 · Personal stationery &amp; journal edition</p>
         </div>
         <div class="card">
-          <h3>Device layout &amp; Companion Mode</h3>
-          <p class="sub" style="line-height:1.65">Phones like your Redmi 13 automatically open in simplified <strong>Companion Mode</strong> (Quick Capture, Faith &amp; Athan, Habits, Mood, Workout Alarms, and FRIDAY upcoming). Laptops open the full studio.</p>
-          <label class="sub" for="deviceModeSelect" style="display:block;margin-top:10px">Layout on this device</label>
+          <h3>Device layout</h3>
+          <label class="sub" for="deviceModeSelect" style="display:block;margin-top:8px">Mode on this device</label>
           <select class="field" id="deviceModeSelect" style="margin-top:4px">
             <option value="auto">Automatic (Companion on phone, Full on laptop)</option>
             <option value="companion">Always Companion Mode (simplified tracker)</option>
@@ -1199,16 +1168,16 @@ button{cursor:pointer;min-height:44px}
           </select>
         </div>
         <div class="card">
-          <h3>FRIDAY Voice &amp; Outside DIARY75</h3>
-          <p class="sub" id="fridayVoiceEngineStatus" aria-live="polite" style="line-height:1.6">Checking voice engine…</p>
-          <label class="sub" for="fridayVadSensitivity" style="display:block;margin-top:10px">Interruption sensitivity (when talking over FRIDAY)</label>
+          <h3>FRIDAY Voice</h3>
+          <p class="sub" id="fridayVoiceEngineStatus" aria-live="polite" style="line-height:1.5">Checking voice engine…</p>
+          <label class="sub" for="fridayVadSensitivity" style="display:block;margin-top:10px">Interruption sensitivity</label>
           <select class="field" id="fridayVadSensitivity" style="margin-top:4px">
-            <option value="balanced">Balanced (recommended · 150ms onset)</option>
+            <option value="balanced">Balanced (recommended · 150ms)</option>
             <option value="sensitive">Sensitive (quiet rooms · quick barge-in)</option>
             <option value="low">Low (noisy rooms · avoids false cuts)</option>
           </select>
-          <div style="margin-top:14px;padding-top:12px;border-top:1px dashed var(--line)">
-            <label class="sub" for="fridayStudioVoiceSelect" style="display:block">Studio voice (locked across chat, streaming &amp; live calls)</label>
+          <div style="margin-top:12px;padding-top:10px;border-top:1px dashed var(--line)">
+            <label class="sub" for="fridayStudioVoiceSelect" style="display:block">Studio voice</label>
             <select class="field" id="fridayStudioVoiceSelect" style="margin-top:4px">
               <option value="Zephyr">Zephyr · Warm &amp; airy (Default)</option>
               <option value="Aoede">Aoede · Smooth &amp; breezy</option>
@@ -1221,105 +1190,103 @@ button{cursor:pointer;min-height:44px}
               <option value="Vindemiatrix">Vindemiatrix · Soft &amp; warm</option>
               <option value="Sulafat">Sulafat · Rich &amp; reassuring</option>
             </select>
-            <label class="sub" for="fridayBrowserVoiceSelect" style="display:block;margin-top:10px">English browser fallback voice (when offline or on backup speech)</label>
+            <label class="sub" for="fridayBrowserVoiceSelect" style="display:block;margin-top:10px">English backup voice</label>
             <select class="field" id="fridayBrowserVoiceSelect" style="margin-top:4px">
               <option value="">Auto-lock best British feminine voice</option>
             </select>
-            <label class="sub" for="fridayArabicVoiceSelect" style="display:block;margin-top:10px">Arabic browser fallback voice (only used for Arabic replies)</label>
+            <label class="sub" for="fridayArabicVoiceSelect" style="display:block;margin-top:10px">Arabic backup voice</label>
             <select class="field" id="fridayArabicVoiceSelect" style="margin-top:4px">
               <option value="">Auto-lock best Arabic feminine voice</option>
             </select>
             <label style="display:flex;align-items:center;gap:8px;margin-top:10px;cursor:pointer;font-size:.82rem;color:var(--ink2)">
               <input type="checkbox" id="fridayLockVoiceTone" checked>
-              <span>Lock the same voice tone across Best Friend / Study Coach / Cozy / Direct</span>
+              <span>Lock tone across personality modes</span>
             </label>
             <div class="taskmeta" id="fridayVoiceConfigHint" aria-live="polite" style="margin-top:6px"></div>
           </div>
           <div class="toolbar" style="margin-top:12px">
             <button type="button" class="btn primary" id="fridayTestVoiceBtn">▶ Test voice</button>
             <button type="button" class="btn soft" id="fridayOpenCallFromSettingsBtn">📞 Open Call Mode</button>
-            <button type="button" class="btn soft" id="fridayCopyCallWakeBtn">Copy Call Wake Link</button>
-            <button type="button" class="btn soft" id="fridayCopyTalkWakeBtn">Copy Talk Wake Link</button>
           </div>
-          <p class="sub" style="margin-top:10px;line-height:1.6"><strong>Desktop open-window wake:</strong> On Windows Chrome/Edge, keeping DIARY75 open (even unfocused) lets “Hey FRIDAY” listen while armed and focus/notify when triggered. Closed browsers cannot listen passively without a native Windows/Android companion wrapper — use your pinned <code>?wake=call</code> shortcut or OS hotkey for instant wake.</p>
-          <div style="margin-top:14px;padding-top:12px;border-top:1px dashed var(--line)">
-            <label class="sub" for="fridayApiOriginInput" style="display:block">FRIDAY Cloudflare Worker HTTPS origin (optional per-device override)</label>
+          <details class="settings-drawer">
+            <summary>Wake links &amp; Worker origin</summary>
+            <div class="toolbar" style="margin-top:10px">
+              <button type="button" class="btn small soft" id="fridayCopyCallWakeBtn">Copy Call Wake Link</button>
+              <button type="button" class="btn small soft" id="fridayCopyTalkWakeBtn">Copy Talk Wake Link</button>
+            </div>
+            <p class="sub" style="margin-top:8px">Tip: Keep DIARY75 open for active “Hey FRIDAY” listening, or pin your <code>?wake=call</code> shortcut.</p>
+            <label class="sub" for="fridayApiOriginInput" style="display:block;margin-top:10px">Worker HTTPS origin (optional)</label>
             <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px">
               <input class="field" id="fridayApiOriginInput" type="url" inputmode="url" placeholder="https://web-planner.hannahtag186.workers.dev" style="flex:1;min-width:190px">
               <button type="button" class="btn small soft" id="fridayApiOriginSaveBtn">Save</button>
               <button type="button" class="btn small soft" id="fridayApiOriginClearBtn">Clear</button>
             </div>
             <div class="taskmeta" id="fridayApiOriginStatus" aria-live="polite" style="margin-top:4px"></div>
-          </div>
+          </details>
         </div>
         <div class="card" style="grid-column:1/-1">
           <div class="cardhead">
             <div>
-              <h3>FRIDAY Automation: Cron Alerts &amp; Workflow Connectors</h3>
-              <div class="taskmeta" id="fridayVectorStatsMeta">Local vector memory active for instant recall</div>
+              <h3>FRIDAY Automation</h3>
+              <div class="taskmeta" id="fridayVectorStatsMeta">Local vector memory active</div>
             </div>
-            <button type="button" class="btn small soft" id="fridayRunCronsNowBtn">↻ Run cron checks</button>
+            <button type="button" class="btn small soft" id="fridayRunCronsNowBtn">↻ Run checks</button>
           </div>
-          <div class="sub" id="fridayCronStatus" style="margin-bottom:8px">Automated background alerts active when DIARY75 or notifications are enabled.</div>
-          <div class="toolbar" style="margin-bottom:12px">
+          <div class="sub" id="fridayCronStatus" style="margin-bottom:8px"></div>
+          <div class="cron-grid" style="margin-bottom:4px">
             <label class="install-step"><input type="checkbox" id="fridayCronMorning" checked> <span>Morning briefing (08:30)</span></label>
             <label class="install-step"><input type="checkbox" id="fridayCronDeadlines" checked> <span>Uni deadline watchdog</span></label>
-            <label class="install-step"><input type="checkbox" id="fridayCronWellness" checked> <span>Afternoon hydration &amp; movement pulse</span></label>
-            <label class="install-step"><input type="checkbox" id="fridayCronNight" checked> <span>Past-midnight cutoff guard</span></label>
+            <label class="install-step"><input type="checkbox" id="fridayCronWellness" checked> <span>Afternoon wellness check</span></label>
+            <label class="install-step"><input type="checkbox" id="fridayCronNight" checked> <span>Past-midnight cutoff</span></label>
           </div>
           <details class="settings-drawer">
-            <summary>Custom API workflow connectors (Notion, Discord, n8n, webhooks)</summary>
-            <p class="sub" style="margin:6px 0 10px">Connect any <code>https://</code> REST endpoint or webhook. Run manually, via cron, or by asking FRIDAY in chat.</p>
-            <form id="fridayConnectorForm" style="display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));margin-bottom:10px">
+            <summary>Custom workflow webhooks</summary>
+            <form id="fridayConnectorForm" style="display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));margin:10px 0">
               <input class="field" id="fridayConnName" placeholder="Name (e.g. Notion Log)" maxlength="48" required>
               <input class="field" id="fridayConnUrl" type="url" placeholder="https://api.example.com/webhook" required>
               <select class="field" id="fridayConnMethod" aria-label="HTTP Method">
-                <option value="POST">POST (sends daily digest JSON)</option>
+                <option value="POST">POST (daily digest JSON)</option>
                 <option value="GET">GET (fetch / ping)</option>
               </select>
-              <input class="field" id="fridayConnHint" placeholder="Trigger phrase (e.g. log study)" maxlength="60">
-              <input class="field" id="fridayConnAuth" type="password" placeholder="Optional Bearer token / key" autocomplete="off">
+              <input class="field" id="fridayConnHint" placeholder="Trigger phrase" maxlength="60">
+              <input class="field" id="fridayConnAuth" type="password" placeholder="Optional Bearer token" autocomplete="off">
               <button class="btn primary" type="submit">＋ Add connector</button>
             </form>
             <div id="fridayConnectorList" class="stack-sm"></div>
           </details>
         </div>
         <div class="card install-guide-card" style="grid-column:1/-1">
-          <div class="cardhead">
-            <div>
-              <h3>Step-by-step installation guide</h3>
-              <div class="taskmeta">Install DIARY75 cleanly on both your Redmi 13 phone and your laptop</div>
+          <div class="install-app-cta" id="installAppBanner" style="margin-bottom:0">
+            <div class="install-app-cta-copy">
+              <strong id="installAppTitle">Install DIARY75 on this device</strong>
+              <span id="installAppHint">Add to your Redmi 13 Home screen or laptop Desktop.</span>
             </div>
-            <div class="segmented" role="group" aria-label="Installation platform">
+            <button type="button" class="btn primary" id="installAppBtn" hidden>📲 Install App</button>
+          </div>
+          <details class="settings-drawer">
+            <summary>Redmi 13 &amp; Laptop install steps</summary>
+            <div class="segmented" role="group" aria-label="Installation platform" style="margin:10px 0">
               <button type="button" class="seg-btn active" data-install-tab="phone">Redmi 13 (Android)</button>
               <button type="button" class="seg-btn" data-install-tab="laptop">Laptop (Chrome / Edge)</button>
             </div>
-          </div>
-          <div class="install-app-cta" id="installAppBanner">
-            <div class="install-app-cta-copy">
-              <strong id="installAppTitle">Install DIARY75 on this device</strong>
-              <span id="installAppHint">Add DIARY75 to your Home screen or Desktop for full-screen voice calls and offline access.</span>
+            <div class="install-panel" data-install-panel="phone">
+              <label class="install-step"><input type="checkbox" data-install-check="p1"> <span><strong>1.</strong> Open in Chrome and sign in with the same Google account as your laptop.</span></label>
+              <label class="install-step"><input type="checkbox" data-install-check="p2"> <span><strong>2.</strong> Tap <strong>⋮ → Add to Home screen → Install</strong>.</span></label>
+              <label class="install-step"><input type="checkbox" data-install-check="p3"> <span><strong>3.</strong> Long-press the app icon for quick <strong>Call</strong> (<code>?wake=call</code>) or <strong>Talk</strong> shortcuts.</span></label>
+              <label class="install-step"><input type="checkbox" data-install-check="p4"> <span><strong>4.</strong> Allow <strong>Notifications</strong> &amp; <strong>Microphone</strong> in site permissions.</span></label>
+              <label class="install-step"><input type="checkbox" data-install-check="p5"> <span><strong>5.</strong> App info → <strong>Battery saver → No restrictions</strong> (+ Autostart).</span></label>
+              <label class="install-step"><input type="checkbox" data-install-check="p6"> <span><strong>6.</strong> Upload your Madina Athan MP3 once under <strong>Faith</strong> for offline playback.</span></label>
+              <p class="sub" style="margin-top:8px">Tip: Keep a backup Fajr alarm in Redmi Clock since browsers sleep when locked.</p>
             </div>
-            <button type="button" class="btn primary" id="installAppBtn" hidden>📲 Install DIARY75 App</button>
-          </div>
-          <div class="install-panel" data-install-panel="phone">
-            <label class="install-step"><input type="checkbox" data-install-check="p1"> <span><strong>1. Open in Google Chrome</strong> on your Redmi 13 and sign in with the exact same Google account used on your laptop so live sync stays connected.</span></label>
-            <label class="install-step"><input type="checkbox" data-install-check="p2"> <span><strong>2. Install as an app:</strong> Tap the <strong>⋮ menu</strong> (top-right) → <strong>Add to Home screen</strong> → <strong>Install</strong>. The blush DIARY75 icon appears on your home screen.</span></label>
-            <label class="install-step"><input type="checkbox" data-install-check="p3"> <span><strong>3. Long-press app icon shortcuts:</strong> Once installed, long-press DIARY75 on your Home screen to jump straight into <strong>Call FRIDAY</strong> (<code>?wake=call</code>) or <strong>Talk to FRIDAY</strong> (<code>?wake=talk</code>).</span></label>
-            <label class="install-step"><input type="checkbox" data-install-check="p4"> <span><strong>4. Allow notifications &amp; microphone:</strong> Tap the lock/site icon next to the URL → allow <strong>Notifications</strong> (for reminders) and <strong>Microphone</strong> (for “Hey FRIDAY” voice).</span></label>
-            <label class="install-step"><input type="checkbox" data-install-check="p5"> <span><strong>5. HyperOS / MIUI battery setup:</strong> Long-press the installed DIARY75 / Chrome icon → <strong>App info → Battery saver → No restrictions</strong>, and turn on <strong>Autostart</strong> if shown.</span></label>
-            <label class="install-step"><input type="checkbox" data-install-check="p6"> <span><strong>6. Add your Madina Athan MP3:</strong> Open the <strong>Faith</strong> tab → upload your favorite Madina Athan MP3 once so it plays offline on your phone.</span></label>
-            <p class="sub" style="margin-top:10px"><strong>Honest Android note:</strong> Web apps cannot override Android Doze or keep the mic listening when the screen is locked or the app is closed — true closed-app “Hey FRIDAY” requires a native Android foreground service. For critical wake-ups like Fajr, keep a backup alarm in your Redmi Clock app too.</p>
-          </div>
-          <div class="install-panel" data-install-panel="laptop" hidden>
-            <label class="install-step"><input type="checkbox" data-install-check="l1"> <span><strong>1. Open in Chrome or Edge</strong> on your laptop and sign in with your Google account.</span></label>
-            <label class="install-step"><input type="checkbox" data-install-check="l2"> <span><strong>2. Install desktop app:</strong> Click the <strong>Install icon</strong> (monitor with arrow) on the right side of the address bar → click <strong>Install</strong>. DIARY75 launches in its own calm window.</span></label>
-            <label class="install-step"><input type="checkbox" data-install-check="l3"> <span><strong>3. Create a desktop wake shortcut:</strong> Right-click your Desktop → <strong>New → Shortcut</strong>, paste your copied <strong>Call Wake Link</strong> (ending in <code>?wake=call</code>), or right-click the pinned DIARY75 taskbar icon → <strong>Call FRIDAY</strong>.</span></label>
-            <label class="install-step"><input type="checkbox" data-install-check="l4"> <span><strong>4. Enable Google Drive &amp; Calendar:</strong> In Settings → Cloud sync, click <strong>Connect Google</strong> so Drive file imports and Calendar conflict checks stay ready.</span></label>
-            <label class="install-step"><input type="checkbox" data-install-check="l5"> <span><strong>5. Test FRIDAY voice &amp; sync:</strong> Open <strong>FRIDAY</strong>, tap <strong>Hey FRIDAY</strong> to arm your mic, allow Notifications so background wakes bring the app forward, and confirm tasks sync live with your Redmi 13.</span></label>
-            <p class="sub" style="margin-top:10px"><strong>Honest Windows note:</strong> “Hey FRIDAY” stays active while DIARY75 is open in Chrome/Edge (even unfocused on another desktop window). Windows cannot wake a completely closed web app by voice without a separate native desktop listener launching the <code>?wake=call</code> link.</p>
-            <p class="sub" style="margin-top:6px">If Google Sign-In ever shows <code>auth/unauthorized-domain</code> on a preview link, add that hostname under Firebase Console (project <code>gen-lang-client-0458754000</code>) → Authentication → Settings → Authorized domains.</p>
-          </div>
+            <div class="install-panel" data-install-panel="laptop" hidden>
+              <label class="install-step"><input type="checkbox" data-install-check="l1"> <span><strong>1.</strong> Open in Chrome or Edge and sign in with Google.</span></label>
+              <label class="install-step"><input type="checkbox" data-install-check="l2"> <span><strong>2.</strong> Click the <strong>Install</strong> icon in the address bar.</span></label>
+              <label class="install-step"><input type="checkbox" data-install-check="l3"> <span><strong>3.</strong> Right-click the taskbar icon → <strong>Call FRIDAY</strong>, or pin a <code>?wake=call</code> shortcut.</span></label>
+              <label class="install-step"><input type="checkbox" data-install-check="l4"> <span><strong>4.</strong> Click <strong>Connect Google</strong> above for Drive &amp; Calendar.</span></label>
+              <label class="install-step"><input type="checkbox" data-install-check="l5"> <span><strong>5.</strong> Open <strong>FRIDAY</strong> → arm <strong>Hey FRIDAY</strong> and allow notifications.</span></label>
+              <p class="sub" style="margin-top:8px">Tip: “Hey FRIDAY” listens while DIARY75 is open in Chrome/Edge; use your taskbar shortcut when closed.</p>
+            </div>
+          </details>
         </div>
       </div>
     </section>
@@ -1367,7 +1334,6 @@ button{cursor:pointer;min-height:44px}
       <div class="card companion-card">
         <div class="cardhead" style="margin-bottom:8px">
           <h3>Mood check-in</h3>
-          <span class="handwritten-note">how are you?</span>
         </div>
         <div class="companion-mood-grid" role="group" aria-label="Select today's mood">
           <button type="button" class="chip-btn" data-comp-mood="Calm">Calm</button>
@@ -1414,7 +1380,6 @@ button{cursor:pointer;min-height:44px}
         <div>
           <div class="eyebrow">Calm &amp; devotion</div>
           <h2>Faith &amp; Azkar <span class="ar-label" dir="rtl" style="color:var(--rose)">الذكر والصلاة</span></h2>
-          <p>Prayer schedule, offline Madina Athan reminders, daily Azkar, and tasbih — synced across all devices.</p>
         </div>
       </div>
       <div class="grid cols2">
@@ -1527,7 +1492,7 @@ button{cursor:pointer;min-height:44px}
               </div>
               <div class="qibla-meta">
                 <strong id="qiblaBearingLabel">136° from North</strong>
-                <span class="meta-text" id="qiblaCityHint">Based on your selected city. Tap Live compass on phone to rotate.</span>
+                <span class="meta-text" id="qiblaCityHint">City bearing · tap Live compass on phone</span>
               </div>
             </div>
           </div>
@@ -1616,7 +1581,7 @@ button{cursor:pointer;min-height:44px}
   <div class="friday-quick-head">
     <div>
       <strong>FRIDAY <span class="sticker-star" aria-hidden="true">✧</span></strong>
-      <div class="taskmeta" id="fridayQuickStatus">Ready to help across your planner</div>
+      <div class="taskmeta" id="fridayQuickStatus">Ready</div>
     </div>
     <div class="row-actions">
       <button type="button" class="btn small soft friday-talk-btn" id="fridayQuickTalkBtn" aria-pressed="false" title="Talk hands-free with FRIDAY">💬 Talk</button>
@@ -1625,7 +1590,7 @@ button{cursor:pointer;min-height:44px}
     </div>
   </div>
   <div class="friday-quick-lock" id="fridayQuickLock">
-    <p class="sub" style="margin:0">Sign in to unlock FRIDAY and keep your chats and memory synced between phone &amp; laptop.</p>
+    <p class="sub" style="margin:0">Sign in to chat and sync with FRIDAY.</p>
     <button type="button" class="btn small primary" id="fridayQuickGoogleBtn">Continue with Google</button>
     <button type="button" class="btn small soft" onclick="toggleFridayDrawer(false);go('friday')">Email sign-in</button>
   </div>
@@ -1739,7 +1704,7 @@ button{cursor:pointer;min-height:44px}
     <div class="cardhead" style="margin-bottom:10px">
       <div>
         <h3 id="homeLayoutModalTitle">Customize Home cards</h3>
-        <div class="taskmeta">Hide cards to keep Home minimal, or reorder your desk sidebar.</div>
+        <div class="taskmeta">Hide or reorder Home cards.</div>
       </div>
       <button class="iconbtn" type="button" onclick="closeHomeLayoutModal()" aria-label="Close Home customizer">✕</button>
     </div>
@@ -4699,9 +4664,9 @@ if('serviceWorker' in navigator && location.protocol!=='file:'){
   window.addEventListener('load',()=>{
     let reloadedForSw=false;
     navigator.serviceWorker.addEventListener('controllerchange',()=>{
-      if(reloadedForSw||sessionStorage.getItem('diary75_sw_v55'))return;
+      if(reloadedForSw||sessionStorage.getItem('diary75_sw_v57'))return;
       reloadedForSw=true;
-      try{sessionStorage.setItem('diary75_sw_v55','1');}catch{}
+      try{sessionStorage.setItem('diary75_sw_v57','1');}catch{}
       window.location.reload();
     });
     navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(reg=>{

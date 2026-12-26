@@ -7015,6 +7015,218 @@ html[data-theme="midnight"] .deck-due-pill.is-done {
   background: var(--paper-warm);
 }
 
+/* ===== Pass 21: Dual-Device Polish (Laptop & Redmi 13) + Midnight Surface Cohesion ===== */
+.cron-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+@media (min-width: 901px) {
+  .main {
+    padding: 24px clamp(22px, 3.4vw, 46px) 80px;
+  }
+  .topbar {
+    padding-bottom: 14px;
+    margin-bottom: 18px;
+  }
+  .quick-shelf {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    gap: 7px;
+    padding-bottom: 10px;
+    margin-bottom: 18px;
+  }
+  .quick-shelf::-webkit-scrollbar {
+    display: none;
+  }
+  .home-spread {
+    grid-template-columns: minmax(0, 1.38fr) minmax(300px, 0.82fr);
+    gap: 22px;
+  }
+  #page-settings .cols2 {
+    align-items: start;
+    gap: 18px;
+  }
+  .sectiontitle {
+    margin: 0 0 18px;
+  }
+  .quickadd-fab {
+    left: 268px;
+    bottom: 22px;
+  }
+  .quickadd-menu {
+    left: 268px;
+    bottom: 80px;
+  }
+  .friday-messages {
+    max-height: clamp(320px, 50dvh, 490px);
+  }
+}
+
+@media (max-width: 640px) {
+  .mobilehead {
+    margin: 0 -12px 8px;
+    padding: calc(8px + env(safe-area-inset-top)) 12px 8px;
+  }
+  .topbar {
+    padding-bottom: 10px;
+    margin-bottom: 12px;
+  }
+  .hello {
+    font-size: 23px;
+  }
+  .sectiontitle {
+    margin: 0 0 12px;
+    gap: 8px;
+  }
+  .journal-cover {
+    padding: 24px 14px 16px 28px;
+  }
+  .binder-holes {
+    left: 5px;
+  }
+  .quickform:not(.friday-composer) {
+    flex-direction: row;
+    align-items: stretch;
+  }
+  .quickform:not(.friday-composer) .field {
+    flex: 1 1 120px;
+    min-width: 0;
+  }
+  .quickform:not(.friday-composer) .btn {
+    width: auto;
+    flex: none;
+    min-width: 62px;
+    padding: 0 14px;
+  }
+  .cron-grid {
+    grid-template-columns: 1fr;
+  }
+  .theme-picker {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .theme-swatch {
+    justify-content: flex-start;
+    width: 100%;
+  }
+  .companion-prayer-strip {
+    padding: 12px 14px;
+    margin-bottom: 10px;
+  }
+  .companion-card {
+    margin-bottom: 10px;
+  }
+  .friday-fab {
+    min-height: 44px;
+    padding: 0 15px;
+  }
+}
+
+body:has(#page-friday.active) .friday-fab,
+body:has(#page-friday.active) .quickadd-fab,
+body:has(#page-friday.active) .quickadd-menu {
+  display: none;
+}
+
+.friday-live-inline {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.friday-live-inline:not(:empty) {
+  margin-bottom: 6px;
+}
+.friday-wake-status {
+  margin-left: 0;
+  font-weight: 500;
+}
+.friday-msg-actions {
+  gap: 4px;
+  margin-top: 6px;
+  opacity: 0.62;
+}
+.friday-mini-act {
+  min-height: 28px;
+  padding: 3px 8px;
+  border-color: transparent;
+  background: transparent;
+  font-size: 11px;
+}
+.friday-mini-act:hover:not(:disabled) {
+  background: var(--pink3);
+  border-color: var(--rose-border);
+}
+.friday-tone-retry {
+  border-left: 1px solid var(--line-soft);
+  padding-left: 6px;
+  margin-left: 2px;
+}
+.friday-tone-chip {
+  border-color: transparent;
+  padding: 2px 6px;
+  font-size: 10.5px;
+}
+.friday-tone-chip:hover {
+  background: var(--pink3);
+}
+
+/* Midnight theme surface cohesion across Settings, Faith, Companion, and Stationery controls */
+html[data-theme="midnight"] .topbar-tool,
+html[data-theme="midnight"] .iconbtn,
+html[data-theme="midnight"] .stamp-seal,
+html[data-theme="midnight"] .shelf-tab,
+html[data-theme="midnight"] .theme-swatch,
+html[data-theme="midnight"] .install-step,
+html[data-theme="midnight"] .prayer-row,
+html[data-theme="midnight"] .azkar-card,
+html[data-theme="midnight"] .companion-habit-btn,
+html[data-theme="midnight"] .companion-prayer-strip,
+html[data-theme="midnight"] .friday-prompt-btn,
+html[data-theme="midnight"] .proposal-row,
+html[data-theme="midnight"] .drive-pick-row,
+html[data-theme="midnight"] .uni-more-menu,
+html[data-theme="midnight"] .mobile-drawer-grid button {
+  background: rgba(18, 28, 54, 0.86);
+  border-color: rgba(148, 179, 255, 0.22);
+  color: var(--ink);
+}
+html[data-theme="midnight"] .install-app-cta,
+html[data-theme="midnight"] .faith-next-card,
+html[data-theme="midnight"] .tasbih-display,
+html[data-theme="midnight"] .friday-nudge-banner {
+  background: linear-gradient(135deg, rgba(24, 38, 76, 0.92), rgba(16, 26, 52, 0.92));
+  border-color: rgba(148, 179, 255, 0.26);
+  color: var(--ink);
+}
+html[data-theme="midnight"] .friday-nudge-close {
+  background: rgba(20, 32, 64, 0.9);
+  border-color: rgba(148, 179, 255, 0.24);
+  color: var(--ink-soft);
+}
+html[data-theme="midnight"] .companion-habit-btn.is-done,
+html[data-theme="midnight"] .theme-swatch.active,
+html[data-theme="midnight"] .mobilebar button.active {
+  background: rgba(74, 112, 212, 0.28);
+  border-color: rgba(158, 192, 255, 0.48);
+  color: var(--deep-rose);
+}
+html[data-theme="midnight"] .nav button {
+  color: var(--ink-soft);
+}
+html[data-theme="midnight"] .nav button.active,
+html[data-theme="midnight"] .nav button:hover {
+  background: rgba(93, 140, 255, 0.16);
+  border-color: rgba(158, 192, 255, 0.3);
+  color: var(--deep-rose);
+}
+html[data-theme="midnight"] .check {
+  background: rgba(10, 17, 34, 0.9);
+  border-color: rgba(148, 179, 255, 0.45);
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;

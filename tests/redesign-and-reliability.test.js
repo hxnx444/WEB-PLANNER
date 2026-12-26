@@ -84,7 +84,7 @@ test("mobile drawer exposes Workouts, Resources and Settings on small screens", 
 
 test("upcoming deadlines on Home exclude completed assessments and service worker cache is bumped", () => {
   assert.match(html, /data\.assessments\.filter\(a=>!a\.done\)/);
-  assert.match(sw, /diary75-shell-v55/);
+  assert.match(sw, /diary75-shell-v57/);
   assert.match(sw, /request\.mode === "navigate"/);
   assert.ok(sw.includes("./assets/pink-porsche.jpg"), "Service worker missing pink-porsche.jpg");
   for (const asset of ["./stationery.css", "./weekly-planner.js", "./firebase-client.js", "./friday-persona.js", "./friday-memory.js", "./friday-self-model.js", "./friday-storage.js", "./friday-toolkit.js", "./friday-client.js"]) {
@@ -1244,3 +1244,51 @@ test("Pass 33: Visual consciousness radar (FRIDAY's Mind), multi-speed voice con
   assert.match(friday, /setSpeakingState:\s*\(speaking\)/);
   assert.match(friday, /isSpeaking:\s*\(\)\s*=>\s*isFridaySpeaking/);
 });
+
+test("Pass 34: Text decluttering, collapsible install/wake drawers, and laptop + Redmi 13 UI polish", () => {
+  const freshHtml = fs.readFileSync(path.join(root, "index.html"), "utf8");
+  const freshCss = fs.readFileSync(path.join(root, "stationery.css"), "utf8");
+
+  // Unnecessary repetitive prose & expanded walls of text removed/collapsed
+  for (const clutter of [
+    "An open two-column journal spread",
+    "Honest Android note",
+    "Honest Windows note",
+    "little reflections ♥",
+    "Made for your next chapter."
+  ]) {
+    assert.equal(freshHtml.includes(clutter), false, `Found removed clutter phrase: ${clutter}`);
+  }
+  assert.match(freshHtml, /<details class="settings-drawer">\s*<summary>Redmi 13 &amp; Laptop install steps<\/summary>/);
+  assert.match(freshHtml, /<details class="settings-drawer">\s*<summary>Wake links &amp; Worker origin<\/summary>/);
+
+  // Laptop + Redmi 13 + Midnight polish rules present
+  assert.match(freshCss, /\.cron-grid/);
+  assert.match(freshCss, /\.quickform:not\(\.friday-composer\)/);
+  assert.match(freshCss, /body:has\(#page-friday\.active\) \.friday-fab/);
+  assert.match(freshCss, /html\[data-theme="midnight"\] \.install-step/);
+});
+
+test("Pass 35: Voice self-echo loop prevention, Studio TTS rate-limit cooldown, desktop FAB clearance, and calm chat UI", () => {
+  const friday = fs.readFileSync(path.join(root, "friday-client.js"), "utf8");
+  const freshCss = fs.readFileSync(path.join(root, "stationery.css"), "utf8");
+  const wrk = fs.readFileSync(path.join(root, "worker/index.js"), "utf8");
+
+  // 1. Acoustic self-echo guard & duplicate voice submit prevention
+  assert.match(friday, /function isLikelyFridaySelfEcho\(rawTranscript\)/);
+  assert.match(friday, /function recordRecentFridaySpeech\(rawText\)/);
+  assert.match(friday, /function pauseAllSpeechCapture\(\)/);
+  assert.match(friday, /lastSubmittedVoicePrompt/);
+  assert.match(friday, /lastFridaySpeechEndedAt >= 600/);
+
+  // 2. Studio TTS 429 cooldown & dedicated speak worker rate-limit bucket
+  assert.match(friday, /workerTtsRateLimitUntil/);
+  assert.match(friday, /studio voice resting briefly/);
+  assert.match(wrk, /checkAndBumpRate\(env, uid, 'speak', 120\)/);
+
+  // 3. Desktop Quick-Add FAB cleared out of sidebar footer and hidden on FRIDAY page
+  assert.match(freshCss, /@media \(min-width: 901px\)[\s\S]*?\.quickadd-fab\s*\{\s*left:\s*268px;/);
+  assert.match(freshCss, /body:has\(#page-friday\.active\) \.friday-fab,\s*body:has\(#page-friday\.active\) \.quickadd-fab/);
+});
+
+

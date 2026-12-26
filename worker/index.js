@@ -62,14 +62,14 @@ const redactSecrets = (raw = '') =>
 // Isolate-scoped rate counter to avoid burning Cloudflare Free 1,000 KV puts/day on every chat message.
 const rateCache = new Map();
 const workerEmbedCache = new Map();
-async function checkAndBumpRate(env, uid) {
+async function checkAndBumpRate(env, uid, bucket = 'friday', limit = 40) {
   if(!env.RATE_LIMIT) return { ok: false, status: 503, error: 'Rate-limit storage is not configured.', errorCode: 'server_unavailable' };
-  const key = `friday:${uid}:${new Date().toISOString().slice(0, 13)}`;
+  const key = `${bucket}:${uid}:${new Date().toISOString().slice(0, 13)}`;
   let n = rateCache.get(key);
   if (n === undefined) {
     n = Number((await env.RATE_LIMIT.get(key)) || 0);
   }
-  if(n>=40) return { ok: false, status: 429, error: 'FRIDAY has reached the hourly limit. Try again later.', errorCode: 'rate_limit', retryable: true };
+  if((bucket==='friday'&&n>=40)||n>=limit) return { ok: false, status: 429, error: 'FRIDAY has reached the hourly limit. Try again later.', errorCode: 'rate_limit', retryable: true };
   const next = n + 1;
   if (rateCache.size > 500) rateCache.clear();
   rateCache.set(key, next);
@@ -414,7 +414,9 @@ export default {
     }
 
     const uid = identity.users[0].localId;
-    const rate = await checkAndBumpRate(env, uid);
+    const rate = isSpeakRoute
+      ? await checkAndBumpRate(env, uid, 'speak', 120)
+      : await checkAndBumpRate(env, uid, 'friday', 40);
     if (!rate.ok) {
       return json({ error: rate.error, errorCode: rate.errorCode, retryable: Boolean(rate.retryable) }, rate.status, headers);
     }
