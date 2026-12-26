@@ -850,11 +850,15 @@ window.DIARY75Sync = {
     emitSyncStateChanged();
     const syncStartedAt = Date.now();
     try {
+      listenerRecoveryAttempts = 0;
+      syncRetryAttempts = 0;
       await pullCloud();
       await pushCloud();
       if (activeUid) localStorage.removeItem(`diary75_sync_pending_${activeUid}`);
       emitSyncTelemetry(true, syncStartedAt);
-      if (!continuityUnsubscribe || !extrasUnsubscribe) attachRealtimeListeners(auth.currentUser);
+      if (!continuityUnsubscribe || !extrasUnsubscribe || collectionUnsubscribes.length < COLLECTIONS.length) {
+        attachRealtimeListeners(auth.currentUser);
+      }
     } catch (err) {
       emitSyncTelemetry(false, syncStartedAt, err);
       throw err;
