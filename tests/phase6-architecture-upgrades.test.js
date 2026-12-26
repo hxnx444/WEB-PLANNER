@@ -207,3 +207,78 @@ test("Phase 6.4: Client wires sandboxed JS/SQL runner, interactive widgets, SSE 
   assert.equal(ttsCap.status, sm.HEALTH_STATES.HEALTHY);
   assert.match(ttsCap.detail, /Zephyr/);
 });
+
+test("Phase 6.5: Cross-session context retention fixes mid-chat truncation and injects crossThreadContext/behaviorProfile/threadSummary in Worker", async () => {
+  const friday = read("friday-client.js");
+  const srv = read("server.js");
+  const worker = await import("../worker/index.js");
+
+  // Client retains 40 messages per thread, sends last 20 + rolling summary
+  assert.match(friday, /const MAX_THREAD_MESSAGES = 40;/);
+  assert.match(friday, /const MAX_PROMPT_HISTORY = 20;/);
+  assert.match(friday, /function buildRollingThreadSummary/);
+  assert.match(friday, /threadSummary:\s*\(\(\) =>/);
+  assert.doesNotMatch(friday, /function readHistory\(\) \{[\s\S]{0,220}\.slice\(-12\)/);
+
+  // Server matches 20-turn window + threadSummary + 8 relevant past excerpts
+  assert.match(srv, /body\.history[\s\S]{0,40}\.slice\(-20\)/);
+  assert.match(srv, /body\.threadSummary/);
+  assert.match(srv, /body\.relevantPastContext[\s\S]{0,50}\.slice\(0, 8\)/);
+
+  // Worker actually forwards crossThreadContext, behaviorProfile, threadSummary, and >10 history turns to Gemini
+  const kvStore = new Map();
+  const env = {
+    ALLOWED_ORIGIN: "https://hxnx444.github.io",
+    GEMINI_API_KEY: "test-gemini-key",
+    FIREBASE_WEB_API_KEY: "test-fb-key",
+    FRIDAY_OWNER_EMAIL: "owner@example.com",
+    RATE_LIMIT: {
+      async get(k) { return kvStore.get(k) || null; },
+      async put(k, v) { kvStore.set(k, v); },
+    },
+  };
+  let capturedPrompt = "";
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async (url, opts) => {
+    const u = String(url);
+    if (u.includes("identitytoolkit.googleapis.com")) {
+      return new Response(JSON.stringify({ users: [{ localId: "uid_owner", email: "owner@example.com", emailVerified: true }] }), { status: 200 });
+    }
+    if (u.includes(":generateContent")) {
+      capturedPrompt = JSON.parse(opts.body).contents[0].parts[0].text;
+      return new Response(JSON.stringify({
+        candidates: [{ content: { parts: [{ text: JSON.stringify({ reply: "Context preserved.", actions: [] }) }] } }],
+      }), { status: 200 });
+    }
+    throw new Error(`Unexpected fetch: ${u}`);
+  };
+  try {
+    const history18 = Array.from({ length: 18 }, (_, i) => ({
+      role: i % 2 === 0 ? "user" : "assistant",
+      text: `Turn message #${i + 1} about Operating Systems`,
+    }));
+    const res = await worker.default.fetch(new Request("https://worker.example/api/friday", {
+      method: "POST",
+      headers: {
+        Origin: "https://hxnx444.github.io",
+        Authorization: `Bearer ${makeJwt()}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        message: "Continue where we left off",
+        today: "2026-12-26",
+        history: history18,
+        threadSummary: "Earlier: planned OS paging revision for Thursday",
+        behaviorProfile: "Prefers concise bullet summaries at night",
+        crossThreadContext: [{ title: "OS Midterm", summary: "Reviewed virtual memory", snippets: ["USER: Explain TLB"] }],
+      }),
+    }), env);
+    assert.equal(res.status, 200);
+    assert.match(capturedPrompt, /Turn message #1 about Operating Systems/, "Worker must keep turn #1 inside 20-turn window");
+    assert.match(capturedPrompt, /Earlier in this conversation \(summary\): Earlier: planned OS paging revision for Thursday/);
+    assert.match(capturedPrompt, /Learned behavior signals: Prefers concise bullet summaries at night/);
+    assert.match(capturedPrompt, /Recent cross-session threads:[\s\S]*OS Midterm[\s\S]*Explain TLB/);
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});

@@ -494,10 +494,13 @@ function buildFridayRequest(body) {
   const planner = body.planner && typeof body.planner === 'object' ? JSON.stringify(body.planner).slice(0, 24000) : '{}';
   const history = Array.isArray(body.history)
     ? body.history
-        .slice(-10)
+        .slice(-20)
         .filter((x) => x && ['user', 'assistant'].includes(x.role) && typeof x.text === 'string')
         .map((x) => ({ role: x.role, text: x.text.slice(0, 2400) }))
     : [];
+  const threadSummary = typeof body.threadSummary === 'string' && body.threadSummary.trim()
+    ? redactSecrets(body.threadSummary.trim()).slice(0, 900)
+    : '';
   const today = validIsoDate(body.today) ? body.today : new Date().toISOString().slice(0, 10);
   const weekday = new Date(`${today}T12:00:00Z`).toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' });
   const memory = Array.isArray(body.memory)
@@ -526,7 +529,9 @@ function buildFridayRequest(body) {
     : localHour < 22 ? 'evening'
     : 'night';
   const voiceMode = Boolean(body.voiceMode);
-  const conversation = history.map((x) => `${x.role.toUpperCase()}: ${x.text}`).join('\n\n');
+  const conversation =
+    (threadSummary ? `Earlier in this conversation (summary): ${threadSummary}\n\n` : '') +
+    history.map((x) => `${x.role.toUpperCase()}: ${x.text}`).join('\n\n');
 
   const crossThreadContext = Array.isArray(body.crossThreadContext)
     ? body.crossThreadContext
@@ -549,7 +554,7 @@ function buildFridayRequest(body) {
 
   const relevantPast = Array.isArray(body.relevantPastContext)
     ? body.relevantPastContext
-        .slice(0, 6)
+        .slice(0, 8)
         .map((x) => String(x || '').trim().slice(0, 320))
         .filter(Boolean)
     : [];

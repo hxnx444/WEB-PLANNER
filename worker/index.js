@@ -118,19 +118,38 @@ function buildPromptContext(body) {
   const message = typeof body.message === 'string' ? body.message.trim() : '';
   const planner = body.planner && typeof body.planner === 'object' ? JSON.stringify(body.planner).slice(0, 14000) : '{}';
   const history = Array.isArray(body.history)
-    ? body.history.slice(-10).filter((x) => x && ['user', 'assistant'].includes(x.role) && typeof x.text === 'string').map((x) => ({ role: x.role, text: x.text.slice(0, 2000) }))
+    ? body.history.slice(-20).filter((x) => x && ['user', 'assistant'].includes(x.role) && typeof x.text === 'string').map((x) => ({ role: x.role, text: x.text.slice(0, 2000) }))
     : [];
+  const threadSummary = typeof body.threadSummary === 'string' && body.threadSummary.trim()
+    ? redactSecrets(body.threadSummary.trim()).slice(0, 900)
+    : '';
   const today = validIsoDate(body.today) ? body.today : new Date().toISOString().slice(0, 10);
   const weekday = new Date(`${today}T12:00:00Z`).toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' });
   const decisionMode = MODE_DIRECTIVES[body.decisionMode] ? body.decisionMode : 'balanced';
   const voiceMode = Boolean(body.voiceMode);
-  const memory = Array.isArray(body.memory) ? body.memory.slice(0, 60).map((m) => String(m || '').slice(0, 220)).filter(Boolean) : [];
-  const memoryMeta = body.memoryMeta && typeof body.memoryMeta === 'object' ? JSON.stringify(body.memoryMeta).slice(0, 1800) : '';
+  const memory = Array.isArray(body.memory) ? body.memory.slice(0, 80).map((m) => String(m || '').slice(0, 220)).filter(Boolean) : [];
+  const memoryMeta = body.memoryMeta && typeof body.memoryMeta === 'object' ? JSON.stringify(body.memoryMeta).slice(0, 2400) : '';
   const mindState = body.mindState && typeof body.mindState === 'object' ? JSON.stringify(body.mindState).slice(0, 900) : '';
   const selfModel = typeof body.selfModel === 'string' && body.selfModel.trim() ? redactSecrets(body.selfModel.trim()).slice(0, 560) : '';
   const liveAwareness = body.liveAwareness && typeof body.liveAwareness === 'object' ? JSON.stringify(body.liveAwareness).slice(0, 900) : '';
+  const behaviorProfile = typeof body.behaviorProfile === 'string' && body.behaviorProfile.trim()
+    ? body.behaviorProfile.trim().slice(0, 800)
+    : (body.behaviorProfile && typeof body.behaviorProfile === 'object' ? JSON.stringify(body.behaviorProfile).slice(0, 800) : '');
   const analytics = body.analytics && typeof body.analytics === 'object' ? JSON.stringify(body.analytics).slice(0, 3000) : '';
-  const relevantPast = Array.isArray(body.relevantPastContext) ? body.relevantPastContext.slice(0, 6).map((x) => String(x || '').slice(0, 260)).filter(Boolean) : [];
+  const crossThread = Array.isArray(body.crossThreadContext)
+    ? body.crossThreadContext
+        .slice(0, 4)
+        .map((t) => {
+          if (!t || typeof t.title !== 'string') return '';
+          const parts = [];
+          if (typeof t.summary === 'string' && t.summary.trim()) parts.push(t.summary.trim().slice(0, 260));
+          const snips = Array.isArray(t.snippets) ? t.snippets.slice(-3).map((s) => String(s || '').slice(0, 220)).filter(Boolean) : [];
+          if (snips.length) parts.push(snips.join(' | '));
+          return parts.length ? `[${t.title.trim().slice(0, 55)}]: ${parts.join(' — ')}` : '';
+        })
+        .filter(Boolean)
+    : [];
+  const relevantPast = Array.isArray(body.relevantPastContext) ? body.relevantPastContext.slice(0, 8).map((x) => String(x || '').slice(0, 280)).filter(Boolean) : [];
   const openLoops = Array.isArray(body.openLoops) ? body.openLoops.slice(0, 4).map((x) => String(typeof x === 'string' ? x : x?.text || '').slice(0, 160)).filter(Boolean) : [];
   const conversation = history.map((x) => `${x.role.toUpperCase()}: ${x.text}`).join('\n');
 
@@ -152,12 +171,15 @@ function buildPromptContext(body) {
     (selfModel ? `Operational self-model (read-only verified telemetry): ${selfModel}\n` : '') +
     (mindState ? `Inner state: ${mindState}\n` : '') +
     (liveAwareness ? `Live awareness: ${liveAwareness}\n` : '') +
+    (behaviorProfile ? `Learned behavior signals: ${behaviorProfile}\n` : '') +
     (memory.length ? `Memory: ${JSON.stringify(memory)}\n` : '') +
     (memoryMeta ? `Memory metadata: ${memoryMeta}\n` : '') +
     (openLoops.length ? `Open loops: ${JSON.stringify(openLoops)}\n` : '') +
+    (crossThread.length ? `Recent cross-session threads:\n${crossThread.join('\n')}\n` : '') +
     (relevantPast.length ? `Relevant recall: ${JSON.stringify(relevantPast)}\n` : '') +
     (analytics ? `Analytics digest: ${analytics}\n` : '') +
     `Planner snapshot: ${planner}\n` +
+    (threadSummary ? `Earlier in this conversation (summary): ${threadSummary}\n` : '') +
     (conversation ? `Recent conversation:\n${conversation}\n` : '') +
     `Current user message: ${message}`;
 

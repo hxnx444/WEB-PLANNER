@@ -1048,9 +1048,10 @@ function saveThreads(threads, silent = false) {
     updatedAt: t.updatedAt === 0 ? 0 : (Number(t.updatedAt) || Date.now()),
     source: typeof t.source === 'string' ? t.source.slice(0, 20) : 'web',
     schemaVersion: 2,
+    ...(typeof t.summary === 'string' && t.summary.trim() ? { summary: t.summary.trim().slice(0, 900) } : {}),
     messages: Array.isArray(t.messages)
       ? t.messages
-          .slice(-24)
+          .slice(-40)
           .filter(x => x && ['user', 'assistant', 'model'].includes(String(x.role || '').toLowerCase()) && typeof x.text === 'string')
           .map(x => {
             const role = String(x.role || '').toLowerCase() === 'model' ? 'assistant' : String(x.role || '').toLowerCase();
@@ -1562,13 +1563,37 @@ function nowTime() {
   }
 }
 
+const MAX_THREAD_MESSAGES = 40;
+const MAX_PROMPT_HISTORY = 20;
+
+function buildRollingThreadSummary(prevSummary = '', evicted = []) {
+  const parts = [];
+  if (typeof prevSummary === 'string' && prevSummary.trim()) parts.push(prevSummary.trim());
+  for (const m of (Array.isArray(evicted) ? evicted : [])) {
+    if (!m || typeof m.text !== 'string') continue;
+    const clean = m.text.replace(/```[\s\S]*?```/g, '[code]').replace(/\s+/g, ' ').trim();
+    if (clean.length < 6) continue;
+    const label = m.role === 'user' ? 'She asked' : 'FRIDAY';
+    parts.push(`${label}: ${clean.slice(0, 110)}`);
+  }
+  const combined = parts.join(' | ');
+  return combined.length > 900 ? combined.slice(-900) : combined;
+}
+
+function getActiveThreadSummary() {
+  const threads = readThreads();
+  const activeId = getActiveThreadId(threads);
+  const found = threads.find(t => t.id === activeId) || threads[0];
+  return typeof found?.summary === 'string' ? found.summary.trim() : '';
+}
+
 function readHistory() {
   const threads = readThreads();
   const activeId = getActiveThreadId(threads);
   const found = threads.find(t => t.id === activeId) || threads[0];
   const v = found?.messages || [];
   return Array.isArray(v)
-    ? v.slice(-12).filter(x => x && ['user', 'assistant'].includes(x.role) && typeof x.text === 'string').map(x => ({
+    ? v.slice(-MAX_THREAD_MESSAGES).filter(x => x && ['user', 'assistant'].includes(x.role) && typeof x.text === 'string').map(x => ({
         ...(typeof x.id === 'string' ? { id: x.id } : {}),
         role: x.role,
         text: x.text.slice(0, 4000),
@@ -1579,21 +1604,32 @@ function readHistory() {
 }
 
 function saveHistory(items) {
-  const trimmed = items.slice(-12);
-  try { localStorage.setItem(historyKey(), JSON.stringify(trimmed)); } catch {}
+  const full = Array.isArray(items) ? items : [];
+  const evicted = full.length > MAX_THREAD_MESSAGES ? full.slice(0, full.length - MAX_THREAD_MESSAGES) : [];
+  const kept = full.slice(-MAX_THREAD_MESSAGES);
+  try { localStorage.setItem(historyKey(), JSON.stringify(kept.slice(-24))); } catch {}
   const threads = readThreads();
   const activeId = getActiveThreadId(threads);
   const idx = threads.findIndex(t => t.id === activeId);
-  const firstUser = items.find(x => x.role === 'user' && x.text)?.text || '';
+  const firstUser = full.find(x => x.role === 'user' && x.text)?.text || '';
   const autoTitle = firstUser ? firstUser.slice(0, 28) + (firstUser.length > 28 ? '…' : '') : 'New chat';
   if (idx >= 0) {
-    threads[idx].messages = items.slice(-24);
+    if (evicted.length) {
+      threads[idx].summary = buildRollingThreadSummary(threads[idx].summary || '', evicted);
+    }
+    threads[idx].messages = kept;
     threads[idx].updatedAt = Date.now();
     if (!threads[idx].title || ['Main chat', 'New chat'].includes(threads[idx].title)) {
       if (firstUser) threads[idx].title = autoTitle;
     }
   } else {
-    threads.unshift({ id: activeId, title: autoTitle, updatedAt: Date.now(), messages: items.slice(-24) });
+    threads.unshift({
+      id: activeId,
+      title: autoTitle,
+      updatedAt: Date.now(),
+      ...(evicted.length ? { summary: buildRollingThreadSummary('', evicted) } : {}),
+      messages: kept
+    });
   }
   saveThreads(threads);
   renderThreadsBar();
@@ -6868,7 +6904,12 @@ $f('fridayForm')?.addEventListener('submit', async e => {
         decisionMode: readDecisionMode(),
         localHour: new Date().getHours(),
         voiceMode: wantsSpokenOut,
-        history: history.slice(-10),
+        history: history.slice(-MAX_PROMPT_HISTORY),
+        threadSummary: (() => {
+          const baseSum = getActiveThreadSummary();
+          const olderInThread = history.length > MAX_PROMPT_HISTORY ? history.slice(0, history.length - MAX_PROMPT_HISTORY) : [];
+          return olderInThread.length ? buildRollingThreadSummary(baseSum, olderInThread) : baseSum;
+        })(),
         today: tKey
       };
       const canStreamServerTts = Boolean(wantsSpokenOut && !liveCallMode && !serverVoiceStatus.elevenLabsConfigured && serverVoiceStatus.ttsProvider !== 'browser' && !lastServerStatus?.workerMode && navigator.onLine !== false);
