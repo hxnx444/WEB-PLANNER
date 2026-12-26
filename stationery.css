@@ -6054,5 +6054,154 @@ body {
   border-color: var(--rose-border);
   color: var(--deep-rose);
 }
+.friday-code-btns {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.friday-code-run {
+  border: 1px solid var(--rose-border);
+  background: var(--pink3);
+  color: var(--deep-rose);
+  border-radius: 8px;
+  padding: 2px 9px;
+  min-height: 28px;
+  font-size: 11px;
+  font-weight: 600;
+}
+.friday-code-run:hover {
+  background: var(--pink2);
+}
+.friday-sandbox-out {
+  border-top: 1px dashed var(--line);
+  padding: 8px 10px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11.5px;
+  white-space: pre-wrap;
+  background: #fdf7fa;
+  color: var(--ink-soft);
+}
+.friday-sandbox-out.is-ok {
+  border-left: 3px solid #2e8b57;
+}
+.friday-sandbox-out.is-err {
+  border-left: 3px solid #c2415c;
+  color: #8f1d38;
+  background: #fff4f6;
+}
+.friday-sql-meta {
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+  margin-bottom: 5px;
+}
+.friday-sql-scroll {
+  overflow-x: auto;
+}
+.friday-sql-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 11px;
+}
+.friday-sql-table th,
+.friday-sql-table td {
+  border: 1px solid var(--line);
+  padding: 4px 7px;
+  text-align: left;
+  white-space: nowrap;
+}
+.friday-sql-table th {
+  background: var(--pink3);
+  color: var(--deep-rose);
+}
+.friday-widget {
+  margin: 8px 0;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fffdfd;
+  overflow: hidden;
+}
+.friday-diff-body {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11.5px;
+  overflow-x: auto;
+  padding: 4px 0;
+}
+.friday-diff-line {
+  padding: 1px 10px;
+  white-space: pre;
+}
+.friday-diff-line.diff-add {
+  background: #ecf9f1;
+  color: #165b33;
+}
+.friday-diff-line.diff-del {
+  background: #fff0f2;
+  color: #96223b;
+}
+.friday-diff-line.diff-hunk {
+  background: var(--lav-soft);
+  color: #5b3b8c;
+  font-weight: 600;
+}
+.friday-widget-timer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  background: linear-gradient(135deg, #fff5f9, #fffaf7);
+}
+.friday-timer-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.friday-timer-label {
+  font-size: 12px;
+  color: var(--muted);
+  font-weight: 600;
+}
+.friday-timer-clock {
+  font-size: 20px;
+  font-variant-numeric: tabular-nums;
+  color: var(--deep-rose);
+}
+.friday-timer-btns {
+  display: inline-flex;
+  gap: 6px;
+}
+.friday-sched-body {
+  display: flex;
+  flex-direction: column;
+}
+.friday-sched-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 11px;
+  border-top: 1px solid var(--line-soft);
+  font-size: 12.5px;
+}
+.friday-sched-row.is-conflict {
+  background: #fff1f4;
+  border-left: 3px solid #c2415c;
+}
+.friday-sched-time {
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  color: var(--deep-rose);
+  min-width: 56px;
+}
+.friday-sched-title {
+  flex: 1;
+  color: var(--ink);
+}
+.friday-sched-dur {
+  font-size: 11px;
+  color: var(--muted);
+}
+
 
 

@@ -149,6 +149,18 @@
     return [...merged.values()];
   }
 
+  function recordRichness(rec) {
+    if (!rec || typeof rec !== 'object') return 0;
+    let score = rec.done ? 2 : 0;
+    for (const [k, v] of Object.entries(rec)) {
+      if (k === 'id' || k === 'updatedAt' || k === '_deleted') continue;
+      if (typeof v === 'string') score += Math.min(200, v.trim().length);
+      else if (Array.isArray(v)) score += v.length * 4;
+      else if (v !== null && v !== undefined && v !== false) score += 2;
+    }
+    return score;
+  }
+
   function resolveCollectionSync(localItems, cloudItems, localTombstones = {}, remoteCollection = '') {
     const items = new Map(
       (Array.isArray(localItems) ? localItems : []).map(item => [item.id, cloneJson(item, 'local record')])
@@ -162,6 +174,7 @@
       })
     );
     const ids = new Set([...items.keys(), ...cloudById.keys()]);
+    const conflicts = [];
 
     for (const id of ids) {
       const key = `${prefix}${id}`;
@@ -175,22 +188,40 @@
       const newestLiveAt = Math.max(localUpdatedAt, cloudUpdatedAt);
 
       if (deletedAt && deletedAt >= newestLiveAt) {
+        if (local && cloudDeletedAt && localUpdatedAt > 0) {
+          conflicts.push({ id, collection: remoteCollection, resolution: 'cloud_delete_won', localUpdatedAt, cloudUpdatedAt: cloudDeletedAt });
+        }
         items.delete(id);
         tombstones[key] = deletedAt;
         continue;
       }
       if (localDeletedAt && cloudUpdatedAt > localDeletedAt) delete tombstones[key];
       if (cloudDeletedAt && localUpdatedAt > cloudDeletedAt) {
+        conflicts.push({ id, collection: remoteCollection, resolution: 'local_edit_revived', localUpdatedAt, cloudUpdatedAt: cloudDeletedAt });
         delete tombstones[key];
         continue;
       }
-      if (cloud && !cloud._deleted && (!local || cloudUpdatedAt > localUpdatedAt)) {
-        items.set(id, cloneJson(cloud, 'cloud record'));
+      if (cloud && !cloud._deleted) {
+        if (!local) {
+          items.set(id, cloneJson(cloud, 'cloud record'));
+        } else if (cloudUpdatedAt > localUpdatedAt) {
+          items.set(id, cloneJson(cloud, 'cloud record'));
+        } else if (cloudUpdatedAt === localUpdatedAt) {
+          // Deterministic tie-breaker when two offline devices share the exact same timestamp
+          const localScore = recordRichness(local);
+          const cloudScore = recordRichness(cloud);
+          if (cloudScore > localScore || (cloudScore === localScore && JSON.stringify(cloud) > JSON.stringify(local))) {
+            items.set(id, cloneJson(cloud, 'cloud record'));
+            conflicts.push({ id, collection: remoteCollection, resolution: 'tie_cloud_richer', localUpdatedAt, cloudUpdatedAt });
+          } else if (JSON.stringify(cloud) !== JSON.stringify(local)) {
+            conflicts.push({ id, collection: remoteCollection, resolution: 'tie_local_richer', localUpdatedAt, cloudUpdatedAt });
+          }
+        }
       }
       if (local && (!cloud || cloudUpdatedAt >= localUpdatedAt || (localUpdatedAt > localDeletedAt && localUpdatedAt > cloudDeletedAt))) delete tombstones[key];
     }
 
-    return { items: [...items.values()], tombstones };
+    return { items: [...items.values()], tombstones, conflicts, conflictCount: conflicts.length };
   }
 
   function safeExternalUrl(value) {

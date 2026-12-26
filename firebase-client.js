@@ -604,6 +604,13 @@ async function pullCloud() {
     checked += cloudRows.length;
     const resolved = window.DIARY75Core.resolveCollectionSync(localData[name], cloudRows, tombstones, remoteName(name));
     localData[name] = resolved.items;
+    if (resolved.conflictCount > 0) {
+      try {
+        window.dispatchEvent(new CustomEvent('diary75:sync-conflict', {
+          detail: { collection: colKey, count: resolved.conflictCount, resolutions: (resolved.conflicts || []).map(c => c.resolution).slice(0, 6) }
+        }));
+      } catch {}
+    }
     const prefix = `${colKey}:`;
     for (const key of Object.keys(tombstones)) if (key.startsWith(prefix)) delete tombstones[key];
     Object.assign(tombstones, resolved.tombstones);
@@ -1151,6 +1158,8 @@ function queueAutomaticSync(ev) {
         await pullCloud(); await pushCloud();
       }
       localStorage.removeItem(`diary75_sync_pending_${activeUid}`);
+      syncRetryAttempts = 0;
+      if (syncRetryTimer) { clearTimeout(syncRetryTimer); syncRetryTimer = null; }
       emitSyncTelemetry(true, syncStartedAt);
       status('Everything is up to date.');
     } catch (error) {
@@ -1159,6 +1168,16 @@ function queueAutomaticSync(ev) {
       if (runContinuity) pendingSyncNeedsContinuity = true;
       emitSyncTelemetry(false, syncStartedAt, error);
       status(`Sync is waiting: ${sanitizeSyncError(error)}`, true);
+      if (navigator.onLine !== false && syncRetryAttempts < 4 && !/permission-denied/i.test(String(error?.code || ''))) {
+        const delayMs = [4000, 12000, 30000, 60000][syncRetryAttempts++] || 60000;
+        if (syncRetryTimer) clearTimeout(syncRetryTimer);
+        syncRetryTimer = setTimeout(() => {
+          syncRetryTimer = null;
+          if (auth.currentUser && autoSyncEnabled() && navigator.onLine !== false && !syncInProgress) {
+            queueAutomaticSync();
+          }
+        }, delayMs);
+      }
     } finally {
       syncCycleCloudMaps = null;
       syncInProgress = false;
@@ -1169,6 +1188,8 @@ function queueAutomaticSync(ev) {
     }
   }, 1200);
 }
+let syncRetryAttempts = 0;
+let syncRetryTimer = null;
 $('autoSyncToggle')?.addEventListener('change', event => {
   if (!activeUid) { event.target.checked = false; return; }
   localStorage.setItem(autoSyncKey(activeUid), event.target.checked ? 'true' : 'false');

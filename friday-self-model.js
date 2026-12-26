@@ -28,6 +28,10 @@
     'ws_lifecycle',
     'tts_fallback',
     'sync_result',
+    'sync_conflict',
+    'stream_recovery',
+    'sse_trailing_flush',
+    'sandbox_run',
     'proposal_outcome',
     'user_correction',
     'memory_conflict',
@@ -333,22 +337,26 @@
           ? HEALTH_STATES.UNKNOWN
           : serverStatus?.elevenLabsConfigured
             ? (metrics.ttsFallbackCount >= 3 ? HEALTH_STATES.DEGRADED : HEALTH_STATES.HEALTHY)
-            : (isWorkerMode && serverStatus?.configured && serverStatus?.ttsProvider === 'browser')
-              ? HEALTH_STATES.HEALTHY
-              : serverStatus?.configured
-                ? HEALTH_STATES.DEGRADED
-                : HEALTH_STATES.NOT_CONFIGURED;
+            : (isWorkerMode && serverStatus?.configured && serverStatus?.ttsProvider === 'gemini')
+              ? (metrics.ttsFallbackCount >= 3 ? HEALTH_STATES.DEGRADED : HEALTH_STATES.HEALTHY)
+              : (isWorkerMode && serverStatus?.configured && serverStatus?.ttsProvider === 'browser')
+                ? HEALTH_STATES.HEALTHY
+                : serverStatus?.configured
+                  ? HEALTH_STATES.DEGRADED
+                  : HEALTH_STATES.NOT_CONFIGURED;
     const ttsDetail = apiOriginMissing
       ? missingOriginMsg
       : !backendChecked
         ? 'Voice engine not probed yet.'
         : serverStatus?.elevenLabsConfigured
           ? `ElevenLabs configured (${serverStatus.elevenLabsModel || 'studio UK voice'}).`
-          : (isWorkerMode && serverStatus?.configured && serverStatus?.ttsProvider === 'browser')
-            ? 'Browser Web Speech active (Cloudflare Worker zero-cost voice mode).'
-            : serverStatus?.configured
-              ? 'Using Gemini TTS fallback (ElevenLabs not configured).'
-              : 'Server TTS key not configured; browser speech only.';
+          : (isWorkerMode && serverStatus?.configured && serverStatus?.ttsProvider === 'gemini')
+            ? `Gemini Studio TTS active (${serverStatus.ttsVoice || 'Zephyr'}) via Cloudflare Worker.`
+            : (isWorkerMode && serverStatus?.configured && serverStatus?.ttsProvider === 'browser')
+              ? 'Browser Web Speech active (Cloudflare Worker zero-cost voice mode).'
+              : serverStatus?.configured
+                ? 'Using Gemini TTS fallback (ElevenLabs not configured).'
+                : 'Server TTS key not configured; browser speech only.';
 
     const authStatus = !syncState
       ? HEALTH_STATES.UNKNOWN

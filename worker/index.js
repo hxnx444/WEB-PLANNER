@@ -2,6 +2,7 @@ const cors = (origin) => ({
   'Access-Control-Allow-Origin': origin,
   'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
   'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+  'Access-Control-Expose-Headers': 'X-Friday-TTS-Provider, X-Friday-TTS-Fallback',
   Vary: 'Origin',
 });
 
@@ -163,6 +164,68 @@ function buildPromptContext(body) {
   return { message, systemBase, userPrompt };
 }
 
+function isPrivateOrUnsafeHostname(hostname) {
+  const h = String(hostname || '').trim().toLowerCase().replace(/^\[|\]$/g, '');
+  if (!h) return true;
+  if (h === 'localhost' || h === '::1' || h === '0.0.0.0' || h.endsWith('.localhost') || h.endsWith('.local') || h.endsWith('.internal')) return true;
+  if (/^127\./.test(h) || /^10\./.test(h) || /^192\.168\./.test(h) || /^169\.254\./.test(h) || /^0\./.test(h)) return true;
+  const m172 = h.match(/^172\.(\d{1,3})\./);
+  if (m172 && Number(m172[1]) >= 16 && Number(m172[1]) <= 31) return true;
+  if (/^100\.(6[4-9]|[7-9]\d|1[0-1]\d|12[0-7])\./.test(h)) return true;
+  if (/^(fc|fd|fe80):/i.test(h)) return true;
+  if (/^::ffff:/i.test(h)) return true;
+  return false;
+}
+
+function validateSafeConnectorUrl(rawUrl) {
+  if (typeof rawUrl !== 'string' || !rawUrl.trim()) return '';
+  try {
+    const u = new URL(rawUrl.trim());
+    if (u.protocol !== 'https:' || u.username || u.password) return '';
+    if (isPrivateOrUnsafeHostname(u.hostname)) return '';
+    return u.href;
+  } catch {
+    return '';
+  }
+}
+
+function pcmBase64ToWavBase64(pcmBase64, sampleRate = 24000, channels = 1, bitsPerSample = 16) {
+  const raw = atob(String(pcmBase64 || '').replace(/\s+/g, ''));
+  const pcmLen = raw.length;
+  const out = new Uint8Array(44 + pcmLen);
+  const view = new DataView(out.buffer);
+  const writeStr = (off, s) => { for (let i = 0; i < s.length; i++) out[off + i] = s.charCodeAt(i); };
+  const byteRate = sampleRate * channels * (bitsPerSample / 8);
+  const blockAlign = channels * (bitsPerSample / 8);
+  writeStr(0, 'RIFF');
+  view.setUint32(4, 36 + pcmLen, true);
+  writeStr(8, 'WAVE');
+  writeStr(12, 'fmt ');
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, channels, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, byteRate, true);
+  view.setUint16(32, blockAlign, true);
+  view.setUint16(34, bitsPerSample, true);
+  writeStr(36, 'data');
+  view.setUint32(40, pcmLen, true);
+  for (let i = 0; i < pcmLen; i++) out[44 + i] = raw.charCodeAt(i);
+  let bin = '';
+  const chunk = 0x8000;
+  for (let i = 0; i < out.length; i += chunk) {
+    bin += String.fromCharCode(...out.subarray(i, i + chunk));
+  }
+  return btoa(bin);
+}
+
+const WORKER_TTS_STYLES = {
+  balanced: 'Speak naturally with a calm, composed, articulate British feminine voice—warm, confident, and conversational, never robotic or rushed.',
+  coach: 'Speak crisply with quiet British confidence, clear articulation, and encouraging focus.',
+  gentle: 'Speak softly and warmly in a gentle British feminine tone—reassuring, unhurried, and soothing.',
+  direct: 'Speak cleanly and briskly in a composed, deadpan British feminine tone with zero fluff.',
+};
+
 function shouldUseStructuredActionMode(message) {
   return /\b(add|create|schedule|book|plan|put|set|move|reschedule|shift|update|edit|change|complete|finish|mark|check off|done|delete|remove|cancel|log|water|sleep|cycle|habit|alarm|remind|syllabus|extract|quiz me|flashcard|study deck|focus sprint|pomodoro|timetable|workout|journal)\b/i.test(message) ||
     /\bremember (?:that|i|my)\b/i.test(message);
@@ -194,12 +257,17 @@ export default {
 
     const headers = origin ? cors(origin) : { Vary: 'Origin' };
     const modelName = (env.GEMINI_MODEL || 'gemini-3.5-flash-lite').trim();
+    const ttsModelName = (env.GEMINI_TTS_MODEL || 'gemini-3.8-flash-lite-tts').trim();
+    const ttsFallbackModel = 'gemini-3.8-flash-tts';
+    const ttsVoice = (env.GEMINI_TTS_VOICE || 'Zephyr').trim();
     const secretsReady = Boolean(env.GEMINI_API_KEY && env.FIREBASE_WEB_API_KEY);
     const ownerAllowList = String(env.FRIDAY_OWNER_EMAIL || '')
       .split(',')
       .map((e) => e.trim().toLowerCase())
       .filter(Boolean);
     const ownerLocked = ownerAllowList.length > 0;
+    const ttsReady = Boolean(env.GEMINI_API_KEY && ownerLocked);
+    const connectorsReady = Boolean(secretsReady && ownerLocked);
 
     if (request.method === 'GET' && pathname === '/api/health') {
       return json({ ok: true, workerMode: true, mode: 'worker', timestamp: new Date().toISOString() }, 200, headers);
@@ -213,12 +281,14 @@ export default {
         streamingReady: Boolean(env.GEMINI_API_KEY && ownerLocked),
         liveVoiceReady: false,
         elevenLabsConfigured: false,
-        ttsProvider: 'browser',
-        ttsReady: false,
+        ttsProvider: ttsReady ? 'gemini' : 'browser',
+        ttsModel: ttsReady ? ttsModelName : null,
+        ttsVoice: ttsReady ? ttsVoice : null,
+        ttsReady,
         embeddingsReady: false,
         transcribeReady: false,
         searchReady: false,
-        connectorsReady: false,
+        connectorsReady,
         analyzeFileReady: false,
         model: modelName,
         activeChatModel: modelName,
@@ -231,7 +301,9 @@ export default {
     }
 
     const isStreamRoute = pathname === '/api/friday/stream';
-    if (!['/', '/api/friday', '/api/friday/stream'].includes(pathname)) {
+    const isSpeakRoute = pathname === '/api/friday/speak';
+    const isConnectorRoute = pathname === '/api/friday/connector/run';
+    if (!['/', '/api/friday', '/api/friday/stream', '/api/friday/speak', '/api/friday/connector/run'].includes(pathname)) {
       return json({ error: 'Unsupported Worker route.', errorCode: 'malformed_response', retryable: false }, 404, headers);
     }
 
@@ -265,7 +337,7 @@ export default {
     }
 
     const message = typeof body.message === 'string' ? body.message.trim() : '';
-    if (!message || message.length > 4000) {
+    if (!isSpeakRoute && !isConnectorRoute && (!message || message.length > 4000)) {
       return json({ error: 'Message must be 1 to 4000 characters.', errorCode: 'malformed_response', retryable: false }, 400, headers);
     }
 
@@ -302,6 +374,130 @@ export default {
       return json({ error: rate.error, errorCode: rate.errorCode, retryable: Boolean(rate.retryable) }, rate.status, headers);
     }
 
+    if (isSpeakRoute) {
+      const cleanText = String(body.text || '')
+        .replace(/```[\s\S]*?```/g, ' ')
+        .replace(/[*_`#>]/g, '')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .slice(0, 1200);
+      if (!cleanText) {
+        return json({ error: 'Nothing to speak.', errorCode: 'malformed_response', retryable: false }, 400, headers);
+      }
+      const modeKey = ['balanced', 'coach', 'gentle', 'direct'].includes(body.decisionMode) ? body.decisionMode : 'balanced';
+      const hasArabic = /[\u0600-\u06FF]/.test(cleanText);
+      const speechLang = hasArabic ? 'ar-EG' : 'en-GB';
+      const callInteractionsTts = async (mName) => {
+        const ttsRes = await fetchWithTimeout(
+          `https://generativelanguage.googleapis.com/v1beta/interactions?key=${encodeURIComponent(env.GEMINI_API_KEY)}`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              model: mName,
+              input: [{ type: 'text', text: cleanText, annotations: [{ type: 'speech_metadata', style: WORKER_TTS_STYLES[modeKey] }] }],
+              response_format: { type: 'audio' },
+              generation_config: {
+                speech_config: [{ language: speechLang, voice: ttsVoice }],
+              },
+              store: false,
+            }),
+          },
+          18000
+        );
+        if (!ttsRes.ok) {
+          throw Object.assign(new Error(`Gemini TTS failed (${ttsRes.status}).`), { status: ttsRes.status });
+        }
+        const ttsData = await ttsRes.json();
+        const stepAudio = Array.isArray(ttsData?.steps)
+          ? ttsData.steps
+              .filter((s) => s && s.type === 'model_output' && Array.isArray(s.content))
+              .flatMap((s) => s.content.filter((c) => c && c.type === 'audio' && typeof c.data === 'string'))
+              .pop()
+          : null;
+        const audioObj = ttsData?.output_audio?.data ? ttsData.output_audio : stepAudio;
+        return {
+          rawB64: audioObj?.data || '',
+          rawMime: String(audioObj?.mime_type || 'audio/wav'),
+          modelUsed: mName,
+        };
+      };
+      try {
+        let out;
+        try {
+          out = await callInteractionsTts(ttsModelName);
+        } catch (firstErr) {
+          if (ttsFallbackModel !== ttsModelName && firstErr?.status !== 403 && firstErr?.status !== 429) {
+            out = await callInteractionsTts(ttsFallbackModel);
+          } else {
+            throw firstErr;
+          }
+        }
+        if (!out.rawB64) {
+          return json({ error: 'Gemini TTS returned no audio data.', errorCode: 'malformed_response', provider: 'none', retryable: true }, 502, headers);
+        }
+        const isRawPcm = /pcm|l16/i.test(out.rawMime);
+        const rateMatch = out.rawMime.match(/rate=(\d{4,6})/i);
+        const sampleRate = rateMatch ? Number(rateMatch[1]) : 24000;
+        const audioBase64 = isRawPcm ? pcmBase64ToWavBase64(out.rawB64, sampleRate, 1, 16) : out.rawB64;
+        const mimeType = isRawPcm ? 'audio/wav' : out.rawMime;
+        return json({
+          audioBase64,
+          mimeType,
+          provider: 'gemini',
+          voice: ttsVoice,
+          model: out.modelUsed,
+          fallbackReason: 'elevenlabs_not_configured',
+        }, 200, { ...headers, 'X-Friday-TTS-Provider': 'gemini', 'X-Friday-TTS-Fallback': 'elevenlabs_not_configured' });
+      } catch (e) {
+        const st = Number(e?.status) || 502;
+        const code = st === 429 ? 'rate_limit' : st === 403 ? 'missing_key' : 'server_unavailable';
+        return json({ error: e?.message || 'Voice synthesis failed.', errorCode: code, provider: 'none', retryable: st === 429 || st >= 500 }, st, headers);
+      }
+    }
+
+    if (isConnectorRoute) {
+      const targetUrl = validateSafeConnectorUrl(body.url);
+      if (!targetUrl) {
+        return json({ ok: false, error: 'Only public https:// endpoints are permitted.', errorCode: 'invalid_url', retryable: false }, 400, headers);
+      }
+      const method = String(body.method || 'POST').toUpperCase() === 'GET' ? 'GET' : 'POST';
+      const safeHeaders = { Accept: 'application/json, text/plain;q=0.9' };
+      const inHeaders = body.headers && typeof body.headers === 'object' ? body.headers : {};
+      if (typeof inHeaders.Authorization === 'string' && inHeaders.Authorization.trim()) {
+        safeHeaders.Authorization = inHeaders.Authorization.trim().slice(0, 500);
+      }
+      let reqBody = undefined;
+      if (method === 'POST') {
+        safeHeaders['Content-Type'] = 'application/json';
+        reqBody = JSON.stringify(body.payload && typeof body.payload === 'object' ? body.payload : {}).slice(0, 16000);
+      }
+      const startedAt = Date.now();
+      try {
+        const outRes = await fetchWithTimeout(targetUrl, {
+          method,
+          headers: safeHeaders,
+          body: reqBody,
+          redirect: 'manual',
+        }, 10000);
+        const latencyMs = Date.now() - startedAt;
+        if (outRes.status >= 300 && outRes.status < 400) {
+          return json({ ok: false, status: outRes.status, latencyMs, error: 'Redirects are blocked on custom connectors for security.' }, 400, headers);
+        }
+        const previewRaw = await outRes.text().catch(() => '');
+        const preview = redactSecrets(previewRaw.slice(0, 2000));
+        return json({
+          ok: outRes.ok,
+          status: outRes.status,
+          latencyMs,
+          preview,
+          ...(outRes.ok ? {} : { error: `Upstream returned HTTP ${outRes.status}` }),
+        }, outRes.ok ? 200 : 502, headers);
+      } catch (e) {
+        return json({ ok: false, status: 0, latencyMs: Date.now() - startedAt, error: redactSecrets(e?.message || 'Connector request failed.') }, 502, headers);
+      }
+    }
+
     const { systemBase, userPrompt } = buildPromptContext(body);
     const geminiBase = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelName)}`;
 
@@ -331,8 +527,27 @@ export default {
         const encoder = new TextEncoder();
         const decoder = new TextDecoder();
         const reader = upstream.body.getReader();
+        const MAX_SSE_BUFFER_BYTES = 262144;
         let buffer = '';
         let fullReply = '';
+
+        const processSseLine = (line, controller) => {
+          const trimmed = line.trim();
+          if (!trimmed.startsWith('data:')) return false;
+          const raw = trimmed.slice(5).trim();
+          if (!raw || raw === '[DONE]') return false;
+          try {
+            const chunk = JSON.parse(raw);
+            const delta = chunk.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('') || '';
+            if (delta) {
+              const safeDelta = delta.slice(0, 8192);
+              fullReply += safeDelta;
+              controller.enqueue(encoder.encode(`data: ${JSON.stringify({ text: safeDelta })}\n\n`));
+              return true;
+            }
+          } catch {}
+          return false;
+        };
 
         const sseStream = new ReadableStream({
           async pull(controller) {
@@ -340,6 +555,11 @@ export default {
               while (true) {
                 const { done, value } = await reader.read();
                 if (done) {
+                  // Flush any trailing line left without a newline terminator
+                  if (buffer.trim()) {
+                    processSseLine(buffer, controller);
+                    buffer = '';
+                  }
                   const finalText = fullReply.trim();
                   if (!finalText) {
                     controller.enqueue(encoder.encode(`event: error\ndata: ${JSON.stringify({ error: 'Stream ended without reply.', errorCode: 'malformed_response', retryable: true })}\n\n`));
@@ -350,23 +570,17 @@ export default {
                   return;
                 }
                 buffer += decoder.decode(value, { stream: true });
+                if (buffer.length > MAX_SSE_BUFFER_BYTES) {
+                  controller.enqueue(encoder.encode(`event: error\ndata: ${JSON.stringify({ error: 'Stream buffer exceeded safe limit.', errorCode: 'malformed_response', retryable: true })}\n\n`));
+                  try { reader.cancel(); } catch {}
+                  controller.close();
+                  return;
+                }
                 const lines = buffer.split('\n');
                 buffer = lines.pop() || '';
                 let emitted = false;
                 for (const line of lines) {
-                  const trimmed = line.trim();
-                  if (!trimmed.startsWith('data:')) continue;
-                  const raw = trimmed.slice(5).trim();
-                  if (!raw || raw === '[DONE]') continue;
-                  try {
-                    const chunk = JSON.parse(raw);
-                    const delta = chunk.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('') || '';
-                    if (delta) {
-                      fullReply += delta;
-                      controller.enqueue(encoder.encode(`data: ${JSON.stringify({ text: delta })}\n\n`));
-                      emitted = true;
-                    }
-                  } catch {}
+                  if (processSseLine(line, controller)) emitted = true;
                 }
                 if (emitted) return;
               }

@@ -436,6 +436,117 @@
       });
   }
 
+  function buildContextualIndex(docs = []) {
+    const inverted = new Map();
+    const docFreq = new Map();
+    const entries = [];
+    for (let i = 0; i < docs.length; i++) {
+      const d = docs[i];
+      if (!d || typeof d.text !== 'string') continue;
+      const tokens = tokenize(d.text);
+      const entry = {
+        id: d.id || `doc_${i}`,
+        kind: d.kind || 'note',
+        text: d.text,
+        updatedAt: Number(d.updatedAt || 0),
+        tokens,
+        vec: Array.isArray(d.vec) ? d.vec : localSemanticVector(d.text),
+      };
+      const idx = entries.length;
+      entries.push(entry);
+      const seen = new Set(tokens);
+      for (const tok of seen) {
+        docFreq.set(tok, (docFreq.get(tok) || 0) + 1);
+        if (!inverted.has(tok)) inverted.set(tok, []);
+        inverted.get(tok).push(idx);
+      }
+    }
+    const N = Math.max(1, entries.length);
+    return {
+      size: entries.length,
+      search(query, limit = 6) {
+        const qTokens = tokenize(query);
+        const qConcepts = expandSemanticTokens(qTokens);
+        const qVec = localSemanticVector(query);
+        const candidates = new Set();
+        for (const tok of [...qTokens, ...qConcepts]) {
+          const hits = inverted.get(tok);
+          if (hits) for (const idx of hits) candidates.add(idx);
+        }
+        // Always include top recent docs so semantic vector match works even with 0 exact token hits
+        if (candidates.size < Math.min(entries.length, 24)) {
+          entries.forEach((_, idx) => candidates.add(idx));
+        }
+        const results = [];
+        for (const idx of candidates) {
+          const e = entries[idx];
+          const tokSet = new Set(e.tokens);
+          let idfScore = 0;
+          for (const qt of qTokens) {
+            if (tokSet.has(qt)) {
+              const df = docFreq.get(qt) || 1;
+              idfScore += Math.log(1 + (N - df + 0.5) / (df + 0.5)) * 1.4;
+            }
+          }
+          for (const qc of qConcepts) {
+            if (tokSet.has(qc)) idfScore += 0.55;
+          }
+          const sim = cosineSimilarity(qVec, e.vec) * 4.2;
+          const total = idfScore + sim;
+          if (total > 0.45) {
+            results.push({ id: e.id, kind: e.kind, text: e.text, score: Math.round(total * 100) / 100 });
+          }
+        }
+        return results.sort((a, b) => b.score - a.score).slice(0, Math.max(1, limit));
+      },
+    };
+  }
+
+  function extractWorkflowPatterns(data = {}, today = '') {
+    const patterns = [];
+    const tKey = typeof today === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(today) ? today : new Date().toISOString().slice(0, 10);
+    const refMs = Date.parse(`${tKey}T12:00:00Z`) || Date.now();
+    const dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+    const completedTasks = (Array.isArray(data.tasks) ? data.tasks : []).filter(t => t && t.done && t.date);
+    if (completedTasks.length >= 4) {
+      const weekdayCounts = new Array(7).fill(0);
+      const recent28 = completedTasks.filter(t => {
+        const ms = Date.parse(`${t.date}T12:00:00Z`);
+        return Number.isFinite(ms) && (refMs - ms) >= 0 && (refMs - ms) <= 28 * 86_400_000;
+      });
+      for (const t of recent28) {
+        const d = new Date(`${t.date}T12:00:00Z`);
+        if (Number.isFinite(d.getTime())) weekdayCounts[d.getUTCDay()] += 1;
+      }
+      const maxDayCount = Math.max(...weekdayCounts);
+      if (maxDayCount >= 2) {
+        const peakDay = dayNames[weekdayCounts.indexOf(maxDayCount)];
+        patterns.push(`Peak completion day (last 4 weeks): ${peakDay} (${maxDayCount} completed tasks).`);
+      }
+    }
+    const openAssess = (Array.isArray(data.assessments) ? data.assessments : []).filter(a => a && !a.done && a.subject);
+    if (openAssess.length >= 2) {
+      const bySubject = {};
+      for (const a of openAssess) {
+        const s = String(a.subject).trim();
+        bySubject[s] = (bySubject[s] || 0) + 1;
+      }
+      const topSubj = Object.entries(bySubject).sort((a, b) => b[1] - a[1])[0];
+      if (topSubj && topSubj[1] >= 2) {
+        patterns.push(`Heaviest open assessment cluster: ${topSubj[0]} (${topSubj[1]} pending items).`);
+      }
+    }
+    const workouts28 = (Array.isArray(data.workouts) ? data.workouts : []).filter(w => {
+      if (!w || !w.date) return false;
+      const ms = Date.parse(`${w.date}T12:00:00Z`);
+      return Number.isFinite(ms) && (refMs - ms) >= 0 && (refMs - ms) <= 28 * 86_400_000;
+    });
+    if (workouts28.length >= 3) {
+      patterns.push(`Movement cadence: ${(workouts28.length / 4).toFixed(1)} workouts/week over the last 4 weeks.`);
+    }
+    return patterns.slice(0, 4);
+  }
+
   const api = {
     MEMORY_LAYERS,
     MAX_MEMORIES,
@@ -451,6 +562,8 @@
     extractEpisodicDigest,
     buildOpenLoops,
     summarizeThreads,
+    buildContextualIndex,
+    extractWorkflowPatterns,
     tokenOverlap,
   };
 

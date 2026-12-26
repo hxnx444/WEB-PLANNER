@@ -226,7 +226,9 @@ test("Reliability 5: Cloudflare Worker handles health, status, owner lock, SSE s
     assert.equal(st.configured, true);
     assert.equal(st.streamingReady, true);
     assert.equal(st.liveVoiceReady, false);
-    assert.equal(st.ttsProvider, "browser");
+    assert.equal(st.ttsProvider, "gemini");
+    assert.equal(st.ttsReady, true);
+    assert.equal(st.connectorsReady, true);
 
     // 2. Origin rejection
     const badOriginRes = await worker.default.fetch(new Request("https://worker.example/api/friday/status", {

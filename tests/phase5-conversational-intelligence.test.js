@@ -120,7 +120,7 @@ test("Phase 5.3: Accurate operational claims and distinction between unavailable
   const workerSrc = read("worker/index.js");
 
   // Worker mode exposes clean status distinguishing unconfigured from failed
-  assert.match(workerSrc, /ttsProvider:\s*'browser'/);
+  assert.match(workerSrc, /ttsProvider:\s*ttsReady\s*\?\s*'gemini'\s*:\s*'browser'/);
   assert.match(workerSrc, /liveVoiceReady:\s*false/);
   assert.match(workerSrc, /workerMode:\s*true/);
 

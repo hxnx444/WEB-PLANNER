@@ -27,7 +27,7 @@ const isWorkerVoiceTurnMode = () => Boolean(isWorkerBackend() || lastServerStatu
 const isWorkerRouteUnsupported = (feature) => {
   if (!lastServerStatus) return false;
   if (feature === 'search') return Boolean(isWorkerBackend() || lastServerStatus.searchReady === false);
-  if (feature === 'connectors') return Boolean(isWorkerBackend() || lastServerStatus.connectorsReady === false);
+  if (feature === 'connectors') return lastServerStatus.connectorsReady === true ? false : Boolean(isWorkerBackend() || lastServerStatus.connectorsReady === false);
   if (feature === 'transcribe') return Boolean(isWorkerBackend() || lastServerStatus.transcribeReady === false);
   if (feature === 'analyzeFile') return Boolean(isWorkerBackend() || lastServerStatus.analyzeFileReady === false);
   if (feature === 'liveVoice') return Boolean(isWorkerBackend() || lastServerStatus.liveVoiceReady === false);
@@ -313,6 +313,15 @@ window.addEventListener('diary75:sync-telemetry', (ev) => {
     errorCode: d.errorCode || '',
   });
   if (typeof updateFridayStatus === 'function') updateFridayStatus();
+});
+window.addEventListener('diary75:sync-conflict', (ev) => {
+  const d = ev?.detail || {};
+  logTelemetryEvent({
+    type: 'sync_conflict',
+    collection: String(d.collection || '').slice(0, 32),
+    count: Number(d.count) || 0,
+    resolutions: Array.isArray(d.resolutions) ? d.resolutions.slice(0, 6).join(',') : '',
+  });
 });
 window.addEventListener('diary75:sync-state-changed', () => {
   if (typeof updateFridayStatus === 'function') updateFridayStatus();
@@ -1423,6 +1432,8 @@ let lastTtsProvider = '';
 let lastTtsFallback = '';
 let browserFallbackToastShown = false;
 
+let workerTtsUnsupportedUntil = 0;
+
 function updateVoiceProviderStatus(provider = '', fallbackReason = '') {
   if (provider && lastTtsProvider && lastTtsProvider !== provider && fallbackReason && fallbackReason !== 'worker_browser_voice') {
     logTelemetryEvent({ type: 'tts_fallback', from: lastTtsProvider, to: provider, reason: fallbackReason });
@@ -1436,17 +1447,22 @@ function updateVoiceProviderStatus(provider = '', fallbackReason = '') {
   if (active === 'elevenlabs') {
     text = `ElevenLabs British voice active (${serverVoiceStatus.elevenLabsModel || 'eleven_flash_v2_5'})`;
   } else if (active === 'gemini') {
-    text = lastTtsFallback === 'elevenlabs_not_configured' || !serverVoiceStatus.elevenLabsConfigured
-      ? 'Gemini TTS (Zephyr British style) · ElevenLabs not configured yet'
-      : `Gemini TTS fallback (${lastTtsFallback || 'ElevenLabs unavailable'})`;
+    const voiceLabel = serverVoiceStatus.ttsVoice || 'Zephyr';
+    text = lastServerStatus?.workerMode
+      ? `Gemini Studio TTS (${voiceLabel} British voice) via Cloudflare Worker`
+      : (lastTtsFallback === 'elevenlabs_not_configured' || !serverVoiceStatus.elevenLabsConfigured
+        ? `Gemini TTS (${voiceLabel} British style) · ElevenLabs not configured yet`
+        : `Gemini TTS fallback (${lastTtsFallback || 'ElevenLabs unavailable'})`);
   } else if (active === 'browser') {
-    text = lastServerStatus?.workerMode || lastTtsFallback === 'worker_browser_voice'
-      ? 'Browser British speech active (zero-cost Worker voice)'
-      : `Browser speech fallback (${lastTtsFallback || 'studio TTS unavailable'})`;
+    text = lastTtsFallback === 'worker_tts_redeploy_needed'
+      ? 'Browser British voice active · redeploy Cloudflare Worker to enable Gemini Zephyr studio voice on GitHub Pages'
+      : (lastServerStatus?.workerMode || lastTtsFallback === 'worker_browser_voice'
+        ? 'Browser British speech active (redeploy Worker for Gemini studio voice)'
+        : `Browser speech fallback (${lastTtsFallback || 'studio TTS unavailable'})`);
   } else if (serverVoiceStatus.elevenLabsConfigured) {
     text = `ElevenLabs British voice ready (${serverVoiceStatus.elevenLabsModel || 'eleven_flash_v2_5'})`;
   } else if (builtInAiReady) {
-    text = 'Gemini TTS ready (Zephyr) · add ElevenLabs credentials on the server for studio UK voice';
+    text = `Gemini TTS ready (${serverVoiceStatus.ttsVoice || 'Zephyr'}) · add ElevenLabs credentials on the server for studio UK voice`;
   }
   el.textContent = text;
 }
@@ -1497,6 +1513,8 @@ async function probeBuiltInAi() {
       builtInAiReady = Boolean(s?.configured);
       serverVoiceStatus = {
         ttsProvider: s?.ttsProvider || (s?.elevenLabsConfigured ? 'elevenlabs' : (s?.configured ? 'gemini' : 'browser')),
+        ttsReady: Boolean(s?.ttsReady || s?.elevenLabsConfigured || (!s?.workerMode && s?.configured)),
+        ttsVoice: s?.ttsVoice || 'Zephyr',
         elevenLabsConfigured: Boolean(s?.elevenLabsConfigured),
         elevenLabsModel: s?.elevenLabsModel || null,
         fallbackModel: s?.fallbackModel || 'gemini-3.5-flash-lite'
@@ -1585,6 +1603,143 @@ function escapeText(value = '') {
   return String(value).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 
+function runSandboxedJs(code) {
+  return new Promise((resolve) => {
+    if (typeof document === 'undefined' || !document.body) {
+      resolve({ ok: false, output: 'Sandbox iframe unavailable in this environment.', ms: 0 });
+      return;
+    }
+    const started = performance.now();
+    const token = `sb_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+    const iframe = document.createElement('iframe');
+    iframe.setAttribute('sandbox', 'allow-scripts');
+    iframe.style.cssText = 'display:none;width:0;height:0;border:0;';
+    let settled = false;
+    const cleanup = () => {
+      window.removeEventListener('message', onMsg);
+      clearTimeout(timer);
+      try { iframe.remove(); } catch {}
+    };
+    const finish = (ok, output) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      resolve({ ok, output, ms: Math.max(0, Math.round(performance.now() - started)) });
+    };
+    const onMsg = (ev) => {
+      const d = ev?.data;
+      if (!d || d.token !== token) return;
+      finish(Boolean(d.ok), String(d.output || '').slice(0, 4000));
+    };
+    window.addEventListener('message', onMsg);
+    const timer = setTimeout(() => finish(false, 'Execution timed out after 1500ms (infinite loop guard).'), 1500);
+    const safeUserCode = JSON.stringify(String(code || ''));
+    iframe.srcdoc = `<!doctype html><script>
+      (function(){
+        const TOKEN = ${JSON.stringify(token)};
+        const logs = [];
+        const fmt = v => { try { return typeof v === 'string' ? v : JSON.stringify(v); } catch { return String(v); } };
+        const fakeConsole = {
+          log: (...a) => logs.push(a.map(fmt).join(' ')),
+          warn: (...a) => logs.push('[warn] ' + a.map(fmt).join(' ')),
+          error: (...a) => logs.push('[error] ' + a.map(fmt).join(' '))
+        };
+        try {
+          const fn = new Function('console', ${safeUserCode});
+          const ret = fn(fakeConsole);
+          if (ret !== undefined) logs.push('→ ' + fmt(ret));
+          parent.postMessage({ token: TOKEN, ok: true, output: logs.join('\\n') || '(ran cleanly — no output)' }, '*');
+        } catch (err) {
+          parent.postMessage({ token: TOKEN, ok: false, output: (logs.length ? logs.join('\\n') + '\\n' : '') + (err && err.message ? err.message : String(err)) }, '*');
+        }
+      })();
+    <\/script>`;
+    document.body.appendChild(iframe);
+  });
+}
+
+function runLocalSqlQuery(sql) {
+  const clean = String(sql || '').trim().replace(/;+\s*$/, '');
+  const m = clean.match(/^SELECT\s+([\s\S]+?)\s+FROM\s+([a-zA-Z_][a-zA-Z0-9_]*)(?:\s+WHERE\s+([\s\S]+?))?(?:\s+ORDER\s+BY\s+([a-zA-Z_][a-zA-Z0-9_]*)(?:\s+(ASC|DESC))?)?(?:\s+LIMIT\s+(\d+))?$/i);
+  if (!m) {
+    return { ok: false, error: 'Read-only sandbox supports SELECT <cols|COUNT(*)> FROM <tasks|events|assessments|goals|workouts|journal|resources> [WHERE ...] [ORDER BY ...] [LIMIT n].' };
+  }
+  const [, rawCols, rawTable, rawWhere, orderCol, orderDir, limitStr] = m;
+  const allowedTables = { tasks: 'tasks', events: 'events', assessments: 'assessments', goals: 'goals', workouts: 'workouts', journal: 'journal', journals: 'journal', resources: 'resources' };
+  const tableKey = allowedTables[rawTable.toLowerCase()];
+  if (!tableKey) {
+    return { ok: false, error: `Unknown table "${rawTable}". Available planner tables: tasks, events, assessments, goals, workouts, journal, resources.` };
+  }
+  const data = window.DIARY75?.getData?.() || {};
+  let rows = Array.isArray(data[tableKey]) ? data[tableKey].slice() : [];
+  if (rawWhere) {
+    const clauses = rawWhere.split(/\s+AND\s+/i);
+    rows = rows.filter(row => clauses.every(cl => {
+      const c = cl.trim();
+      const nullM = c.match(/^([a-zA-Z_][a-zA-Z0-9_]*)\s+IS\s+(NOT\s+)?NULL$/i);
+      if (nullM) {
+        const v = row[nullM[1]];
+        return nullM[2] ? (v !== null && v !== undefined && v !== '') : (v === null || v === undefined || v === '');
+      }
+      const opM = c.match(/^([a-zA-Z_][a-zA-Z0-9_]*)\s*(=|!=|<>|<=|>=|<|>|LIKE)\s*(?:'([^']*)'|"([^"]*)"|([^\s]+))$/i);
+      if (!opM) return true;
+      const [, col, opRaw, q1, q2, bare] = opM;
+      const rhsRaw = q1 ?? q2 ?? bare ?? '';
+      const lhs = row[col];
+      const op = opRaw.toUpperCase();
+      if (op === 'LIKE') {
+        const pat = rhsRaw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/%/g, '.*').replace(/_/g, '.');
+        return new RegExp(`^${pat}$`, 'i').test(String(lhs ?? ''));
+      }
+      const lBool = typeof lhs === 'boolean' ? String(lhs) : lhs;
+      const rBool = /^(true|false)$/i.test(rhsRaw) ? (rhsRaw.toLowerCase() === 'true') : rhsRaw;
+      const ln = Number(lhs);
+      const rn = Number(rhsRaw);
+      const cmpNum = Number.isFinite(ln) && Number.isFinite(rn) && rhsRaw !== '';
+      if (op === '=') return cmpNum ? ln === rn : String(lBool ?? '').toLowerCase() === String(rBool).toLowerCase();
+      if (op === '!=' || op === '<>') return cmpNum ? ln !== rn : String(lBool ?? '').toLowerCase() !== String(rBool).toLowerCase();
+      if (op === '<') return cmpNum ? ln < rn : String(lhs ?? '') < String(rhsRaw);
+      if (op === '>') return cmpNum ? ln > rn : String(lhs ?? '') > String(rhsRaw);
+      if (op === '<=') return cmpNum ? ln <= rn : String(lhs ?? '') <= String(rhsRaw);
+      if (op === '>=') return cmpNum ? ln >= rn : String(lhs ?? '') >= String(rhsRaw);
+      return true;
+    }));
+  }
+  const aggM = rawCols.trim().match(/^(COUNT|SUM|AVG|MIN|MAX)\(\s*(\*|[a-zA-Z_][a-zA-Z0-9_]*)\s*\)$/i);
+  if (aggM) {
+    const fn = aggM[1].toUpperCase();
+    const field = aggM[2];
+    const nums = field === '*' ? [] : rows.map(r => Number(r[field])).filter(Number.isFinite);
+    let val = 0;
+    if (fn === 'COUNT') val = field === '*' ? rows.length : rows.filter(r => r[field] !== undefined && r[field] !== null && r[field] !== '').length;
+    else if (fn === 'SUM') val = nums.reduce((a, b) => a + b, 0);
+    else if (fn === 'AVG') val = nums.length ? Math.round((nums.reduce((a, b) => a + b, 0) / nums.length) * 100) / 100 : 0;
+    else if (fn === 'MIN') val = nums.length ? Math.min(...nums) : null;
+    else if (fn === 'MAX') val = nums.length ? Math.max(...nums) : null;
+    return { ok: true, cols: [`${fn}(${field})`], rows: [[val]], total: 1 };
+  }
+  if (orderCol) {
+    const dir = String(orderDir || 'ASC').toUpperCase() === 'DESC' ? -1 : 1;
+    rows.sort((a, b) => String(a[orderCol] ?? '').localeCompare(String(b[orderCol] ?? ''), undefined, { numeric: true }) * dir);
+  }
+  const limit = Math.min(25, Math.max(1, Number(limitStr) || 12));
+  const sliced = rows.slice(0, limit);
+  const cols = rawCols.trim() === '*'
+    ? [...new Set(sliced.flatMap(r => Object.keys(r)).filter(k => k !== 'notes' && k !== 'body').slice(0, 6))]
+    : rawCols.split(',').map(c => c.trim().replace(/^"|"$/g, '')).filter(Boolean).slice(0, 8);
+  return {
+    ok: true,
+    cols: cols.length ? cols : ['id'],
+    rows: sliced.map(r => (cols.length ? cols : ['id']).map(c => {
+      const v = r[c];
+      if (v === null || v === undefined) return '';
+      if (typeof v === 'object') return JSON.stringify(v).slice(0, 80);
+      return String(v).slice(0, 80);
+    })),
+    total: rows.length,
+  };
+}
+
 function wireFridayCodeButtons(rootEl) {
   if (!rootEl || !rootEl.querySelectorAll) return;
   for (const btn of rootEl.querySelectorAll('.friday-code-copy')) {
@@ -1600,6 +1755,138 @@ function wireFridayCodeButtons(rootEl) {
       }).catch(() => {});
     });
   }
+  for (const btn of rootEl.querySelectorAll('.friday-code-run')) {
+    if (btn.dataset.wired) continue;
+    btn.dataset.wired = '1';
+    btn.addEventListener('click', async () => {
+      const wrap = btn.closest('.friday-code-wrap');
+      const codeEl = wrap?.querySelector('pre code');
+      const outEl = wrap?.querySelector('.friday-sandbox-out');
+      const lang = String(btn.dataset.lang || '').toLowerCase();
+      const rawCode = codeEl ? codeEl.textContent || '' : '';
+      if (!outEl || !rawCode.trim()) return;
+      outEl.hidden = false;
+      outEl.textContent = 'Running in sandbox…';
+      if (lang === 'js' || lang === 'javascript') {
+        const res = await runSandboxedJs(rawCode);
+        outEl.className = `friday-sandbox-out ${res.ok ? 'is-ok' : 'is-err'}`;
+        outEl.textContent = `${res.output}\n(${res.ms}ms · isolated iframe sandbox)`;
+        logTelemetryEvent({ type: 'sandbox_run', lang: 'js', ok: res.ok, ms: res.ms });
+      } else if (lang === 'sql') {
+        const res = runLocalSqlQuery(rawCode);
+        logTelemetryEvent({ type: 'sandbox_run', lang: 'sql', ok: res.ok });
+        if (!res.ok) {
+          outEl.className = 'friday-sandbox-out is-err';
+          outEl.textContent = res.error;
+        } else {
+          outEl.className = 'friday-sandbox-out is-ok';
+          const thead = `<thead><tr>${res.cols.map(c => `<th>${escapeText(c)}</th>`).join('')}</tr></thead>`;
+          const tbody = `<tbody>${res.rows.map(r => `<tr>${r.map(v => `<td>${escapeText(v)}</td>`).join('')}</tr>`).join('')}</tbody>`;
+          outEl.innerHTML = `<div class="friday-sql-meta">${res.total} matching row(s) (read-only planner snapshot)</div><div class="friday-sql-scroll"><table class="friday-sql-table">${thead}${tbody}</table></div>`;
+        }
+      } else if (lang === 'json') {
+        try {
+          const parsed = JSON.parse(rawCode);
+          outEl.className = 'friday-sandbox-out is-ok';
+          outEl.textContent = `Valid JSON (${Array.isArray(parsed) ? `${parsed.length} items` : `${Object.keys(parsed || {}).length} keys`})\n${JSON.stringify(parsed, null, 2).slice(0, 2000)}`;
+        } catch (err) {
+          outEl.className = 'friday-sandbox-out is-err';
+          outEl.textContent = `Invalid JSON: ${err?.message || 'parse error'}`;
+        }
+      }
+    });
+  }
+  for (const tw of rootEl.querySelectorAll('.friday-widget-timer')) {
+    if (tw.dataset.wired) continue;
+    tw.dataset.wired = '1';
+    const totalSec = Math.max(10, Math.min(10800, Number(tw.dataset.seconds) || 1500));
+    let left = totalSec;
+    let iv = null;
+    const display = tw.querySelector('.friday-timer-clock');
+    const startBtn = tw.querySelector('[data-timer="toggle"]');
+    const resetBtn = tw.querySelector('[data-timer="reset"]');
+    const fmtClock = (s) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+    const render = () => { if (display) display.textContent = fmtClock(left); };
+    render();
+    startBtn?.addEventListener('click', () => {
+      if (iv) {
+        clearInterval(iv); iv = null;
+        startBtn.textContent = 'Start';
+      } else {
+        if (left <= 0) left = totalSec;
+        startBtn.textContent = 'Pause';
+        iv = setInterval(() => {
+          left = Math.max(0, left - 1);
+          render();
+          if (left === 0) {
+            clearInterval(iv); iv = null;
+            startBtn.textContent = 'Start';
+            window.toast?.(`⏱ Timer complete: ${tw.dataset.label || 'Focus block'}`);
+          }
+        }, 1000);
+      }
+    });
+    resetBtn?.addEventListener('click', () => {
+      if (iv) { clearInterval(iv); iv = null; }
+      left = totalSec;
+      if (startBtn) startBtn.textContent = 'Start';
+      render();
+    });
+  }
+}
+
+function renderFridayDiffWidget(rawEscapedCode) {
+  const lines = String(rawEscapedCode || '').replace(/^\n+|\n+$/g, '').split('\n');
+  let adds = 0, dels = 0;
+  const rows = lines.map((line) => {
+    let cls = 'diff-ctx';
+    if (line.startsWith('+') && !line.startsWith('+++')) { cls = 'diff-add'; adds++; }
+    else if (line.startsWith('-') && !line.startsWith('---')) { cls = 'diff-del'; dels++; }
+    else if (line.startsWith('@@')) cls = 'diff-hunk';
+    return `<div class="friday-diff-line ${cls}">${line || '&nbsp;'}</div>`;
+  }).join('');
+  return `<div class="friday-widget friday-diff-wrap"><div class="friday-code-head"><span class="friday-code-lang">DIFF · +${adds} −${dels}</span></div><div class="friday-diff-body">${rows}</div></div>`;
+}
+
+function renderFridayTimerWidget(rawCode) {
+  const unesc = String(rawCode || '').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&').trim();
+  let minutes = 25;
+  let label = 'Focus block';
+  try {
+    if (unesc.startsWith('{')) {
+      const obj = JSON.parse(unesc);
+      if (Number(obj.minutes) > 0) minutes = Number(obj.minutes);
+      if (obj.label) label = String(obj.label).slice(0, 60);
+    } else {
+      const mm = unesc.match(/(\d{1,3})\s*(m|min|mins|minutes|s|sec)?/i);
+      if (mm) minutes = /^s/i.test(mm[2] || '') ? Math.max(10 / 60, Number(mm[1]) / 60) : Number(mm[1]);
+      const rest = unesc.replace(/^\d{1,3}\s*(m|min|mins|minutes|s|sec)?\s*[-–:]?\s*/i, '').trim();
+      if (rest) label = rest.slice(0, 60);
+    }
+  } catch {}
+  const seconds = Math.round(Math.max(10, Math.min(10800, minutes * 60)));
+  return `<div class="friday-widget friday-widget-timer" data-seconds="${seconds}" data-label="${escapeText(label)}">
+    <div class="friday-timer-info"><span class="friday-timer-label">${escapeText(label)}</span><strong class="friday-timer-clock">${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}</strong></div>
+    <div class="friday-timer-btns"><button type="button" class="btn small soft" data-timer="toggle">Start</button><button type="button" class="btn small ghost" data-timer="reset">Reset</button></div>
+  </div>`;
+}
+
+function renderFridayScheduleWidget(rawCode) {
+  const unesc = String(rawCode || '').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&').trim();
+  let items = [];
+  try {
+    const parsed = JSON.parse(unesc);
+    if (Array.isArray(parsed)) items = parsed.slice(0, 12);
+  } catch {}
+  if (!items.length) return null;
+  const rows = items.map((it) => {
+    const time = escapeText(String(it.time || it.start || '—').slice(0, 20));
+    const title = escapeText(String(it.title || it.label || 'Block').slice(0, 70));
+    const dur = it.duration ? `<span class="friday-sched-dur">${escapeText(String(it.duration).slice(0, 16))}</span>` : '';
+    const conflict = it.conflict ? ' is-conflict' : '';
+    return `<div class="friday-sched-row${conflict}"><span class="friday-sched-time">${time}</span><span class="friday-sched-title">${title}</span>${dur}</div>`;
+  }).join('');
+  return `<div class="friday-widget friday-sched-wrap"><div class="friday-code-head"><span class="friday-code-lang">SCHEDULE TIMELINE · ${items.length} block(s)</span></div><div class="friday-sched-body">${rows}</div></div>`;
 }
 
 function renderFridayMarkdown(raw = '') {
@@ -1609,8 +1896,28 @@ function renderFridayMarkdown(raw = '') {
   let text = esc.replace(/```([a-zA-Z0-9_+#.-]*)\n?([\s\S]*?)```/g, (_, lang, code) => {
     const idx = codeBlocks.length;
     const cleanLang = (lang || '').trim().slice(0, 24) || 'code';
+    const lowerLang = cleanLang.toLowerCase();
+    if (lowerLang === 'diff') {
+      codeBlocks.push(renderFridayDiffWidget(code));
+      return `\u0000CODE${idx}\u0000`;
+    }
+    if (lowerLang === 'timer') {
+      codeBlocks.push(renderFridayTimerWidget(code));
+      return `\u0000CODE${idx}\u0000`;
+    }
+    if (lowerLang === 'schedule') {
+      const schedHtml = renderFridayScheduleWidget(code);
+      if (schedHtml) {
+        codeBlocks.push(schedHtml);
+        return `\u0000CODE${idx}\u0000`;
+      }
+    }
+    const runnable = ['js', 'javascript', 'sql', 'json'].includes(lowerLang);
+    const runBtn = runnable
+      ? `<button type="button" class="friday-code-run" data-lang="${escapeText(lowerLang)}">▶ Run</button>`
+      : '';
     codeBlocks.push(
-      `<div class="friday-code-wrap"><div class="friday-code-head"><span class="friday-code-lang">${cleanLang}</span><button type="button" class="friday-code-copy">Copy code</button></div><pre class="friday-code"><code>${code.replace(/^\n+|\n+$/g, '')}</code></pre></div>`
+      `<div class="friday-code-wrap"><div class="friday-code-head"><span class="friday-code-lang">${cleanLang}</span><div class="friday-code-btns">${runBtn}<button type="button" class="friday-code-copy">Copy code</button></div></div><pre class="friday-code"><code>${code.replace(/^\n+|\n+$/g, '')}</code></pre><div class="friday-sandbox-out" hidden></div></div>`
     );
     return `\u0000CODE${idx}\u0000`;
   });
@@ -4739,17 +5046,22 @@ async function speakFridayReply(text, forceSpeak = false, triggerBtn = null, ski
 
   let fallbackReason = 'voice_service_unavailable';
   await ensureBuiltInAiReady();
-  const workerBrowserVoice = Boolean(lastServerStatus?.workerMode && serverVoiceStatus.ttsProvider === 'browser' && !serverVoiceStatus.elevenLabsConfigured);
+  const workerTtsCoolingDown = Boolean(lastServerStatus?.workerMode && Date.now() < workerTtsUnsupportedUntil);
+  const workerBrowserVoice = Boolean(
+    lastServerStatus?.workerMode &&
+    (serverVoiceStatus.ttsProvider === 'browser' || workerTtsCoolingDown) &&
+    !serverVoiceStatus.elevenLabsConfigured
+  );
   if (workerBrowserVoice) {
-    fallbackReason = 'worker_browser_voice';
+    fallbackReason = workerTtsCoolingDown ? 'worker_tts_redeploy_needed' : 'worker_browser_voice';
   } else if ((builtInAiReady || serverVoiceStatus.elevenLabsConfigured) && navigator.onLine !== false && window.DIARY75?.getIdToken) {
     let timedOut = false;
     let speakTimer = null;
     const mySpeakAbort = new AbortController();
     activeSpeakAbort = mySpeakAbort;
     try {
-      // Prefer real-time chunked streaming PCM TTS unless skipped or ElevenLabs is configured
-      if (!skipStream && !serverVoiceStatus.elevenLabsConfigured) {
+      // Prefer real-time chunked streaming PCM TTS on full Node server mode (Worker uses unary /api/friday/speak WAV)
+      if (!skipStream && !serverVoiceStatus.elevenLabsConfigured && !lastServerStatus?.workerMode) {
         const segs = splitSpeechChunks(clean, 240);
         let streamedAny = false;
         for (const seg of segs) {
@@ -4831,7 +5143,12 @@ async function speakFridayReply(text, forceSpeak = false, triggerBtn = null, ski
         }
       } else {
         const errBody = await resp.json().catch(() => ({}));
-        fallbackReason = errBody?.errorCode || `tts_http_${resp.status}`;
+        if (lastServerStatus?.workerMode && resp.status === 404) {
+          workerTtsUnsupportedUntil = Date.now() + 5 * 60 * 1000;
+          fallbackReason = 'worker_tts_redeploy_needed';
+        } else {
+          fallbackReason = errBody?.errorCode || `tts_http_${resp.status}`;
+        }
       }
     } catch (err) {
       if (err?.name === 'AbortError' && !timedOut) {
@@ -6358,6 +6675,14 @@ function findRelevantPastContext(message, activeId, queryVector = null) {
       scored.push({ score: hits * 11, text: `[Assessment ${a.date || ''}] ${a.subject ? a.subject + ' — ' : ''}${String(a.title || '').slice(0, 48)}${a.notes ? ': ' + String(a.notes).slice(0, 140) : ''}` });
     }
   }
+  if (memEngine?.extractWorkflowPatterns) {
+    const patterns = memEngine.extractWorkflowPatterns(data, localToday());
+    for (const p of patterns) {
+      if (/\b(week|pattern|habit|focus|pace|peak|day|cluster|workload|schedule|uni|exam|workout)\b/i.test(message)) {
+        scored.push({ score: 13, text: `[Workflow Pattern] ${p}` });
+      }
+    }
+  }
   return scored.sort((a, b) => b.score - a.score).slice(0, 8).map(x => x.text);
 }
 
@@ -6868,50 +7193,73 @@ async function fetchFridayStream(payload, token, onDelta, timeoutMs = 52000, ext
         finally { clearTimeout(sidecarTimer); }
       })();
     };
+    const MAX_SSE_BUFFER_BYTES = 262144;
+    const processClientSseLine = (line) => {
+      const trimmed = line.trim();
+      if (!trimmed) { currentEvent = 'message'; return null; }
+      if (trimmed.startsWith(':')) return null;
+      if (trimmed.startsWith('event:')) {
+        currentEvent = trimmed.slice(6).trim();
+        return null;
+      }
+      if (trimmed.startsWith('data:')) {
+        const raw = trimmed.slice(5).trim();
+        if (!raw || raw === '[DONE]') return null;
+        let data;
+        try {
+          data = JSON.parse(raw);
+        } catch {
+          logTelemetryEvent({ type: 'stream_recovery', detail: 'skipped_malformed_sse_frame' });
+          return null;
+        }
+        if (currentEvent === 'error' || data.error) {
+          const sErr = new Error(data.error || 'Streaming error');
+          sErr.errorCode = data.errorCode || (errCodes.SERVER_UNAVAILABLE || 'server_unavailable');
+          sErr.retryable = Boolean(data.retryable);
+          throw sErr;
+        }
+        if (currentEvent === 'sidecar' && typeof onSidecar === 'function') {
+          onSidecar(data);
+        } else if (currentEvent === 'result' || typeof data.reply === 'string') {
+          if (typeof data.reply === 'string') {
+            result = data;
+            if (data.twoPass) {
+              drainSidecarInBackground();
+              return result;
+            }
+          }
+        } else if (typeof data.text === 'string' && data.text) {
+          accumulated += data.text;
+          onDelta(accumulated);
+        }
+      }
+      return null;
+    };
     while (true) {
       const { done, value } = await reader.read();
-      if (done) break;
+      if (done) {
+        if (buffer.trim()) {
+          logTelemetryEvent({ type: 'sse_trailing_flush', bytes: buffer.length });
+          const trailingRes = processClientSseLine(buffer);
+          buffer = '';
+          if (trailingRes) return trailingRes;
+        }
+        break;
+      }
       buffer += decoder.decode(value, { stream: true });
+      if (buffer.length > MAX_SSE_BUFFER_BYTES) {
+        logTelemetryEvent({ type: 'stream_recovery', detail: 'sse_buffer_cap_exceeded' });
+        const bErr = new Error('Stream payload exceeded safe buffer limit.');
+        bErr.errorCode = errCodes.MALFORMED_RESPONSE || 'malformed_response';
+        bErr.retryable = true;
+        try { reader.cancel(); } catch {}
+        throw bErr;
+      }
       const lines = buffer.split('\n');
       buffer = lines.pop() || '';
       for (const line of lines) {
-        const trimmed = line.trim();
-        if (!trimmed) { currentEvent = 'message'; continue; }
-        if (trimmed.startsWith(':')) continue;
-        if (trimmed.startsWith('event:')) {
-          currentEvent = trimmed.slice(6).trim();
-          continue;
-        }
-        if (trimmed.startsWith('data:')) {
-          const raw = trimmed.slice(5).trim();
-          if (!raw) continue;
-          let data;
-          try {
-            data = JSON.parse(raw);
-          } catch {
-            continue;
-          }
-          if (currentEvent === 'error' || data.error) {
-            const sErr = new Error(data.error || 'Streaming error');
-            sErr.errorCode = data.errorCode || (errCodes.SERVER_UNAVAILABLE || 'server_unavailable');
-            sErr.retryable = Boolean(data.retryable);
-            throw sErr;
-          }
-          if (currentEvent === 'sidecar' && typeof onSidecar === 'function') {
-            onSidecar(data);
-          } else if (currentEvent === 'result' || typeof data.reply === 'string') {
-            if (typeof data.reply === 'string') {
-              result = data;
-              if (data.twoPass) {
-                drainSidecarInBackground();
-                return result;
-              }
-            }
-          } else if (typeof data.text === 'string' && data.text) {
-            accumulated += data.text;
-            onDelta(accumulated);
-          }
-        }
+        const earlyRes = processClientSseLine(line);
+        if (earlyRes) return earlyRes;
       }
     }
     if (result) return result;
