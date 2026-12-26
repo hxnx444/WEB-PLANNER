@@ -687,9 +687,12 @@ button{cursor:pointer;min-height:44px}
               <h3>Flashcard Study Decks</h3>
               <span class="handwritten-note">active recall &amp; quizzes</span>
             </div>
-            <button class="btn small primary" type="button" onclick="openNewDeckModal()">＋ New deck</button>
+            <div class="toolbar">
+              <button class="btn small soft" type="button" onclick="window.DIARY75Friday?.askPrompt?.('Quiz me on my tracked study weak spots using active recall — one short question at a time.')">Quiz weak spots</button>
+              <button class="btn small primary" type="button" onclick="openNewDeckModal()">＋ New deck</button>
+            </div>
           </div>
-          <p class="sub">Organise flashcard decks by module, test yourself with active recall quizzes, or let FRIDAY generate cards from your notes.</p>
+          <p class="sub">Organise flashcard decks by module, review due cards with spaced repetition (Again / Good / Easy), or let FRIDAY generate cards from your notes.</p>
         </div>
         <div id="uniDecksList" class="grid cols2"></div>
         <div id="uniDeckQuizArea" class="card" style="margin-top:16px" hidden></div>
@@ -924,6 +927,7 @@ button{cursor:pointer;min-height:44px}
             </div>
           </div>
           <div id="fridaySmartSuggestions" class="friday-smart-suggestions" role="group" aria-label="Smart suggestions right now"></div>
+          <div id="fridayQuickNoteBar" class="friday-quick-note-bar" hidden></div>
           <div id="fridayAttachmentChip" class="friday-attachment-chip" hidden></div>
           <form id="fridayForm" class="quickform friday-composer">
             <textarea class="field" id="fridayPrompt" dir="auto" rows="2" maxlength="4000" placeholder="Message FRIDAY in English, Arabic, or Franco-Arab…"></textarea>
@@ -940,7 +944,7 @@ button{cursor:pointer;min-height:44px}
                   <button class="btn soft" id="fridayRepoIndexBtn" type="button" title="Index a local project folder for multi-file code awareness">Repo</button>
                   <input id="fridayRepoFolderInput" type="file" webkitdirectory multiple hidden>
                   <button class="btn soft" id="fridayDraftPlanBtn" type="button" title="Parse a syllabus or .ics calendar invite into a study schedule &amp; flashcards">Study draft</button>
-                  <input id="fridaySyllabusInput" type="file" accept=".ics,.txt,.md,.csv,.json" hidden>
+                  <input id="fridaySyllabusInput" type="file" accept=".pdf,.ics,.txt,.md,.csv,.json" hidden>
                   <button class="btn soft" id="fridayQuickNoteBtn" type="button" title="Format dictated or typed text into a clean Markdown task list or journal note">Quick note</button>
                 </div>
               </details>
@@ -1015,6 +1019,7 @@ button{cursor:pointer;min-height:44px}
               <input class="field" id="fridayRepoGhInput" maxlength="120" placeholder="owner/repo or GitHub URL">
               <button class="btn small soft" type="submit">Index</button>
             </form>
+            <input class="field" id="fridayRepoTokenInput" type="password" autocomplete="off" style="margin-top:6px;font-size:11.5px" placeholder="Optional GitHub token (this tab only, never saved)">
             <div class="friday-repo-actions">
               <button class="btn small soft" id="fridayRepoFolderBtn" type="button">Local folder</button>
               <button class="btn small ghost" id="fridayRepoClearBtn" type="button" hidden>Clear</button>
@@ -1150,6 +1155,10 @@ button{cursor:pointer;min-height:44px}
                 <button class="btn small soft" type="button" onclick="testReminderNotification()">Send test alert</button>
               </div>
             </div>
+            <div id="storageHealthBox" class="storage-health-box" style="margin-top:12px">
+              <div class="meta-text" id="storageHealthText">Checking browser storage…</div>
+              <button class="btn small soft" type="button" style="margin-top:6px" onclick="window.DIARY75Friday?.refreshStorageHealth?.()">Refresh health</button>
+            </div>
             <button class="btn soft" type="button" style="margin-top:12px" onclick="resetData()">Reset all planner data</button>
           </details>
         </div>
@@ -1160,6 +1169,7 @@ button{cursor:pointer;min-height:44px}
             <button class="theme-swatch active" type="button" data-theme-btn="pink"><i class="swatch-dot swatch-pink"></i>Pink</button>
             <button class="theme-swatch" type="button" data-theme-btn="lavender"><i class="swatch-dot swatch-lav"></i>Lavender</button>
             <button class="theme-swatch" type="button" data-theme-btn="matcha"><i class="swatch-dot swatch-matcha"></i>Matcha</button>
+            <button class="theme-swatch" type="button" data-theme-btn="midnight"><i class="swatch-dot swatch-midnight"></i>Midnight</button>
           </div>
           <p class="sub" style="margin-top:12px">Or fine-tune your fountain-pen ink accent.</p>
           <div class="toolbar" style="margin-top:8px">
@@ -1778,9 +1788,10 @@ button{cursor:pointer;min-height:44px}
 <script src="./friday-memory.js"></script>
 <script src="./friday-actions.js"></script>
 <script src="./friday-self-model.js"></script>
+<script src="./friday-storage.js"></script>
 <script src="./friday-toolkit.js"></script>
 <script type="module" src="./firebase-client.js"></script>
-<script type="module" src="./friday-client.js?v=43"></script>
+<script type="module" src="./friday-client.js?v=44"></script>
 <script src="./companion-faith.js"></script>
 <script>
 const $=id=>document.getElementById(id),
@@ -3907,12 +3918,40 @@ function deleteCardFromDeck(deckId,cardId){
   renderStudyDecks();
 }
 let activeQuizState=null;
-function startDeckQuiz(deckId){
+function startDeckQuiz(deckId,onlyDue=false){
   const decks=readStudyDecks();
   const d=decks.find(x=>x.id===deckId);
   if(!d||!d.cards?.length){toast('Add some flashcards to this deck first!');return;}
-  activeQuizState={deckId,index:0,showBack:false,cards:[...d.cards].sort(()=>Math.random()-0.5)};
+  const t=today();
+  const pool=onlyDue?d.cards.filter(c=>!c.dueDate||String(c.dueDate)<=t):d.cards;
+  const useCards=pool.length?pool:d.cards;
+  activeQuizState={deckId,index:0,showBack:false,cards:[...useCards].sort(()=>Math.random()-0.5)};
   renderDeckQuiz();
+}
+function rateActiveQuizCard(quality){
+  if(!activeQuizState)return;
+  const cur=activeQuizState.cards[activeQuizState.index];
+  if(!cur)return;
+  const decks=readStudyDecks();
+  const d=decks.find(x=>x.id===activeQuizState.deckId);
+  if(d&&Array.isArray(d.cards)&&window.DIARY75Storage?.computeNextReview){
+    const ci=d.cards.findIndex(c=>c.id===cur.id);
+    if(ci>=0){
+      d.cards[ci]=window.DIARY75Storage.computeNextReview(d.cards[ci],quality,today());
+      d.updatedAt=Date.now();
+      saveStudyDecks(decks);
+      renderStudyDecks();
+    }
+  }
+  if(activeQuizState.index+1<activeQuizState.cards.length){
+    activeQuizState.index++;
+    activeQuizState.showBack=false;
+    renderDeckQuiz();
+  }else{
+    toast('Review complete! Spaced schedule updated. ✦');
+    activeQuizState=null;
+    renderDeckQuiz();
+  }
 }
 function renderDeckQuiz(){
   const box=$('uniDeckQuizArea');if(!box)return;
@@ -3922,11 +3961,12 @@ function renderDeckQuiz(){
   const total=activeQuizState.cards.length;
   const frontText=cur?.front??cur?.q??'';
   const backText=cur?.back??cur?.a??'';
+  const ivLabel=cur?.interval?` · last interval ${cur.interval}d`:'';
   box.innerHTML=`
     <div class="cardhead" style="margin-bottom:12px">
       <div>
         <h3>Practice Quiz · Card ${activeQuizState.index+1} of ${total}</h3>
-        <span class="meta-text">Active Recall Mode</span>
+        <span class="meta-text">Active Recall · Spaced Repetition${ivLabel}</span>
       </div>
       <button class="btn small soft" type="button" onclick="activeQuizState=null;renderDeckQuiz()">Close quiz</button>
     </div>
@@ -3934,10 +3974,15 @@ function renderDeckQuiz(){
       <div class="sub" style="text-transform:uppercase;font-size:11px;letter-spacing:0.08em;margin-bottom:8px">${activeQuizState.showBack?'Answer / Back (tap to flip)':'Question / Front (tap to reveal answer)'}</div>
       <div style="font-size:17px;font-weight:600;line-height:1.5" dir="auto">${esc(activeQuizState.showBack?backText:frontText)}</div>
     </div>
-    <div class="toolbar" style="margin-top:14px;justify-content:space-between">
+    <div class="sm2-btns" style="margin-top:12px">
+      <button class="btn small soft sm2-again" type="button" onclick="rateActiveQuizCard('again')">Again · 1d</button>
+      <button class="btn small soft sm2-good" type="button" onclick="rateActiveQuizCard('good')">Good</button>
+      <button class="btn small primary sm2-easy" type="button" onclick="rateActiveQuizCard('easy')">Easy</button>
+    </div>
+    <div class="toolbar" style="margin-top:10px;justify-content:space-between">
       <button class="btn small soft" type="button" onclick="activeQuizState.index=Math.max(0,activeQuizState.index-1);activeQuizState.showBack=false;renderDeckQuiz()" ${activeQuizState.index===0?'disabled':''}>← Prev</button>
       <button class="btn small" type="button" onclick="activeQuizState.showBack=!activeQuizState.showBack;renderDeckQuiz()">${activeQuizState.showBack?'Flip to front':'Reveal answer'}</button>
-      <button class="btn small primary" type="button" onclick="if(activeQuizState.index+1<total){activeQuizState.index++;activeQuizState.showBack=false;renderDeckQuiz();}else{toast('Quiz complete! Great recall session. ♡');activeQuizState=null;renderDeckQuiz();}">Next →</button>
+      <button class="btn small soft" type="button" onclick="if(activeQuizState.index+1<total){activeQuizState.index++;activeQuizState.showBack=false;renderDeckQuiz();}else{toast('Quiz complete! Great recall session. ♡');activeQuizState=null;renderDeckQuiz();}">Skip →</button>
     </div>
   `;
 }
@@ -3948,14 +3993,20 @@ function renderStudyDecks(){
     box.innerHTML='<div class="card empty col-span-2">No study decks yet. Tap “＋ New deck” or ask FRIDAY: “Make a flashcard deck for Biology concepts”.</div>';
     return;
   }
-  box.innerHTML=list.map(d=>`
+  const t=today();
+  const dueInfo=window.DIARY75Storage?.getDueCardsSummary?window.DIARY75Storage.getDueCardsSummary(list,t):{byDeck:{}};
+  box.innerHTML=list.map(d=>{
+    const total=(d.cards||[]).length;
+    const due=dueInfo.byDeck?.[d.id]?.due ?? (d.cards||[]).filter(c=>!c.dueDate||String(c.dueDate)<=t).length;
+    return `
     <article class="card study-deck-card">
       <div class="cardhead" style="margin-bottom:8px">
         <div>
           <h3>${esc(d.title)}</h3>
           ${d.subject?`<span class="tag-pill">${esc(d.subject)}</span>`:''}
+          ${due>0?`<span class="deck-due-pill">${due} due</span>`:(total>0?`<span class="deck-due-pill is-done">All caught up</span>`:'')}
         </div>
-        <span class="meta-text">${(d.cards||[]).length} card${(d.cards||[]).length===1?'':'s'}</span>
+        <span class="meta-text">${total} card${total===1?'':'s'}</span>
       </div>
       <div class="deck-cards-preview" style="max-height:180px;overflow-y:auto;margin:8px 0;display:flex;flex-direction:column;gap:6px">
         ${(d.cards||[]).map(c=>`
@@ -3966,12 +4017,13 @@ function renderStudyDecks(){
         `).join('')||'<div class="taskmeta">No cards in this deck yet.</div>'}
       </div>
       <div class="toolbar" style="margin-top:10px">
-        <button class="btn small primary" type="button" onclick="startDeckQuiz('${safeId(d.id)}')">Quiz / Review</button>
+        <button class="btn small primary" type="button" onclick="startDeckQuiz('${safeId(d.id)}',${due>0?'true':'false'})">${due>0?`Review ${due} due`:'Quiz / Review'}</button>
         <button class="btn small soft" type="button" onclick="addCardToDeck('${safeId(d.id)}')">＋ Add card</button>
         <button class="btn small soft" type="button" onclick="deleteDeck('${safeId(d.id)}')">Delete</button>
       </div>
     </article>
-  `).join('');
+  `;
+  }).join('');
 }
 
 /* ===== Weekly Folio Hourly Timeblocking ===== */
@@ -4429,7 +4481,7 @@ $('paperSizeInput')?.addEventListener('input',e=>applyPaperPrefs({...readPaperPr
 $('paperOpacityInput')?.addEventListener('input',e=>applyPaperPrefs({...readPaperPrefs(),opacity:Number(e.target.value)}));
 const THEME_KEY='diary75_theme';
 function applyTheme(name,clearAccent=true){
-  const theme=['pink','lavender','matcha'].includes(name)?name:'pink';
+  const theme=['pink','lavender','matcha','midnight'].includes(name)?name:'pink';
   document.documentElement.dataset.theme=theme;
   if(clearAccent){
     document.documentElement.style.removeProperty('--rose');
@@ -4618,9 +4670,9 @@ if('serviceWorker' in navigator && location.protocol!=='file:'){
   window.addEventListener('load',()=>{
     let reloadedForSw=false;
     navigator.serviceWorker.addEventListener('controllerchange',()=>{
-      if(reloadedForSw||sessionStorage.getItem('diary75_sw_v53'))return;
+      if(reloadedForSw||sessionStorage.getItem('diary75_sw_v54'))return;
       reloadedForSw=true;
-      try{sessionStorage.setItem('diary75_sw_v53','1');}catch{}
+      try{sessionStorage.setItem('diary75_sw_v54','1');}catch{}
       window.location.reload();
     });
     navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(reg=>{

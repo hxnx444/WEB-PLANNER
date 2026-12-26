@@ -25,7 +25,7 @@ jobs:
           mkdir -p _site
           cp index.html stationery.css manifest.json sw.js icon-192.png icon-512.png _site/
           cp planner-core.js weekly-planner.js firebase-client.js companion-faith.js _site/
-          cp friday-persona.js friday-memory.js friday-actions.js friday-self-model.js friday-toolkit.js friday-client.js _site/
+          cp friday-persona.js friday-memory.js friday-actions.js friday-self-model.js friday-storage.js friday-toolkit.js friday-client.js _site/
           cp -r assets _site/
       - name: Configure production Cloudflare Worker backend origin
         env:

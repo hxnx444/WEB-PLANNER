@@ -6677,6 +6677,352 @@ body {
   border-color: rgba(217, 119, 6, 0.25);
 }
 
+/* ===== Midnight Dark Blue Sparkly Theme ===== */
+.swatch-midnight {
+  background: radial-gradient(circle at 30% 30%, #8eb8ff 0%, #2a3c7c 48%, #0a1024 100%);
+  box-shadow: 0 0 8px rgba(142, 184, 255, 0.55);
+}
+
+html[data-theme="midnight"] {
+  color-scheme: dark;
+  --pink: #8fb4ff;
+  --blush: #26345e;
+  --pink2: #192547;
+  --pink3: #15203d;
+  --rose: #9ec0ff;
+  --deep-rose: #d9e6ff;
+  --rose-tint: rgba(143, 180, 255, 0.14);
+  --rose-border: rgba(168, 198, 255, 0.3);
+  --ink: #eef3ff;
+  --ink-soft: #cfd9f2;
+  --muted: #93a6cf;
+  --line: rgba(148, 179, 255, 0.18);
+  --line-soft: rgba(148, 179, 255, 0.11);
+  --border: rgba(148, 179, 255, 0.2);
+  --paper: #121b33;
+  --paper-warm: #16213d;
+  --shadow: 0 12px 32px rgba(4, 9, 24, 0.45);
+  --shadow-cover:
+    0 1px 0 rgba(160, 192, 255, 0.12),
+    0 6px 20px rgba(3, 7, 22, 0.5),
+    0 18px 46px rgba(3, 7, 22, 0.65);
+}
+
+html[data-theme="midnight"] body {
+  background-color: #091022;
+  background-image:
+    radial-gradient(ellipse 900px 560px at 14% 8%, rgba(56, 88, 178, 0.34), transparent 70%),
+    radial-gradient(ellipse 760px 500px at 88% 18%, rgba(124, 84, 192, 0.26), transparent 68%),
+    radial-gradient(ellipse 700px 520px at 52% 96%, rgba(44, 96, 168, 0.24), transparent 70%);
+  color: var(--ink);
+}
+
+/* Subtle twinkling starfield layer */
+html[data-theme="midnight"] body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0.72;
+  background-image:
+    radial-gradient(1.5px 1.5px at 8% 14%, #ffffff 70%, transparent 100%),
+    radial-gradient(1px 1px at 22% 42%, #b7d3ff 70%, transparent 100%),
+    radial-gradient(2px 2px at 36% 18%, #e9f2ff 70%, transparent 100%),
+    radial-gradient(1.2px 1.2px at 54% 9%, #d8c7ff 70%, transparent 100%),
+    radial-gradient(1.6px 1.6px at 72% 28%, #ffffff 70%, transparent 100%),
+    radial-gradient(1px 1px at 86% 12%, #a8c9ff 70%, transparent 100%),
+    radial-gradient(1.8px 1.8px at 92% 46%, #f5e6ff 70%, transparent 100%),
+    radial-gradient(1.2px 1.2px at 15% 74%, #dbeafe 70%, transparent 100%),
+    radial-gradient(1.6px 1.6px at 44% 66%, #ffffff 70%, transparent 100%),
+    radial-gradient(1.1px 1.1px at 66% 80%, #c4b5fd 70%, transparent 100%),
+    radial-gradient(1.9px 1.9px at 81% 72%, #eef4ff 70%, transparent 100%),
+    radial-gradient(1px 1px at 29% 88%, #93c5fd 70%, transparent 100%);
+  animation: midnightStarTwinkle 5.5s ease-in-out infinite alternate;
+}
+
+html[data-theme="midnight"] body::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0.48;
+  background-image:
+    radial-gradient(1.4px 1.4px at 12% 30%, #e0eaff 70%, transparent 100%),
+    radial-gradient(1.8px 1.8px at 48% 36%, #fbcfe8 70%, transparent 100%),
+    radial-gradient(1.2px 1.2px at 63% 52%, #ffffff 70%, transparent 100%),
+    radial-gradient(1.5px 1.5px at 78% 8%, #c7d2fe 70%, transparent 100%),
+    radial-gradient(1.3px 1.3px at 31% 58%, #ffffff 70%, transparent 100%),
+    radial-gradient(1.7px 1.7px at 90% 86%, #bae6fd 70%, transparent 100%);
+  animation: midnightStarTwinkle 7.2s ease-in-out 1.4s infinite alternate-reverse;
+}
+
+html[data-theme="midnight"] .app,
+html[data-theme="midnight"] .shell,
+html[data-theme="midnight"] main,
+html[data-theme="midnight"] header {
+  position: relative;
+  z-index: 1;
+}
+
+html[data-theme="midnight"] .card,
+html[data-theme="midnight"] .journal-cover,
+html[data-theme="midnight"] .journal-sheet,
+html[data-theme="midnight"] .modal,
+html[data-theme="midnight"] .friday-card,
+html[data-theme="midnight"] .friday-menu-popover,
+html[data-theme="midnight"] .friday-composer-tools,
+html[data-theme="midnight"] .friday-quick-drawer,
+html[data-theme="midnight"] .mobile-drawer-panel {
+  background: rgba(16, 25, 48, 0.88);
+  border-color: rgba(148, 179, 255, 0.22);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  color: var(--ink);
+}
+
+html[data-theme="midnight"] .sidebar,
+html[data-theme="midnight"] .mobilehead,
+html[data-theme="midnight"] .mobilebar {
+  background: rgba(10, 17, 36, 0.92);
+  border-color: rgba(148, 179, 255, 0.16);
+  backdrop-filter: blur(12px);
+}
+
+html[data-theme="midnight"] .field,
+html[data-theme="midnight"] textarea,
+html[data-theme="midnight"] select,
+html[data-theme="midnight"] input.field {
+  background: rgba(10, 17, 34, 0.86);
+  color: var(--ink);
+  border-color: rgba(148, 179, 255, 0.24);
+}
+
+html[data-theme="midnight"] .btn.primary {
+  background: linear-gradient(135deg, #5d8cff 0%, #8b6eff 100%);
+  color: #ffffff;
+  border-color: rgba(186, 210, 255, 0.4);
+  box-shadow: 0 4px 18px rgba(109, 138, 255, 0.35);
+}
+
+html[data-theme="midnight"] .btn.primary:hover {
+  box-shadow: 0 6px 24px rgba(138, 162, 255, 0.5);
+}
+
+html[data-theme="midnight"] .btn.soft {
+  background: rgba(27, 40, 74, 0.88);
+  color: #dce7ff;
+  border-color: rgba(148, 179, 255, 0.22);
+}
+
+html[data-theme="midnight"] .friday-msg-assistant {
+  background: rgba(22, 34, 66, 0.9);
+  border-color: rgba(148, 179, 255, 0.2);
+  color: var(--ink);
+}
+
+html[data-theme="midnight"] .friday-msg-user {
+  background: linear-gradient(135deg, rgba(64, 96, 192, 0.55) 0%, rgba(108, 76, 184, 0.48) 100%);
+  border-color: rgba(173, 198, 255, 0.34);
+  color: #f4f7ff;
+}
+
+html[data-theme="midnight"] .friday-table-wrap {
+  background: rgba(14, 22, 42, 0.94);
+  border-color: rgba(148, 179, 255, 0.2);
+}
+
+html[data-theme="midnight"] .friday-table-head,
+html[data-theme="midnight"] .friday-md-table thead th {
+  background: rgba(34, 49, 92, 0.72);
+  color: #e6eeff;
+}
+
+html[data-theme="midnight"] .friday-briefing-bar,
+html[data-theme="midnight"] .friday-mood-alert,
+html[data-theme="midnight"] .storage-health-box {
+  background: rgba(24, 36, 70, 0.86);
+  border-color: rgba(148, 179, 255, 0.24);
+  color: var(--ink-soft);
+}
+
+/* ===== App-wide refined micro-animations ===== */
+@keyframes midnightStarTwinkle {
+  0% { opacity: 0.38; transform: translate3d(0, 0, 0); }
+  50% { opacity: 0.88; }
+  100% { opacity: 0.56; transform: translate3d(0, -6px, 0); }
+}
+
+@keyframes gentleLiftIn {
+  from { opacity: 0; transform: translateY(10px) scale(0.99); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes buttonSparklePulse {
+  0%, 100% { box-shadow: 0 4px 16px rgba(109, 138, 255, 0.28); }
+  50% { box-shadow: 0 6px 24px rgba(164, 140, 255, 0.48); }
+}
+
+@keyframes progressSheen {
+  0% { background-position: -120% 0; }
+  100% { background-position: 220% 0; }
+}
+
+.page.active > .card,
+.page.active .grid > .card,
+.page.active .study-deck-card {
+  animation: gentleLiftIn 0.32s cubic-bezier(0.22, 0.61, 0.36, 1) both;
+}
+.page.active .grid > .card:nth-child(2) { animation-delay: 0.04s; }
+.page.active .grid > .card:nth-child(3) { animation-delay: 0.08s; }
+.page.active .grid > .card:nth-child(4) { animation-delay: 0.12s; }
+
+.card {
+  transition: transform 0.2s cubic-bezier(0.22, 0.61, 0.36, 1), border-color 0.2s ease, box-shadow 0.22s ease;
+}
+.card:hover {
+  transform: translateY(-2px);
+}
+.friday-card:hover,
+.friday-side .card:hover {
+  transform: none;
+}
+
+.btn,
+.chip-btn,
+.friday-smart-chip,
+.friday-mini-act,
+.friday-inline-chip,
+.theme-swatch,
+.friday-fab {
+  transition: transform 0.15s cubic-bezier(0.22, 0.61, 0.36, 1), background-color 0.18s ease, border-color 0.18s ease, box-shadow 0.2s ease, color 0.18s ease;
+}
+.btn:active,
+.chip-btn:active,
+.friday-mini-act:active,
+.friday-inline-chip:active,
+.theme-swatch:active,
+.friday-fab:active {
+  transform: scale(0.96);
+}
+
+html[data-theme="midnight"] .friday-fab {
+  background: linear-gradient(135deg, #5d8cff 0%, #8b6eff 100%);
+  animation: buttonSparklePulse 4s ease-in-out infinite;
+}
+
+.friday-menu-popover,
+.friday-composer-tools,
+.friday-quick-drawer {
+  animation: gentleLiftIn 0.18s cubic-bezier(0.22, 0.61, 0.36, 1) both;
+}
+
+.progress i {
+  background-image: linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.35) 50%, transparent 100%);
+  background-size: 60% 100%;
+  background-repeat: no-repeat;
+  animation: progressSheen 3.2s linear infinite;
+}
+
+/* Phase 11 UI widgets: Fix error, inline deadline chips, quick note bar, SM-2, storage health */
+.friday-fix-err-btn {
+  margin-top: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 7px;
+  border: 1px solid rgba(248, 113, 113, 0.45);
+  background: rgba(248, 113, 113, 0.16);
+  color: #fecaca;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.friday-fix-err-btn:hover {
+  background: rgba(248, 113, 113, 0.28);
+}
+
+.friday-inline-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+.friday-inline-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--rose-border);
+  background: var(--rose-tint);
+  color: var(--deep-rose);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.friday-inline-chip:hover {
+  border-color: var(--rose);
+}
+
+.friday-quick-note-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  margin-bottom: 6px;
+  border-radius: 10px;
+  border: 1px solid var(--rose-border);
+  background: var(--paper-warm);
+  font-size: 12px;
+  animation: gentleLiftIn 0.2s ease both;
+}
+
+.deck-due-pill {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 6px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--rose-tint);
+  border: 1px solid var(--rose-border);
+  color: var(--deep-rose);
+  font-size: 10.5px;
+  font-weight: 700;
+}
+.deck-due-pill.is-done {
+  background: rgba(74, 222, 128, 0.14);
+  border-color: rgba(74, 222, 128, 0.35);
+  color: #15803d;
+}
+html[data-theme="midnight"] .deck-due-pill.is-done {
+  color: #86efac;
+}
+
+.sm2-btns {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.storage-health-box {
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--paper-warm);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
 
 
 
