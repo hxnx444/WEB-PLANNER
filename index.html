@@ -937,6 +937,11 @@ button{cursor:pointer;min-height:44px}
                   <input id="fridayCameraInput" type="file" accept="image/*" capture="environment" hidden>
                   <button class="btn soft" id="fridayDrivePickBtn" type="button" title="Attach a file from Google Drive">Drive</button>
                   <button class="btn soft" id="fridayWebSearchBtn" type="button" title="Search the live web with cited sources">Web search</button>
+                  <button class="btn soft" id="fridayRepoIndexBtn" type="button" title="Index a local project folder for multi-file code awareness">Repo</button>
+                  <input id="fridayRepoFolderInput" type="file" webkitdirectory multiple hidden>
+                  <button class="btn soft" id="fridayDraftPlanBtn" type="button" title="Parse a syllabus or .ics calendar invite into a study schedule &amp; flashcards">Study draft</button>
+                  <input id="fridaySyllabusInput" type="file" accept=".ics,.txt,.md,.csv,.json" hidden>
+                  <button class="btn soft" id="fridayQuickNoteBtn" type="button" title="Format dictated or typed text into a clean Markdown task list or journal note">Quick note</button>
                 </div>
               </details>
               <div class="friday-composer-submit">
@@ -990,6 +995,30 @@ button{cursor:pointer;min-height:44px}
               <span class="handwritten-note">live metrics</span>
             </div>
             <div id="fridayAnalytics"></div>
+          </article>
+
+          <article class="card friday-mood-synthesis-card" id="fridayMoodSynthesisCard">
+            <div class="cardhead" style="margin-bottom:8px">
+              <h3>Mood synthesis</h3>
+              <span class="handwritten-note">14-day patterns</span>
+            </div>
+            <div id="fridayMoodSynthesisBody" class="meta-text">Checking your recent notes and focus rhythm…</div>
+          </article>
+
+          <article class="card friday-repo-card" id="fridayRepoCard">
+            <div class="cardhead" style="margin-bottom:8px">
+              <h3>Codebase index</h3>
+              <span class="handwritten-note">multi-file</span>
+            </div>
+            <div id="fridayRepoStatus" class="meta-text">No repo indexed yet. Index a local folder or public GitHub repo for cross-file bug tracing.</div>
+            <form id="fridayRepoGhForm" class="quickform" style="margin-top:8px">
+              <input class="field" id="fridayRepoGhInput" maxlength="120" placeholder="owner/repo or GitHub URL">
+              <button class="btn small soft" type="submit">Index</button>
+            </form>
+            <div class="friday-repo-actions">
+              <button class="btn small soft" id="fridayRepoFolderBtn" type="button">Local folder</button>
+              <button class="btn small ghost" id="fridayRepoClearBtn" type="button" hidden>Clear</button>
+            </div>
           </article>
 
           <article class="card friday-memory-card">
@@ -1749,8 +1778,9 @@ button{cursor:pointer;min-height:44px}
 <script src="./friday-memory.js"></script>
 <script src="./friday-actions.js"></script>
 <script src="./friday-self-model.js"></script>
+<script src="./friday-toolkit.js"></script>
 <script type="module" src="./firebase-client.js"></script>
-<script type="module" src="./friday-client.js?v=42"></script>
+<script type="module" src="./friday-client.js?v=43"></script>
 <script src="./companion-faith.js"></script>
 <script>
 const $=id=>document.getElementById(id),
@@ -4588,9 +4618,9 @@ if('serviceWorker' in navigator && location.protocol!=='file:'){
   window.addEventListener('load',()=>{
     let reloadedForSw=false;
     navigator.serviceWorker.addEventListener('controllerchange',()=>{
-      if(reloadedForSw||sessionStorage.getItem('diary75_sw_v51'))return;
+      if(reloadedForSw||sessionStorage.getItem('diary75_sw_v53'))return;
       reloadedForSw=true;
-      try{sessionStorage.setItem('diary75_sw_v51','1');}catch{}
+      try{sessionStorage.setItem('diary75_sw_v53','1');}catch{}
       window.location.reload();
     });
     navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(reg=>{

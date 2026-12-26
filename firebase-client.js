@@ -1287,9 +1287,10 @@ function attachRealtimeListeners(user) {
         } catch { /* ignore malformed fallback snapshot */ }
       }, err => {
         console.warn('DIARY75 extras fallback listener error:', err?.code || err?.message);
+        syncInProgress = false;
         lastSyncError = sanitizeSyncError(err);
         emitSyncStateChanged();
-        scheduleListenerRecovery(user);
+        if (err?.code !== 'permission-denied') scheduleListenerRecovery(user);
       });
     } catch (err) {
       lastSyncError = sanitizeSyncError(err);
@@ -1343,10 +1344,11 @@ function attachRealtimeListeners(user) {
         } catch { /* ignore malformed continuity fallback snapshot */ }
       }, err => {
         console.warn('DIARY75 continuity fallback listener error:', err?.code || err?.message);
+        continuitySyncInProgress = false;
         continuityListenerConfirmed = false;
         lastContinuityError = sanitizeSyncError(err);
         emitSyncStateChanged();
-        scheduleListenerRecovery(user);
+        if (err?.code !== 'permission-denied') scheduleListenerRecovery(user);
       });
     } catch (err) {
       continuityListenerConfirmed = false;

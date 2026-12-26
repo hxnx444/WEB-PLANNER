@@ -366,23 +366,50 @@
     }
     const qTokens = tokenize(query);
     const qConcepts = expandSemanticTokens(qTokens);
-    const qVec = Array.isArray(opts?.queryVector) ? opts.queryVector : null;
+    const qVec = Array.isArray(opts?.queryVector) && opts.queryVector.length ? opts.queryVector : null;
     const localQVec = localSemanticVector(query);
     const itemVectors = opts?.itemVectors && typeof opts.itemVectors === 'object' ? opts.itemVectors : null;
-    return scoreAndSelectRelevant(query, flat, meta, Math.max(limit * 2, 6), opts)
-      .filter((rec) => {
+    const now = Date.now();
+    const minSim = Number(opts?.minSimilarity) > 0 ? Number(opts.minSimilarity) : 0.48;
+    return scoreAndSelectRelevant(query, flat, meta, Math.max(limit * 3, 9), {
+      ...opts,
+      queryVector: qVec,
+    })
+      .map((rec) => {
         const hay = rec.key;
         const rToks = tokenize(hay);
         const rSet = new Set(rToks);
-        if (qTokens.some((qt) => rSet.has(qt) || (qt.length >= 4 && hay.includes(qt)))) return true;
-        if (rToks.some((rt) => qConcepts.has(rt))) return true;
+        const exactHits = qTokens.filter((qt) => rSet.has(qt) || (qt.length >= 4 && hay.includes(qt))).length;
+        const conceptHit = rToks.some((rt) => qConcepts.has(rt));
         const vec = itemVectors ? (itemVectors[rec.key] || itemVectors[rec.fact]) : null;
-        if (qVec && Array.isArray(vec) && vec.length === qVec.length) {
-          return cosineSimilarity(qVec, vec) >= 0.42;
-        }
-        return cosineSimilarity(localQVec, localSemanticVector(rec.fact)) >= 0.28;
+        // Strict dimension match prevents cross-model vector corruption
+        const hasValidRemoteVec = Boolean(qVec && Array.isArray(vec) && vec.length === qVec.length);
+        const simScore = hasValidRemoteVec
+          ? cosineSimilarity(qVec, vec)
+          : (Array.isArray(localQVec) ? cosineSimilarity(localQVec, localSemanticVector(rec.fact)) : 0);
+        const ageDays = rec.updatedAt ? Math.max(0, (now - rec.updatedAt) / 86_400_000) : 120;
+        const freshness = rec.explicit
+          ? Math.max(0.7, 1 - ageDays / 730)
+          : ageDays > 180
+            ? 0.45
+            : ageDays > 90
+              ? 0.72
+              : 1.0;
+        const passesThreshold =
+          (exactHits >= 2) ||
+          (exactHits >= 1 && (conceptHit || simScore >= 0.24 || ageDays <= 90)) ||
+          (hasValidRemoteVec && simScore >= minSim) ||
+          (!hasValidRemoteVec && simScore >= 0.36 && ageDays <= 120);
+        if (!passesThreshold) return null;
+        return {
+          rec,
+          rank: (exactHits * 2.2 + (conceptHit ? 0.9 : 0) + simScore * 3.0) * freshness,
+        };
       })
-      .slice(0, Math.max(1, limit));
+      .filter(Boolean)
+      .sort((a, b) => b.rank - a.rank)
+      .slice(0, Math.max(1, limit))
+      .map((x) => x.rec);
   }
 
   function scoreAndSelectRelevant(query, flatList, metaMap = {}, limit = 24, opts = {}) {

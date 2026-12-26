@@ -6514,6 +6514,168 @@ body {
     min-height: 32px;
   }
 }
+/* Markdown tables with floating Copy table shortcut */
+.friday-table-wrap {
+  margin: 10px 0;
+  border: 1px solid var(--line, rgba(0, 0, 0, 0.1));
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--paper, #fff);
+}
+.friday-table-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  background: var(--paper-warm, #fff6f2);
+  border-bottom: 1px solid var(--line-soft, rgba(0, 0, 0, 0.08));
+}
+.friday-table-head .friday-code-lang {
+  color: var(--muted);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+.friday-table-copy {
+  background: var(--paper, #fff);
+  border: 1px solid var(--line, rgba(0, 0, 0, 0.14));
+  color: var(--ink-soft, #4b3a43);
+  border-radius: 7px;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 4px 10px;
+  min-height: 28px;
+  cursor: pointer;
+}
+.friday-table-copy:hover {
+  border-color: var(--rose-border, #e6a4b4);
+  color: var(--deep-rose, #b83b5e);
+}
+.friday-table-scroll {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+.friday-md-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+  line-height: 1.45;
+  text-align: left;
+}
+.friday-md-table th,
+.friday-md-table td {
+  padding: 8px 11px;
+  border-bottom: 1px solid var(--line-soft, rgba(0, 0, 0, 0.07));
+  vertical-align: top;
+}
+.friday-md-table thead th {
+  font-weight: 700;
+  color: var(--ink);
+  background: rgba(255, 240, 246, 0.55);
+  white-space: nowrap;
+}
+.friday-md-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+.friday-md-table tbody tr:nth-child(even) td {
+  background: rgba(0, 0, 0, 0.018);
+}
+/* Interactive command review cards & repo virtual shell */
+.friday-cmd-wrap {
+  margin: 10px 0;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 12px;
+  overflow: hidden;
+  background: #171c24;
+  color: #f3f0ea;
+}
+.friday-cmd-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  background: #202733;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+.friday-cmd-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.friday-cmd-badge {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  padding: 2px 7px;
+  border-radius: 6px;
+}
+.friday-cmd-badge.is-safe {
+  background: rgba(74, 222, 128, 0.16);
+  color: #86efac;
+}
+.friday-cmd-badge.is-caution {
+  background: rgba(251, 191, 36, 0.18);
+  color: #fde68a;
+}
+.friday-cmd-badge.is-danger {
+  background: rgba(248, 113, 113, 0.22);
+  color: #fca5a5;
+}
+.friday-cmd-note {
+  padding: 6px 12px;
+  font-size: 11.5px;
+  color: #fcd34d;
+  background: rgba(251, 191, 36, 0.08);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+.friday-cmd-wrap.is-danger .friday-cmd-note {
+  color: #fca5a5;
+  background: rgba(248, 113, 113, 0.1);
+}
+.friday-cmd-approve,
+.friday-cmd-run {
+  background: rgba(255, 255, 255, 0.09);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  color: #f3f4f6;
+  border-radius: 7px;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 4px 9px;
+  min-height: 28px;
+  cursor: pointer;
+}
+.friday-cmd-approve:hover,
+.friday-cmd-run:hover {
+  background: rgba(255, 255, 255, 0.18);
+}
+.friday-cmd-wrap.is-danger .friday-cmd-approve {
+  border-color: rgba(248, 113, 113, 0.45);
+  color: #fecaca;
+}
+.friday-repo-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+.friday-mood-alert {
+  margin-top: 6px;
+  padding: 7px 10px;
+  border-radius: 9px;
+  border: 1px solid var(--rose-border, #e6a4b4);
+  background: rgba(255, 240, 246, 0.65);
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--ink);
+}
+.friday-mood-nudge-bar {
+  background: rgba(255, 244, 236, 0.9);
+  border-color: rgba(217, 119, 6, 0.25);
+}
 
 
 

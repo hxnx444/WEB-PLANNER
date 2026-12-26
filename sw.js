@@ -1,4 +1,4 @@
-const CACHE = "diary75-shell-v51";
+const CACHE = "diary75-shell-v53";
 const CORE = [
   "./",
   "./index.html",
@@ -11,6 +11,7 @@ const CORE = [
   "./friday-memory.js",
   "./friday-actions.js",
   "./friday-self-model.js",
+  "./friday-toolkit.js",
   "./friday-client.js",
   "./companion-faith.js",
   "./assets/pink-porsche.jpg",

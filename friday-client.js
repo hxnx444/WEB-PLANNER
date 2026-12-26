@@ -1453,6 +1453,30 @@ function renderSmartSuggestions(analytics = null) {
           box.append(card);
         }
       }
+      const tk = window.DIARY75FridayToolkit;
+      if (tk?.synthesizeWeeklyMoodPatterns) {
+        const syn = tk.synthesizeWeeklyMoodPatterns(window.DIARY75?.getData?.() || {}, tKey);
+        const nudgeKey = `diary75_mood_nudge_dismissed_${window.DIARY75?.getUid?.() || 'u'}_${tKey}`;
+        if (syn.nudge && !sessionStorage.getItem(nudgeKey)) {
+          const nCard = document.createElement('div');
+          nCard.className = 'friday-briefing-bar friday-mood-nudge-bar';
+          nCard.style.cssText = 'display:flex;align-items:center;gap:8px;width:100%;padding:6px 10px;border:1px solid var(--border);border-radius:10px;font-size:12px;margin-bottom:4px;';
+          nCard.innerHTML = `<span style="flex:1;min-width:0">${escapeText(syn.nudge)}</span><button type="button" class="btn small soft" data-mood-open="1">Reset</button><button type="button" class="btn small ghost" data-mood-dismiss="1" aria-label="Dismiss pacing note">×</button>`;
+          nCard.querySelector('[data-mood-open]')?.addEventListener('click', () => {
+            const input = $f('fridayPrompt');
+            const form = $f('fridayForm');
+            if (input && form) {
+              input.value = `I've noticed this pattern lately (${syn.alerts.join('; ') || syn.summary}). Help me unwind gently and trim tomorrow down to a calm top 2.`;
+              form.requestSubmit();
+            }
+          });
+          nCard.querySelector('[data-mood-dismiss]')?.addEventListener('click', () => {
+            try { sessionStorage.setItem(nudgeKey, '1'); } catch {}
+            nCard.remove();
+          });
+          box.append(nCard);
+        }
+      }
     }
   } catch {}
   for (const item of items) {
@@ -1645,6 +1669,39 @@ function nowTime() {
 const MAX_THREAD_MESSAGES = 40;
 const MAX_PROMPT_HISTORY = 20;
 
+const FILLER_TURN_RE = /^(ok|okay|k|kk|cool|nice|great|thanks|thx|ty|yup|yep|yes|yeah|no|nope|got it|sure|alright|bet|lol|haha|تمام|ماشي|حاضر|شكرا|شكراً|ايوه|أيوه|لا|طيب|اوك|أوك)[.!?؟!،]*$/i;
+
+function optimizeHistoryForPrompt(history = []) {
+  if (!Array.isArray(history) || !history.length) return [];
+  const total = history.length;
+  const recentFloor = Math.max(0, total - 4);
+  const out = [];
+  for (let i = 0; i < total; i++) {
+    const item = history[i];
+    if (!item || typeof item !== 'object') continue;
+    const isRecent = i >= recentFloor;
+    let text = String(item.text || '')
+      .replace(/[ \t]+\n/g, '\n')
+      .replace(/\n{3,}/g, '\n\n')
+      .trim();
+    if (!text) continue;
+    if (!isRecent && text.length <= 24 && FILLER_TURN_RE.test(text)) {
+      continue;
+    }
+    if (!isRecent) {
+      text = text.replace(/```([a-zA-Z0-9_+#.-]*)\n([\s\S]{900,}?)```/g, (_, lang) => `\`\`\`${lang || ''}\n[code omitted for length]\n\`\`\``);
+    }
+    const maxLen = isRecent ? 2400 : 1400;
+    if (text.length > maxLen) {
+      text = `${text.slice(0, maxLen - 18).trimEnd()}\n…[trimmed]`;
+    }
+    const prev = out[out.length - 1];
+    if (prev && prev.role === item.role && prev.text === text) continue;
+    out.push({ ...item, text });
+  }
+  return out;
+}
+
 function buildRollingThreadSummary(prevSummary = '', evicted = []) {
   const parts = [];
   if (typeof prevSummary === 'string' && prevSummary.trim()) parts.push(prevSummary.trim());
@@ -1657,6 +1714,67 @@ function buildRollingThreadSummary(prevSummary = '', evicted = []) {
   }
   const combined = parts.join(' | ');
   return combined.length > 900 ? combined.slice(-900) : combined;
+}
+
+function weakSpotsStorageKey() {
+  const uid = window.DIARY75?.getUid?.() || 'anon';
+  return `diary75_friday_weakspots_v1_${uid}`;
+}
+
+function readStudyWeakSpots() {
+  try {
+    const raw = localStorage.getItem(weakSpotsStorageKey());
+    const list = raw ? JSON.parse(raw) : [];
+    return Array.isArray(list)
+      ? list.filter(x => x && typeof x.topic === 'string' && x.topic.trim())
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+function recordStudyWeakSpot(topic, subject = '', note = '') {
+  const cleanTopic = String(topic || '').replace(/\s+/g, ' ').trim().slice(0, 100);
+  if (cleanTopic.length < 3) return readStudyWeakSpots();
+  const cleanSubject = String(subject || '').replace(/\s+/g, ' ').trim().slice(0, 48);
+  const cleanNote = String(note || '').replace(/\s+/g, ' ').trim().slice(0, 160);
+  const norm = cleanTopic.toLowerCase();
+  const list = readStudyWeakSpots();
+  const existing = list.find(x => String(x.topic || '').toLowerCase() === norm);
+  const now = Date.now();
+  if (existing) {
+    existing.count = Math.min(99, Number(existing.count || 1) + 1);
+    existing.updatedAt = now;
+    if (cleanSubject) existing.subject = cleanSubject;
+    if (cleanNote) existing.note = cleanNote;
+  } else {
+    list.unshift({
+      id: `ws_${now.toString(36)}`,
+      topic: cleanTopic,
+      subject: cleanSubject,
+      note: cleanNote,
+      count: 1,
+      updatedAt: now
+    });
+  }
+  const capped = list
+    .sort((a, b) => Number(b.updatedAt || 0) - Number(a.updatedAt || 0))
+    .slice(0, 25);
+  try {
+    localStorage.setItem(weakSpotsStorageKey(), JSON.stringify(capped));
+  } catch {}
+  return capped;
+}
+
+function maybeCaptureStudyWeakSpotFromMessage(message = '') {
+  const text = String(message || '').trim();
+  if (!text || text.length > 500) return;
+  const enMatch = text.match(/(?:i(?:'m| am)?\s+(?:weak|struggling|stuck|confused|rusty|bad)\s+(?:at|with|on)|i\s+keep\s+(?:forgetting|missing|mixing up))\s+([^.!?\n,;]{3,70})/i);
+  const arMatch = text.match(/(?:مش فاهم(?:ة)?|صعب عليا|بنسى دايما|بنسى|متلخبط(?:ة)? في)\s+([^.!؟\n،؛]{3,60})/);
+  const captured = (enMatch?.[1] || arMatch?.[1] || '').trim();
+  if (!captured) return;
+  const subjMatch = text.match(/\b(os|operating systems?|db|database|sql|ai|ml|networks?|algorithms?|data structures?|discrete|calc(?:ulus)?|linear algebra|physics|oop|java|python|c\+\+|security|compilers?)\b/i);
+  recordStudyWeakSpot(captured, subjMatch ? subjMatch[1].toUpperCase() : '', '');
 }
 
 function getActiveThreadSummary() {
@@ -1870,6 +1988,51 @@ function wireFridayCodeButtons(rootEl) {
       }).catch(() => {});
     });
   }
+  for (const btn of rootEl.querySelectorAll('.friday-table-copy')) {
+    if (btn.dataset.wired) continue;
+    btn.dataset.wired = '1';
+    btn.addEventListener('click', () => {
+      const table = btn.closest('.friday-table-wrap')?.querySelector('table');
+      if (!table) return;
+      const rows = [...table.querySelectorAll('tr')].map(tr =>
+        [...tr.querySelectorAll('th, td')].map(cell => (cell.textContent || '').replace(/\s+/g, ' ').trim()).join('\t')
+      ).join('\n');
+      if (!rows) return;
+      navigator.clipboard?.writeText(rows).then(() => {
+        btn.textContent = 'Copied!';
+        setTimeout(() => { btn.textContent = 'Copy table'; }, 1400);
+      }).catch(() => {});
+    });
+  }
+  for (const btn of rootEl.querySelectorAll('.friday-cmd-approve')) {
+    if (btn.dataset.wired) continue;
+    btn.dataset.wired = '1';
+    btn.addEventListener('click', () => {
+      const codeEl = btn.closest('.friday-cmd-wrap')?.querySelector('pre code');
+      const cmdText = codeEl ? codeEl.textContent || '' : '';
+      if (!cmdText) return;
+      navigator.clipboard?.writeText(cmdText).then(() => {
+        btn.textContent = 'Approved & copied';
+        setTimeout(() => { btn.textContent = 'Approve & copy'; }, 1800);
+      }).catch(() => {});
+    });
+  }
+  for (const btn of rootEl.querySelectorAll('.friday-cmd-run')) {
+    if (btn.dataset.wired) continue;
+    btn.dataset.wired = '1';
+    btn.addEventListener('click', () => {
+      const wrap = btn.closest('.friday-cmd-wrap');
+      const codeEl = wrap?.querySelector('pre code');
+      const outEl = wrap?.querySelector('.friday-sandbox-out');
+      const cmdText = codeEl ? codeEl.textContent || '' : '';
+      if (!outEl || !cmdText.trim()) return;
+      const tk = window.DIARY75FridayToolkit;
+      const res = tk?.runVirtualRepoCommand ? tk.runVirtualRepoCommand(readRepoIndex(), cmdText) : { ok: false, output: 'Toolkit unavailable.' };
+      outEl.hidden = false;
+      outEl.className = `friday-sandbox-out ${res.ok ? 'is-ok' : 'is-err'}`;
+      outEl.textContent = res.output;
+    });
+  }
   for (const btn of rootEl.querySelectorAll('.friday-code-run')) {
     if (btn.dataset.wired) continue;
     btn.dataset.wired = '1';
@@ -2027,12 +2190,29 @@ function renderFridayMarkdown(raw = '') {
         return `\u0000CODE${idx}\u0000`;
       }
     }
+    const rawTrimmed = code.replace(/^\n+|\n+$/g, '');
+    if (['sh', 'bash', 'shell', 'zsh', 'terminal', 'console', 'cmd'].includes(lowerLang)) {
+      const unescCmd = rawTrimmed.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
+      const cls = window.DIARY75FridayToolkit?.classifyShellCommand
+        ? window.DIARY75FridayToolkit.classifyShellCommand(unescCmd)
+        : { level: 'caution', label: 'REVIEW BEFORE RUNNING', reasons: [], isVirtualRepoCmd: false };
+      const runRepoBtn = cls.isVirtualRepoCmd
+        ? `<button type="button" class="friday-cmd-run">▶ Preview on repo</button>`
+        : '';
+      const reasonLine = cls.reasons?.length
+        ? `<div class="friday-cmd-note">${escapeText(cls.reasons.join(' · '))}</div>`
+        : '';
+      codeBlocks.push(
+        `<div class="friday-cmd-wrap is-${cls.level}"><div class="friday-cmd-head"><div class="friday-cmd-meta"><span class="friday-code-lang">${cleanLang}</span><span class="friday-cmd-badge is-${cls.level}">${escapeText(cls.label)}</span></div><div class="friday-code-btns">${runRepoBtn}<button type="button" class="friday-cmd-approve">Approve &amp; copy</button></div></div>${reasonLine}<pre class="friday-code"><code>${rawTrimmed}</code></pre><div class="friday-sandbox-out" hidden></div></div>`
+      );
+      return `\u0000CODE${idx}\u0000`;
+    }
     const runnable = ['js', 'javascript', 'sql', 'json'].includes(lowerLang);
     const runBtn = runnable
       ? `<button type="button" class="friday-code-run" data-lang="${escapeText(lowerLang)}">▶ Run</button>`
       : '';
     codeBlocks.push(
-      `<div class="friday-code-wrap"><div class="friday-code-head"><span class="friday-code-lang">${cleanLang}</span><div class="friday-code-btns">${runBtn}<button type="button" class="friday-code-copy">Copy code</button></div></div><pre class="friday-code"><code>${code.replace(/^\n+|\n+$/g, '')}</code></pre><div class="friday-sandbox-out" hidden></div></div>`
+      `<div class="friday-code-wrap"><div class="friday-code-head"><span class="friday-code-lang">${cleanLang}</span><div class="friday-code-btns">${runBtn}<button type="button" class="friday-code-copy">Copy code</button></div></div><pre class="friday-code"><code>${rawTrimmed}</code></pre><div class="friday-sandbox-out" hidden></div></div>`
     );
     return `\u0000CODE${idx}\u0000`;
   });
@@ -2047,11 +2227,42 @@ function renderFridayMarkdown(raw = '') {
     .replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>')
     .replace(/\*([^*\n]+)\*/g, '<em>$1</em>');
 
-  for (const line of lines) {
-    const t = line.trim();
+  const splitPipeRow = (rowStr) => {
+    let s = String(rowStr || '').trim();
+    if (s.startsWith('|')) s = s.slice(1);
+    if (s.endsWith('|')) s = s.slice(0, -1);
+    return s.split('|').map(c => c.trim());
+  };
+  const isTableSep = (rowStr) => {
+    const t = String(rowStr || '').trim();
+    if (!t.includes('|') || !t.includes('-')) return false;
+    const cells = splitPipeRow(t);
+    return cells.length >= 2 && cells.every(c => /^:?-{2,}:?$/.test(c));
+  };
+
+  for (let i = 0; i < lines.length; i++) {
+    const t = lines[i].trim();
     if (!t) { closeList(); continue; }
     const cm = t.match(/^\u0000CODE(\d+)\u0000$/);
     if (cm) { closeList(); out.push(codeBlocks[Number(cm[1])]); continue; }
+    if (t.includes('|') && i + 1 < lines.length && isTableSep(lines[i + 1])) {
+      closeList();
+      const headers = splitPipeRow(t);
+      i += 2;
+      const bodyRows = [];
+      while (i < lines.length) {
+        const rt = lines[i].trim();
+        if (!rt || !rt.includes('|') || /^\u0000CODE(\d+)\u0000$/.test(rt)) { i -= 1; break; }
+        bodyRows.push(splitPipeRow(rt));
+        i += 1;
+      }
+      const thead = `<thead><tr>${headers.map(h => `<th>${inlineFmt(h)}</th>`).join('')}</tr></thead>`;
+      const tbody = bodyRows.length
+        ? `<tbody>${bodyRows.map(r => `<tr>${headers.map((_, idx) => `<td>${inlineFmt(r[idx] || '')}</td>`).join('')}</tr>`).join('')}</tbody>`
+        : '';
+      out.push(`<div class="friday-table-wrap"><div class="friday-table-head"><span class="friday-code-lang">TABLE · ${bodyRows.length} row(s)</span><button type="button" class="friday-table-copy">Copy table</button></div><div class="friday-table-scroll"><table class="friday-md-table">${thead}${tbody}</table></div></div>`);
+      continue;
+    }
     const h = t.match(/^#{1,3}\s+(.+)$/);
     if (h) { closeList(); out.push(`<div class="friday-md-h">${inlineFmt(h[1])}</div>`); continue; }
     const ul = t.match(/^[-*•]\s+(.+)$/);
@@ -2071,13 +2282,150 @@ function renderFridayMarkdown(raw = '') {
   return out.join('');
 }
 
-function saveFridayReplyToJournal(text) {
+const OFFLINE_NOTE_DB = 'diary75_offline_queue';
+const OFFLINE_NOTE_STORE = 'notes';
+const OFFLINE_NOTE_LS_KEY = 'diary75_offline_notes_v1';
+
+function openOfflineNoteDb() {
+  return new Promise((resolve) => {
+    try {
+      if (typeof indexedDB === 'undefined') { resolve(null); return; }
+      const req = indexedDB.open(OFFLINE_NOTE_DB, 1);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(OFFLINE_NOTE_STORE)) {
+          db.createObjectStore(OFFLINE_NOTE_STORE, { keyPath: 'id' });
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => resolve(null);
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+async function queueOfflineNote(entry) {
+  if (!entry || !entry.id) return false;
+  const db = await openOfflineNoteDb();
+  if (db) {
+    try {
+      await new Promise((resolve, reject) => {
+        const tx = db.transaction(OFFLINE_NOTE_STORE, 'readwrite');
+        tx.objectStore(OFFLINE_NOTE_STORE).put(entry);
+        tx.oncomplete = () => resolve(true);
+        tx.onerror = () => reject(tx.error);
+      });
+      return true;
+    } catch {}
+  }
+  try {
+    const raw = localStorage.getItem(OFFLINE_NOTE_LS_KEY);
+    const list = raw ? JSON.parse(raw) : [];
+    const next = Array.isArray(list) ? list.filter(x => x?.id !== entry.id) : [];
+    next.push(entry);
+    localStorage.setItem(OFFLINE_NOTE_LS_KEY, JSON.stringify(next.slice(-50)));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function readOfflineNoteQueue() {
+  const out = [];
+  const db = await openOfflineNoteDb();
+  if (db) {
+    try {
+      const items = await new Promise((resolve) => {
+        const tx = db.transaction(OFFLINE_NOTE_STORE, 'readonly');
+        const req = tx.objectStore(OFFLINE_NOTE_STORE).getAll();
+        req.onsuccess = () => resolve(Array.isArray(req.result) ? req.result : []);
+        req.onerror = () => resolve([]);
+      });
+      out.push(...items);
+    } catch {}
+  }
+  try {
+    const raw = localStorage.getItem(OFFLINE_NOTE_LS_KEY);
+    const lsItems = raw ? JSON.parse(raw) : [];
+    if (Array.isArray(lsItems)) out.push(...lsItems);
+  } catch {}
+  const seen = new Set();
+  return out.filter(it => {
+    if (!it || !it.id || seen.has(it.id)) return false;
+    seen.add(it.id);
+    return true;
+  });
+}
+
+async function clearOfflineNoteIds(ids = []) {
+  if (!ids.length) return;
+  const db = await openOfflineNoteDb();
+  if (db) {
+    try {
+      await new Promise((resolve) => {
+        const tx = db.transaction(OFFLINE_NOTE_STORE, 'readwrite');
+        const store = tx.objectStore(OFFLINE_NOTE_STORE);
+        for (const id of ids) store.delete(id);
+        tx.oncomplete = () => resolve(true);
+        tx.onerror = () => resolve(false);
+      });
+    } catch {}
+  }
+  try {
+    const raw = localStorage.getItem(OFFLINE_NOTE_LS_KEY);
+    const lsItems = raw ? JSON.parse(raw) : [];
+    if (Array.isArray(lsItems)) {
+      const idSet = new Set(ids);
+      const keep = lsItems.filter(it => it && !idSet.has(it.id));
+      if (keep.length) localStorage.setItem(OFFLINE_NOTE_LS_KEY, JSON.stringify(keep));
+      else localStorage.removeItem(OFFLINE_NOTE_LS_KEY);
+    }
+  } catch {}
+}
+
+let flushingOfflineNotes = false;
+async function flushOfflineNoteQueue() {
+  if (flushingOfflineNotes || navigator.onLine === false) return 0;
   const d = window.DIARY75?.getData?.();
-  if (!d) return;
+  if (!d) return 0;
+  flushingOfflineNotes = true;
+  try {
+    const queued = await readOfflineNoteQueue();
+    if (!queued.length) return 0;
+    const next = JSON.parse(JSON.stringify(d));
+    next.journal = Array.isArray(next.journal) ? next.journal : [];
+    const existingIds = new Set(next.journal.map(j => j?.id).filter(Boolean));
+    let added = 0;
+    const syncedIds = [];
+    for (const entry of queued) {
+      syncedIds.push(entry.id);
+      if (!existingIds.has(entry.id)) {
+        next.journal.push(entry);
+        existingIds.add(entry.id);
+        added += 1;
+      }
+    }
+    if (added > 0) window.DIARY75.replaceData(next);
+    await clearOfflineNoteIds(syncedIds);
+    if (added > 0 && typeof window.toast === 'function') {
+      window.toast(`Synced ${added} offline journal note${added === 1 ? '' : 's'}.`);
+    }
+    return added;
+  } catch {
+    return 0;
+  } finally {
+    flushingOfflineNotes = false;
+  }
+}
+
+try {
+  window.addEventListener('online', () => { flushOfflineNoteQueue(); });
+} catch {}
+
+function saveFridayReplyToJournal(text) {
   const firstLine = String(text || '').split('\n').map(x => x.replace(/^[#*\-\s]+/, '').trim()).find(Boolean) || 'Note from FRIDAY';
-  const next = JSON.parse(JSON.stringify(d));
-  next.journal = Array.isArray(next.journal) ? next.journal : [];
-  next.journal.push({
+  const entry = {
     id: `frj_${Date.now().toString(36)}`,
     title: firstLine.slice(0, 72),
     body: String(text || '').slice(0, 6000),
@@ -2085,9 +2433,29 @@ function saveFridayReplyToJournal(text) {
     tags: ['friday'],
     date: localToday(),
     created: new Date().toISOString()
-  });
-  window.DIARY75.replaceData(next);
-  if (typeof window.toast === 'function') window.toast('Saved to your Journal. ♡');
+  };
+  const d = window.DIARY75?.getData?.();
+  if (!d || navigator.onLine === false) {
+    queueOfflineNote(entry).then((ok) => {
+      if (typeof window.toast === 'function') {
+        window.toast(ok ? 'Saved offline — will sync when back online.' : 'Could not save journal note right now.');
+      }
+    });
+    return;
+  }
+  try {
+    const next = JSON.parse(JSON.stringify(d));
+    next.journal = Array.isArray(next.journal) ? next.journal : [];
+    next.journal.push(entry);
+    window.DIARY75.replaceData(next);
+    if (typeof window.toast === 'function') window.toast('Saved to your Journal. ♡');
+  } catch {
+    queueOfflineNote(entry).then((ok) => {
+      if (typeof window.toast === 'function') {
+        window.toast(ok ? 'Saved offline — will sync when back online.' : 'Could not save journal note right now.');
+      }
+    });
+  }
 }
 
 function buildAssistantActionsEl(text) {
@@ -4685,6 +5053,7 @@ function syncVoiceControlsUI() {
 function stopFridayVoice({ fadeMs = 32 } = {}) {
   stopBargeInMonitor();
   ttsSentenceQueueId += 1;
+  livePlayNextTime = 0;
   if (activeSpeakAbort) { try { activeSpeakAbort.abort(); } catch {} activeSpeakAbort = null; }
   const oldSrc = activeAudioSource;
   activeAudioSource = null;
@@ -5037,6 +5406,7 @@ function createSentenceTtsStreamer(onStreamFailed = null) {
   const queue = [];
   let running = false;
   let wakeWaiter = null;
+  let workerDecodeChain = Promise.resolve();
   const controller = new AbortController();
 
   const notifyQueue = () => {
@@ -5114,29 +5484,38 @@ function createSentenceTtsStreamer(onStreamFailed = null) {
       updateVoiceProviderStatus(data?.provider || 'gemini', data?.fallbackReason || '');
       if (sharedAudioCtx.state === 'suspended') await sharedAudioCtx.resume();
       const bytes = b64ToBytes(data.audioBase64);
-      const decodedBuf = await sharedAudioCtx.decodeAudioData(bytes.buffer.slice(0));
-      if (signal?.aborted || ttsSentenceQueueId !== qId) return false;
-      const src = sharedAudioCtx.createBufferSource();
-      src.buffer = decodedBuf;
-      const rate = readVoicePrefs().playbackRate || 1.0;
-      if (rate && rate !== 1.0) {
-        try { src.playbackRate.setValueAtTime(rate, 0); } catch {}
-      }
-      src.connect(getActiveTurnGain() || sharedAudioCtx.destination);
-      const effectiveDur = decodedBuf.duration / (rate || 1.0);
-      const startAt = Math.max(sharedAudioCtx.currentTime + 0.015, livePlayNextTime);
-      livePlayNextTime = startAt + effectiveDur;
-      livePlaySources.push(src);
-      browserFallbackToastShown = false;
-      src.onended = () => {
-        livePlaySources = livePlaySources.filter(s => s !== src);
-        if (!livePlaySources.length && ttsSentenceQueueId === qId && finished && !queue.length) {
-          setSpeakingState(false);
-          liveSpeakingStartedAt = 0;
+      const scheduleTask = workerDecodeChain.then(async () => {
+        if (signal?.aborted || ttsSentenceQueueId !== qId) return false;
+        const decodedBuf = await sharedAudioCtx.decodeAudioData(bytes.buffer.slice(0));
+        if (signal?.aborted || ttsSentenceQueueId !== qId) return false;
+        const src = sharedAudioCtx.createBufferSource();
+        src.buffer = decodedBuf;
+        const rate = readVoicePrefs().playbackRate || 1.0;
+        if (rate && rate !== 1.0) {
+          try { src.playbackRate.setValueAtTime(rate, 0); } catch {}
         }
-      };
-      src.start(startAt);
-      return true;
+        src.connect(getActiveTurnGain() || sharedAudioCtx.destination);
+        const effectiveDur = decodedBuf.duration / (rate || 1.0);
+        const startAt = Math.max(sharedAudioCtx.currentTime + 0.015, livePlayNextTime);
+        livePlayNextTime = startAt + effectiveDur;
+        livePlaySources.push(src);
+        browserFallbackToastShown = false;
+        src.onended = () => {
+          livePlaySources = livePlaySources.filter(s => s !== src);
+          if (!livePlaySources.length && ttsSentenceQueueId === qId && finished && !queue.length) {
+            setSpeakingState(false);
+            liveSpeakingStartedAt = 0;
+          }
+        };
+        if (signal?.aborted || ttsSentenceQueueId !== qId) {
+          livePlaySources = livePlaySources.filter(s => s !== src);
+          return false;
+        }
+        src.start(startAt);
+        return true;
+      }).catch(() => false);
+      workerDecodeChain = scheduleTask.then(() => {});
+      return await scheduleTask;
     } catch {
       return false;
     }
@@ -6153,7 +6532,7 @@ function attachVoiceDictation(btnId, inputId) {
     rec = new SR();
     rec.lang = navigator.language || 'en-US';
     rec.interimResults = true;
-    rec.continuous = false;
+    rec.continuous = true;
     const base = inp.value ? inp.value.trim() + ' ' : '';
     listening = true;
     btn.classList.add('is-listening');
@@ -6227,6 +6606,17 @@ window.DIARY75Friday = {
   },
   exportFridayContinuity: () => exportFridayContinuity(),
   mergeFridayContinuity: (remote) => mergeFridayContinuity(remote),
+  recordStudyWeakSpot: (topic, subject, note) => recordStudyWeakSpot(topic, subject, note),
+  readStudyWeakSpots: () => readStudyWeakSpots(),
+  queueOfflineNote: (entry) => queueOfflineNote(entry),
+  flushOfflineNoteQueue: () => flushOfflineNoteQueue(),
+  optimizeHistoryForPrompt: (hist) => optimizeHistoryForPrompt(hist),
+  getRepoIndex: () => readRepoIndex(),
+  clearRepoIndex: () => clearRepoIndex(),
+  indexGithubRepo: (slug) => indexGithubRepo(slug),
+  getMoodSynthesis: () => window.DIARY75FridayToolkit?.synthesizeWeeklyMoodPatterns?.(window.DIARY75?.getData?.() || {}, localToday()) || null,
+  renderMoodSynthesis: () => renderMoodSynthesisCard(),
+  formatQuickNote: (text, kind) => window.DIARY75FridayToolkit?.formatDictationToMarkdownDraft?.(text, kind, localToday()) || null,
   renderMind: () => renderFridayMind(),
   getMind: () => readConsciousMind(),
   setVoiceSpeed: (rate) => {
@@ -6366,6 +6756,16 @@ $f('fridayFileInput')?.addEventListener('change', async e => {
   const files = [...(e.target.files || [])].slice(0, 3);
   for (const f of files) {
     try {
+      if (/\.ics$/i.test(f.name) && window.DIARY75FridayToolkit?.parseIcsEvents) {
+        const rawIcs = await f.text();
+        const events = window.DIARY75FridayToolkit.parseIcsEvents(rawIcs);
+        const inp = $f('fridayPrompt');
+        if (inp && !inp.value.trim() && events.length) {
+          inp.value = window.DIARY75FridayToolkit.buildStudyDraftPrompt({ sourceName: f.name, events });
+          inp.dispatchEvent(new Event('input'));
+          window.toast?.(`Parsed ${events.length} event(s) from ${f.name} — hit Send to draft your study plan.`);
+        }
+      }
       if (pendingAttachments.length >= 3) break;
       const att = await readAttachmentFile(f);
       pendingAttachments.push(att);
@@ -6376,6 +6776,201 @@ $f('fridayFileInput')?.addEventListener('change', async e => {
   e.target.value = '';
   renderAttachmentChip();
 });
+
+function repoIndexStorageKey() {
+  const uid = window.DIARY75?.getUid?.() || 'anon';
+  return `diary75_friday_repo_index_v1_${uid}`;
+}
+function readRepoIndex() {
+  try {
+    const raw = localStorage.getItem(repoIndexStorageKey());
+    const parsed = raw ? JSON.parse(raw) : null;
+    return parsed && Array.isArray(parsed.files) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+function saveRepoIndex(idx) {
+  try {
+    if (!idx) { localStorage.removeItem(repoIndexStorageKey()); return null; }
+    localStorage.setItem(repoIndexStorageKey(), JSON.stringify(idx));
+    return idx;
+  } catch {
+    window.toast?.('Repo index is too large for browser storage — try a smaller subfolder.');
+    return null;
+  }
+}
+function clearRepoIndex() {
+  saveRepoIndex(null);
+  renderRepoStatus();
+}
+function renderRepoStatus() {
+  const el = $f('fridayRepoStatus');
+  const clearBtn = $f('fridayRepoClearBtn');
+  if (!el) return;
+  const idx = readRepoIndex();
+  if (!idx || !idx.files?.length) {
+    el.textContent = 'No repo indexed yet. Index a local folder or public GitHub repo for cross-file bug tracing.';
+    if (clearBtn) clearBtn.hidden = true;
+    return;
+  }
+  const depsCount = idx.files.reduce((s, f) => s + (Array.isArray(f.imports) ? f.imports.length : 0), 0);
+  el.textContent = `${idx.name} · ${idx.fileCount} files · ${depsCount} import link(s) ready for cross-file search.`;
+  if (clearBtn) clearBtn.hidden = false;
+}
+async function indexLocalRepoFiles(fileList) {
+  const tk = window.DIARY75FridayToolkit;
+  if (!tk?.buildRepoIndex) return null;
+  const arr = [...(fileList || [])];
+  if (!arr.length) return null;
+  const firstRel = String(arr[0].webkitRelativePath || arr[0].name || 'Local project');
+  const rootName = firstRel.includes('/') ? firstRel.split('/')[0] : 'Local project';
+  const collected = [];
+  for (const f of arr) {
+    const rel = String(f.webkitRelativePath || f.name || '');
+    if (!rel || /(?:node_modules|\.git|dist|build)\//i.test(rel)) continue;
+    if (f.size > 160000) continue;
+    if (!/\.(?:js|mjs|cjs|jsx|ts|tsx|py|java|kt|go|rs|rb|php|c|cc|cpp|h|hpp|cs|sql|html?|css|scss|json|ya?ml|toml|md|sh|bash|txt)$/i.test(rel)) continue;
+    if (collected.length >= 100) break;
+    try {
+      const content = await f.text();
+      collected.push({ path: rel.replace(/^[^/]+\//, ''), content });
+    } catch {}
+  }
+  const idx = tk.buildRepoIndex(collected, rootName);
+  const saved = saveRepoIndex(idx);
+  renderRepoStatus();
+  if (saved) window.toast?.(`Indexed ${saved.fileCount} file(s) from ${saved.name}.`);
+  return saved;
+}
+async function indexGithubRepo(rawInput = '') {
+  const tk = window.DIARY75FridayToolkit;
+  if (!tk?.buildRepoIndex) return null;
+  const cleaned = String(rawInput || '').trim()
+    .replace(/^https?:\/\/github\.com\//i, '')
+    .replace(/\.git$/i, '')
+    .replace(/^\/+|\/+$/g, '');
+  const parts = cleaned.split('/');
+  if (parts.length < 2 || !parts[0] || !parts[1]) {
+    window.toast?.('Enter a public GitHub repo like owner/repo.');
+    return null;
+  }
+  const slug = `${parts[0]}/${parts[1]}`;
+  const statusEl = $f('fridayRepoStatus');
+  if (statusEl) statusEl.textContent = `Indexing ${slug}…`;
+  try {
+    const treeResp = await fetch(`https://api.github.com/repos/${slug}/git/trees/HEAD?recursive=1`);
+    if (!treeResp.ok) throw new Error(`GitHub returned ${treeResp.status} (is the repo public?)`);
+    const treeData = await treeResp.json();
+    const blobs = (Array.isArray(treeData.tree) ? treeData.tree : [])
+      .filter(n => n.type === 'blob' && n.path && n.size < 90000 && !/(?:node_modules|\.git|dist|build)\//i.test(n.path))
+      .filter(n => /\.(?:js|mjs|cjs|jsx|ts|tsx|py|go|rs|java|sql|html?|css|json|md|sh|toml|ya?ml)$/i.test(n.path))
+      .slice(0, 28);
+    const branch = treeData.sha ? 'HEAD' : 'main';
+    const collected = [];
+    for (const b of blobs) {
+      try {
+        const rawResp = await fetch(`https://raw.githubusercontent.com/${slug}/${branch}/${b.path}`);
+        if (rawResp.ok) {
+          collected.push({ path: b.path, content: await rawResp.text() });
+        }
+      } catch {}
+    }
+    const idx = tk.buildRepoIndex(collected, slug);
+    const saved = saveRepoIndex(idx);
+    renderRepoStatus();
+    if (saved) window.toast?.(`Indexed ${saved.fileCount} file(s) from ${slug}.`);
+    return saved;
+  } catch (err) {
+    renderRepoStatus();
+    window.toast?.(err?.message || 'Could not index GitHub repo.');
+    return null;
+  }
+}
+function renderMoodSynthesisCard() {
+  const el = $f('fridayMoodSynthesisBody');
+  const tk = window.DIARY75FridayToolkit;
+  if (!el || !tk?.synthesizeWeeklyMoodPatterns) return;
+  const syn = tk.synthesizeWeeklyMoodPatterns(window.DIARY75?.getData?.() || {}, localToday());
+  el.innerHTML = '';
+  const p = document.createElement('div');
+  p.textContent = syn.summary;
+  el.append(p);
+  if (syn.alerts?.length || syn.nudge) {
+    const a = document.createElement('div');
+    a.className = 'friday-mood-alert';
+    a.textContent = syn.nudge || syn.alerts.join(' · ');
+    el.append(a);
+  }
+}
+$f('fridayRepoIndexBtn')?.addEventListener('click', () => {
+  $f('fridayAttachMenu')?.removeAttribute('open');
+  $f('fridayRepoFolderInput')?.click();
+});
+$f('fridayRepoFolderBtn')?.addEventListener('click', () => $f('fridayRepoFolderInput')?.click());
+$f('fridayRepoFolderInput')?.addEventListener('change', async (e) => {
+  await indexLocalRepoFiles(e.target.files);
+  e.target.value = '';
+});
+$f('fridayRepoGhForm')?.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const inp = $f('fridayRepoGhInput');
+  if (!inp || !inp.value.trim()) return;
+  await indexGithubRepo(inp.value);
+});
+$f('fridayRepoClearBtn')?.addEventListener('click', () => {
+  clearRepoIndex();
+  window.toast?.('Repo index cleared.');
+});
+$f('fridayDraftPlanBtn')?.addEventListener('click', () => {
+  $f('fridayAttachMenu')?.removeAttribute('open');
+  $f('fridaySyllabusInput')?.click();
+});
+$f('fridaySyllabusInput')?.addEventListener('change', async (e) => {
+  const file = e.target.files?.[0];
+  e.target.value = '';
+  if (!file || !window.DIARY75FridayToolkit) return;
+  try {
+    const raw = await file.text();
+    const isIcs = /\.ics$/i.test(file.name);
+    const events = isIcs ? window.DIARY75FridayToolkit.parseIcsEvents(raw) : [];
+    const signals = isIcs ? { deadlines: [], topics: [] } : window.DIARY75FridayToolkit.extractSyllabusSignals(raw);
+    const draftPrompt = window.DIARY75FridayToolkit.buildStudyDraftPrompt({
+      sourceName: file.name,
+      events,
+      signals,
+      rawSnippet: raw.slice(0, 1400)
+    });
+    const inp = $f('fridayPrompt');
+    if (inp) {
+      inp.value = draftPrompt;
+      inp.dispatchEvent(new Event('input'));
+      inp.focus();
+      window.toast?.(`Ready to draft study schedule & flashcards from ${file.name}.`);
+    }
+  } catch {
+    window.toast?.('Could not parse that syllabus or calendar file.');
+  }
+});
+$f('fridayQuickNoteBtn')?.addEventListener('click', () => {
+  $f('fridayAttachMenu')?.removeAttribute('open');
+  const inp = $f('fridayPrompt');
+  const tk = window.DIARY75FridayToolkit;
+  if (!inp || !tk?.formatDictationToMarkdownDraft) return;
+  const raw = inp.value.trim();
+  if (!raw) {
+    window.toast?.('Dictate (◉) or type a quick thought first, then tap Quick note.');
+    inp.focus();
+    return;
+  }
+  const formatted = tk.formatDictationToMarkdownDraft(raw, 'auto', localToday());
+  saveFridayReplyToJournal(`${formatted.title}\n\n${formatted.body}`);
+  inp.value = '';
+  inp.dispatchEvent(new Event('input'));
+  renderMoodSynthesisCard();
+});
+renderRepoStatus();
+renderMoodSynthesisCard();
 
 let lastRenderedAuthUid = window.DIARY75?.getUid?.() || null;
 restoreHistory();
@@ -6900,7 +7495,34 @@ function findRelevantPastContext(message, activeId, queryVector = null) {
       }
     }
   }
-  return scored.sort((a, b) => b.score - a.score).slice(0, 8).map(x => x.text);
+  if (/\b(study|revise|revision|quiz|exam|midterm|final|chapter|lecture|weak|stuck|forget|practice|os|db|sql|ai|ml|algo|uni)\b|مذاكرة|امتحان|مراجعة|شابتر|محاضرة/i.test(message)) {
+    for (const ws of readStudyWeakSpots().slice(0, 4)) {
+      const wsHay = `${ws.subject || ''} ${ws.topic || ''} ${ws.note || ''}`.toLowerCase();
+      const wsHits = words.length ? scoreHaystack(wsHay) : 0.5;
+      if (wsHits > 0 || !words.length || /\b(weak|revise|quiz|practice)\b/i.test(message)) {
+        scored.push({ score: 13.5 + wsHits * 2, text: `[Study Weak Spot] ${ws.subject ? `${ws.subject}: ` : ''}${ws.topic}${ws.count > 1 ? ` (flagged ${ws.count}x)` : ''}` });
+      }
+    }
+  }
+  const tk = window.DIARY75FridayToolkit;
+  if (tk?.queryRepoIndex) {
+    const repoIdx = readRepoIndex();
+    if (repoIdx?.files?.length) {
+      const mentionsFile = repoIdx.files.some(f => message.toLowerCase().includes(f.path.split('/').pop().toLowerCase()));
+      if (mentionsFile || /\b(repo|codebase|project|file|import|export|dependenc|bug|error|trace|function|class|architecture|script|module)\b/i.test(message)) {
+        for (const snippet of tk.queryRepoIndex(repoIdx, message, 3)) {
+          scored.push({ score: 16, text: snippet });
+        }
+      }
+    }
+  }
+  if (tk?.synthesizeWeeklyMoodPatterns && /\b(mood|journal|burnout|tired|exhausted|late|sleep|stress|week|reflect|pacing|pattern|energy)\b|تعبان|مضغوط|مرهق|مزاج|يوميات/i.test(message)) {
+    const syn = tk.synthesizeWeeklyMoodPatterns(data, localToday());
+    if (syn.hasSignal) {
+      scored.push({ score: 14.5, text: `[Mood Synthesis] ${syn.summary}${syn.alerts.length ? ` · Alerts: ${syn.alerts.join('; ')}` : ''}` });
+    }
+  }
+  return scored.sort((a, b) => b.score - a.score).slice(0, 10).map(x => x.text);
 }
 
 function buildCrossThreadContext(activeId) {
@@ -7067,6 +7689,7 @@ $f('fridayForm')?.addEventListener('submit', async e => {
       }
       // Zero-cost recall: use local 96-dim semantic vector in-browser without per-turn /api/friday/embed requests
       const queryVector = null;
+      maybeCaptureStudyWeakSpotFromMessage(message);
       const reqPayload = {
         message,
         planner,
@@ -7085,7 +7708,7 @@ $f('fridayForm')?.addEventListener('submit', async e => {
         decisionMode: readDecisionMode(),
         localHour: new Date().getHours(),
         voiceMode: wantsSpokenOut,
-        history: history.slice(-MAX_PROMPT_HISTORY),
+        history: optimizeHistoryForPrompt(history.slice(-MAX_PROMPT_HISTORY)),
         threadSummary: (() => {
           const baseSum = getActiveThreadSummary();
           const olderInThread = history.length > MAX_PROMPT_HISTORY ? history.slice(0, history.length - MAX_PROMPT_HISTORY) : [];
