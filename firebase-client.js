@@ -2,7 +2,7 @@
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js';
 import { initializeAppCheck, ReCaptchaEnterpriseProvider } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-app-check.js';
 import { getAuth, onAuthStateChanged, setPersistence, browserLocalPersistence, browserSessionPersistence, inMemoryPersistence, signInWithEmailAndPassword, createUserWithEmailAndPassword, GoogleAuthProvider, signInWithPopup, signOut } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js';
-import { getFirestore, collection, getDocs, doc, getDoc, writeBatch, onSnapshot } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js';
+import { initializeFirestore, getFirestore, persistentLocalCache, persistentMultipleTabManager, memoryLocalCache, collection, getDocs, doc, getDoc, getDocFromServer, writeBatch, onSnapshot } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js';
 
 const firebaseConfig = {
   apiKey: 'AIzaSyBy3egRwNlTZBSeDGlKBsYDgdj4gwmKNgI',
@@ -33,7 +33,32 @@ const persistenceReady = setPersistence(auth, browserLocalPersistence)
   .catch(() => setPersistence(auth, browserSessionPersistence))
   .catch(() => setPersistence(auth, inMemoryPersistence))
   .catch(() => {});
-const db = getFirestore(app, DATABASE_ID);
+function createFirestoreInstance(firebaseApp) {
+  try {
+    return initializeFirestore(
+      firebaseApp,
+      {
+        experimentalAutoDetectLongPolling: true,
+        localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }),
+      },
+      DATABASE_ID
+    );
+  } catch {
+    try {
+      return initializeFirestore(
+        firebaseApp,
+        {
+          experimentalAutoDetectLongPolling: true,
+          localCache: memoryLocalCache(),
+        },
+        DATABASE_ID
+      );
+    } catch {
+      return getFirestore(firebaseApp, DATABASE_ID);
+    }
+  }
+}
+const db = createFirestoreInstance(app);
 let tokenRefreshInFlight = null;
 let authPopupInFlight = null;
 let authKeepAliveTimer = null;
@@ -102,9 +127,19 @@ window.DIARY75 = Object.assign(window.DIARY75 || {}, {
   },
   getUid: () => auth.currentUser?.uid || null,
 });
+function isFirestoreUnavailableError(err) {
+  const code = String(err?.code || '').toLowerCase();
+  const msg = String(err?.message || '').toLowerCase();
+  return code === 'unavailable' || code === 'deadline-exceeded' || /client is offline|unavailable|network|timeout|offline|fetch/i.test(msg);
+}
 async function withFirestoreRetry(fn, attempts = 3) {
   let lastErr;
   for (let i = 0; i < attempts; i++) {
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      const offlineErr = new Error('Client is offline.');
+      offlineErr.code = 'unavailable';
+      throw offlineErr;
+    }
     try {
       return await fn();
     } catch (err) {
@@ -136,6 +171,7 @@ let extrasUnsubscribe = null;
 let continuityUnsubscribe = null;
 let collectionUnsubscribes = [];
 let listenerRecoveryTimer = null;
+let listenerRecoveryAttempts = 0;
 let liveMergeTimer = null;
 const pendingLiveSnapshots = new Map();
 const liveCloudSnapshots = new Map();
@@ -1207,6 +1243,8 @@ window.addEventListener('offline', () => {
   if (activeUid) status('Offline. Your changes are saved on this device and queued for sync.');
 });
 window.addEventListener('online', () => {
+  listenerRecoveryAttempts = 0;
+  syncRetryAttempts = 0;
   emitSyncStateChanged();
   if (!activeUid || !auth.currentUser) return;
   if (!continuityUnsubscribe || !extrasUnsubscribe || collectionUnsubscribes.length < COLLECTIONS.length) {
@@ -1241,6 +1279,7 @@ $('pullCloudBtn')?.addEventListener('click', async e => {
 });
 function stopRealtimeListeners() {
   if (listenerRecoveryTimer) { clearTimeout(listenerRecoveryTimer); listenerRecoveryTimer = null; }
+  listenerRecoveryAttempts = 0;
   if (extrasUnsubscribe) { extrasUnsubscribe(); extrasUnsubscribe = null; }
   if (continuityUnsubscribe) { continuityUnsubscribe(); continuityUnsubscribe = null; }
   while (collectionUnsubscribes.length) {
@@ -1257,12 +1296,14 @@ function stopRealtimeListeners() {
 function scheduleListenerRecovery(user) {
   if (!user || activeUid !== user.uid || listenerRecoveryTimer) return;
   if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+  if (listenerRecoveryAttempts >= 4) return;
+  const delayMs = [5000, 15000, 30000, 60000][listenerRecoveryAttempts++] || 60000;
   listenerRecoveryTimer = setTimeout(() => {
     listenerRecoveryTimer = null;
     if (activeUid === user.uid && auth.currentUser?.uid === user.uid && (typeof navigator === 'undefined' || navigator.onLine !== false)) {
       attachRealtimeListeners(user);
     }
-  }, 5000);
+  }, delayMs);
 }
 function attachRealtimeListeners(user) {
   if (!user || activeUid !== user.uid) return;
@@ -1326,6 +1367,7 @@ function attachRealtimeListeners(user) {
       continuityUnsubscribe = onSnapshot(doc(db, 'users', user.uid, 'resources', CONTINUITY_FALLBACK_ID), snap => {
         continuityFallbackUsed = true;
         if (!snap.metadata.fromCache || (typeof navigator === 'undefined' || navigator.onLine !== false)) {
+          listenerRecoveryAttempts = 0;
           const prevContErr = lastContinuityError;
           continuityListenerConfirmed = true;
           continuityReadOrWriteConfirmed = true;
@@ -1360,6 +1402,7 @@ function attachRealtimeListeners(user) {
     continuityUnsubscribe = onSnapshot(doc(db, 'users', user.uid, 'extras', CONTINUITY_DOC_ID), snap => {
       continuityFallbackUsed = false;
       if (!snap.metadata.fromCache || (typeof navigator === 'undefined' || navigator.onLine !== false)) {
+        listenerRecoveryAttempts = 0;
         const prevContErr = lastContinuityError;
         continuityListenerConfirmed = true;
         continuityReadOrWriteConfirmed = true;
@@ -1413,6 +1456,8 @@ function attachRealtimeListeners(user) {
       emitSyncStateChanged();
       if (err?.code === 'permission-denied') {
         status(`Live sync paused for ${name}: check account permissions.`, true);
+      } else if (isFirestoreUnavailableError(err)) {
+        scheduleListenerRecovery(user);
       }
     });
     collectionUnsubscribes.push(unsub);
@@ -1439,6 +1484,55 @@ function flushLiveSnapshots(uid) {
     window.DIARY75.replaceData(localData);
   }
 }
+const OperationType = Object.freeze({
+  CREATE: 'create',
+  UPDATE: 'update',
+  DELETE: 'delete',
+  LIST: 'list',
+  GET: 'get',
+  WRITE: 'write',
+});
+function handleFirestoreError(error, operationType, path) {
+  const errInfo = {
+    error: error instanceof Error ? error.message : String(error),
+    authInfo: {
+      userId: auth.currentUser?.uid || null,
+      email: auth.currentUser?.email || null,
+      emailVerified: auth.currentUser?.emailVerified ?? null,
+      isAnonymous: auth.currentUser?.isAnonymous ?? null,
+      tenantId: auth.currentUser?.tenantId || null,
+      providerInfo: (auth.currentUser?.providerData || []).map(p => ({
+        providerId: p.providerId,
+        email: p.email,
+      })),
+    },
+    operationType,
+    path,
+  };
+  console.warn('Firestore Error:', JSON.stringify(errInfo));
+  return errInfo;
+}
+async function testConnection(user) {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return false;
+  if (typeof getDocFromServer !== 'function' || !user?.uid) return true;
+  const probePath = `users/${user.uid}/extras/state`;
+  try {
+    await getDocFromServer(doc(db, 'users', user.uid, 'extras', 'state'));
+    return true;
+  } catch (err) {
+    if (err?.code === 'permission-denied') {
+      // Backend is reachable; rules simply restrict /extras until updated
+      return true;
+    }
+    if (isFirestoreUnavailableError(err) || /client is offline/i.test(String(err?.message || ''))) {
+      handleFirestoreError(err, OperationType.GET, probePath);
+      return false;
+    }
+    handleFirestoreError(err, OperationType.GET, probePath);
+    return true;
+  }
+}
+
 onAuthStateChanged(auth, async user => {
   stopRealtimeListeners();
   if (authKeepAliveTimer) { clearInterval(authKeepAliveTimer); authKeepAliveTimer = null; }
@@ -1473,14 +1567,28 @@ onAuthStateChanged(auth, async user => {
     const acctText = `Signed in as ${user.email || 'Google account'}${hasGoogle ? ' · Google Drive & Calendar connected' : ''}`;
     if (navigator.onLine === false) {
       status(`${acctText}. Offline — changes saved on this device.`);
-    } else if (!autoSyncEnabled()) {
+      emitSyncStateChanged();
+      return;
+    }
+    if (!autoSyncEnabled()) {
       status(`${acctText}. Automatic sync paused (manual backup available).`);
+      attachRealtimeListeners(user);
+      emitSyncStateChanged();
     } else {
       status(`${acctText}. Checking cloud sync…`);
+      emitSyncStateChanged();
     }
-    attachRealtimeListeners(user);
-    emitSyncStateChanged();
     if (autoSyncEnabled() && !syncInProgress) {
+      const reachable = await testConnection(user);
+      if (activeUid !== user.uid) return;
+      if (!reachable) {
+        lastSyncError = 'Network unavailable — will retry automatically.';
+        status(`${acctText}. Cloud temporarily unreachable — operating safely in offline mode.`, false);
+        emitSyncStateChanged();
+        scheduleListenerRecovery(user);
+        return;
+      }
+      attachRealtimeListeners(user);
       syncInProgress = true;
       emitSyncStateChanged();
       const syncStartedAt = Date.now();
@@ -1494,7 +1602,12 @@ onAuthStateChanged(auth, async user => {
         status(`${acctText}. Live cross-device sync is active.`);
       } catch (error) {
         emitSyncTelemetry(false, syncStartedAt, error);
-        status(`Cloud sync note: ${sanitizeSyncError(error)}`, true);
+        if (isFirestoreUnavailableError(error)) {
+          status(`${acctText}. Offline mode active — changes will sync automatically when connected.`);
+        } else {
+          handleFirestoreError(error, OperationType.LIST, `users/${user.uid}`);
+          status(`Cloud sync note: ${sanitizeSyncError(error)}`, true);
+        }
       } finally {
         syncCycleCloudMaps = null;
         syncInProgress = false;

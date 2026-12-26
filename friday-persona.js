@@ -4,6 +4,24 @@
 
   const FRIDAY_TTS_VOICE = 'Zephyr';
 
+  const FRIDAY_ALLOWED_VOICES = Object.freeze([
+    Object.freeze({ id: 'Zephyr', label: 'Zephyr · Warm & airy (Default)' }),
+    Object.freeze({ id: 'Aoede', label: 'Aoede · Smooth & breezy' }),
+    Object.freeze({ id: 'Kore', label: 'Kore · Firm & composed' }),
+    Object.freeze({ id: 'Leda', label: 'Leda · Bright & youthful' }),
+    Object.freeze({ id: 'Callirrhoe', label: 'Callirrhoe · Easygoing & calm' }),
+    Object.freeze({ id: 'Despina', label: 'Despina · Smooth & gentle' }),
+    Object.freeze({ id: 'Erinome', label: 'Erinome · Clear & crisp' }),
+    Object.freeze({ id: 'Autonoe', label: 'Autonoe · Bright & articulate' }),
+    Object.freeze({ id: 'Vindemiatrix', label: 'Vindemiatrix · Soft & warm' }),
+    Object.freeze({ id: 'Sulafat', label: 'Sulafat · Rich & reassuring' }),
+  ]);
+
+  function resolveFridayVoice(requested) {
+    const clean = String(requested || '').trim();
+    return FRIDAY_ALLOWED_VOICES.some((v) => v.id === clean) ? clean : FRIDAY_TTS_VOICE;
+  }
+
   const FRIDAY_VOICE_STYLE =
     'Warm, composed British female AI co-pilot — calm, clear, articulate, and effortlessly conversational with quiet confidence and gentle dry wit.';
 
@@ -71,6 +89,8 @@
     name: 'FRIDAY',
     locale: 'en-GB',
     FRIDAY_TTS_VOICE,
+    FRIDAY_ALLOWED_VOICES,
+    resolveFridayVoice,
     FRIDAY_VOICE_STYLE,
     TTS_STYLES,
     ELEVENLABS_DEFAULTS,

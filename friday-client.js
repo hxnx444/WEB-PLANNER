@@ -4149,6 +4149,27 @@ $f('fridayClear')?.addEventListener('click', async () => {
 
 const voicePrefsKey = () => `diary75_friday_voice_prefs_${window.DIARY75?.getUid?.() || 'signed-out'}`;
 const FRIDAY_SINGLE_VOICE = window.DIARY75FridayPersona?.FRIDAY_TTS_VOICE || 'Zephyr';
+const FRIDAY_ALLOWED_VOICES = Array.isArray(window.DIARY75FridayPersona?.FRIDAY_ALLOWED_VOICES)
+  ? window.DIARY75FridayPersona.FRIDAY_ALLOWED_VOICES
+  : [
+      { id: 'Zephyr', label: 'Zephyr · Warm & airy (Default)' },
+      { id: 'Aoede', label: 'Aoede · Smooth & breezy' },
+      { id: 'Kore', label: 'Kore · Firm & composed' },
+      { id: 'Leda', label: 'Leda · Bright & youthful' },
+      { id: 'Callirrhoe', label: 'Callirrhoe · Easygoing & calm' },
+      { id: 'Despina', label: 'Despina · Smooth & gentle' },
+      { id: 'Erinome', label: 'Erinome · Clear & crisp' },
+      { id: 'Autonoe', label: 'Autonoe · Bright & articulate' },
+      { id: 'Vindemiatrix', label: 'Vindemiatrix · Soft & warm' },
+      { id: 'Sulafat', label: 'Sulafat · Rich & reassuring' },
+    ];
+function normalizeStudioVoice(val) {
+  const clean = String(val || '').trim();
+  return FRIDAY_ALLOWED_VOICES.some(v => v.id === clean) ? clean : FRIDAY_SINGLE_VOICE;
+}
+function normalizeVoiceName(val) {
+  return typeof val === 'string' ? val.trim().slice(0, 120) : '';
+}
 const fridayAudio = typeof Audio !== 'undefined' ? new Audio() : null;
 let sharedAudioCtx = null;
 let activeAudioSource = null;
@@ -4164,14 +4185,27 @@ function normalizeVadSensitivity(val) {
   return ['low', 'balanced', 'sensitive'].includes(val) ? val : 'balanced';
 }
 function readVoicePrefs() {
-  const fallback = { voice: FRIDAY_SINGLE_VOICE, speakReplies: true, wakeWordEnabled: false, vadSensitivity: 'balanced', playbackRate: 1.0, updatedAt: 0 };
+  const fallback = {
+    voice: FRIDAY_SINGLE_VOICE,
+    browserVoiceName: '',
+    arabicBrowserVoiceName: '',
+    lockToneStyle: true,
+    speakReplies: true,
+    wakeWordEnabled: false,
+    vadSensitivity: 'balanced',
+    playbackRate: 1.0,
+    updatedAt: 0
+  };
   if (!isSignedIn()) return fallback;
   try {
     const v = JSON.parse(localStorage.getItem(voicePrefsKey()) || '{}');
     const legacySpeak = localStorage.getItem(speakKey()) === 'true';
     const rate = [1.0, 1.15, 1.25].includes(Number(v.playbackRate)) ? Number(v.playbackRate) : 1.0;
     return {
-      voice: FRIDAY_SINGLE_VOICE,
+      voice: normalizeStudioVoice(v.voice),
+      browserVoiceName: normalizeVoiceName(v.browserVoiceName),
+      arabicBrowserVoiceName: normalizeVoiceName(v.arabicBrowserVoiceName),
+      lockToneStyle: typeof v.lockToneStyle === 'boolean' ? v.lockToneStyle : true,
       speakReplies: typeof v.speakReplies === 'boolean' ? v.speakReplies : legacySpeak,
       wakeWordEnabled: Boolean(v.wakeWordEnabled),
       vadSensitivity: normalizeVadSensitivity(v.vadSensitivity),
@@ -4187,7 +4221,10 @@ function saveVoicePrefs(patch, silent = false) {
   const cur = readVoicePrefs();
   const nextRate = [1.0, 1.15, 1.25].includes(Number(patch?.playbackRate)) ? Number(patch.playbackRate) : cur.playbackRate;
   const next = {
-    voice: FRIDAY_SINGLE_VOICE,
+    voice: patch?.voice !== undefined ? normalizeStudioVoice(patch.voice) : cur.voice,
+    browserVoiceName: patch?.browserVoiceName !== undefined ? normalizeVoiceName(patch.browserVoiceName) : cur.browserVoiceName,
+    arabicBrowserVoiceName: patch?.arabicBrowserVoiceName !== undefined ? normalizeVoiceName(patch.arabicBrowserVoiceName) : cur.arabicBrowserVoiceName,
+    lockToneStyle: typeof patch?.lockToneStyle === 'boolean' ? patch.lockToneStyle : cur.lockToneStyle,
     speakReplies: typeof patch?.speakReplies === 'boolean' ? patch.speakReplies : cur.speakReplies,
     wakeWordEnabled: typeof patch?.wakeWordEnabled === 'boolean' ? patch.wakeWordEnabled : cur.wakeWordEnabled,
     vadSensitivity: patch?.vadSensitivity !== undefined ? normalizeVadSensitivity(patch.vadSensitivity) : cur.vadSensitivity,
@@ -4708,10 +4745,13 @@ async function startLiveVoiceCall(allowTokenRetry = true) {
         }
       } catch {}
       if (!callModeActive || ws.readyState !== 1) return;
+      const vpInit = readVoicePrefs();
       ws.send(JSON.stringify({
         type: 'init',
         today: tKey,
         decisionMode: readDecisionMode(),
+        voice: vpInit.voice,
+        lockToneStyle: vpInit.lockToneStyle,
         planner,
         memory: readMemory(),
         mindState: readConsciousMind(),
@@ -5139,6 +5179,17 @@ function syncVoiceControlsUI() {
   });
   const vadSel = $f('fridayVadSensitivity');
   if (vadSel && vadSel.value !== prefs.vadSensitivity) vadSel.value = prefs.vadSensitivity;
+  const studioSel = $f('fridayStudioVoiceSelect');
+  if (studioSel && studioSel.value !== prefs.voice) studioSel.value = prefs.voice;
+  const lockChk = $f('fridayLockVoiceTone');
+  if (lockChk && lockChk.checked !== prefs.lockToneStyle) lockChk.checked = prefs.lockToneStyle;
+  populateVoicePickers();
+  const hint = $f('fridayVoiceConfigHint');
+  if (hint) {
+    const enLabel = prefs.browserVoiceName || 'Auto (locked on first speak)';
+    const arLabel = prefs.arabicBrowserVoiceName || 'Auto (Arabic only)';
+    hint.textContent = `Studio: ${prefs.voice} · Tone ${prefs.lockToneStyle ? 'locked' : 'follows mode'} · Fallback: ${enLabel} · Arabic: ${arLabel}`;
+  }
   updateVoiceProviderStatus();
   syncVoiceSpeedUI();
 }
@@ -5434,10 +5485,11 @@ async function streamSpeakSegment(segmentText, signal, mode = readDecisionMode()
   try {
     const doStreamReq = async (forceRefresh) => {
       const token = await window.DIARY75.getIdToken(forceRefresh);
+      const vp = readVoicePrefs();
       return fetch(apiUrl('/api/friday/speak-stream'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ text: clean, decisionMode: mode }),
+        body: JSON.stringify({ text: clean, decisionMode: mode, voice: vp.voice, lockToneStyle: vp.lockToneStyle }),
         signal: segController.signal
       });
     };
@@ -5558,10 +5610,11 @@ function createSentenceTtsStreamer(onStreamFailed = null) {
     try {
       const doReq = async (forceRefresh) => {
         const token = await window.DIARY75.getIdToken(forceRefresh);
+        const vp = readVoicePrefs();
         return fetch(apiUrl('/api/friday/speak'), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-          body: JSON.stringify({ text: clean.slice(0, 600), decisionMode: readDecisionMode() }),
+          body: JSON.stringify({ text: clean.slice(0, 600), decisionMode: readDecisionMode(), voice: vp.voice, lockToneStyle: vp.lockToneStyle }),
           signal
         });
       };
@@ -5765,10 +5818,11 @@ async function speakFridayReply(text, forceSpeak = false, triggerBtn = null, ski
       }, 24000);
       const doFetch = async (forceRefresh) => {
         const token = await window.DIARY75.getIdToken(forceRefresh);
+        const vp = readVoicePrefs();
         return fetch(apiUrl('/api/friday/speak'), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-          body: JSON.stringify({ text: clean, decisionMode: readDecisionMode() }),
+          body: JSON.stringify({ text: clean, decisionMode: readDecisionMode(), voice: vp.voice, lockToneStyle: vp.lockToneStyle }),
           signal: mySpeakAbort.signal
         });
       };
@@ -5843,6 +5897,45 @@ async function speakFridayReply(text, forceSpeak = false, triggerBtn = null, ski
   speakBrowserFallback(clean, finish, fallbackReason);
 }
 
+function selectConsistentBrowserVoice(voices, speechLang, prefs) {
+  const list = Array.isArray(voices) ? voices : [];
+  const hasArabic = String(speechLang || '').startsWith('ar');
+  const pinnedName = hasArabic ? prefs?.arabicBrowserVoiceName : prefs?.browserVoiceName;
+  if (pinnedName) {
+    const exact = list.find(v => v && String(v.name || '') === pinnedName);
+    if (exact) return { voice: exact, autoPicked: false };
+  }
+  const malePattern = /\b(daniel|david|george|oliver|arthur|thomas|mark|james|alex|fred|paul|richard|ryan|guy|male|man)\b/i;
+  const premiumFemalePattern = /\b(libby|sonia|serena|hazel|kate|emma|martha|amy|samantha|victoria|karen|moira|aria|fiona|catherine|susan|stephanie|charlotte|alice|clara|georgina|olivia|zoe|lucy|ruby|hoda|salma|laila|zeina|mageda|zira|natural|online|enhanced)\b/i;
+  let bestVoice = null;
+  let bestScore = -999;
+  for (const v of list) {
+    let score = 0;
+    const name = String(v?.name || '').toLowerCase();
+    const lang = String(v?.lang || '').toLowerCase();
+    if (hasArabic) {
+      if (lang.startsWith('ar')) score += 50;
+      else score -= 80;
+      if (premiumFemalePattern.test(name)) score += 30;
+      if (malePattern.test(name)) score -= 120;
+      if (v?.localService) score += 10;
+    } else {
+      if (/en[-_]gb/i.test(lang)) score += 80;
+      else if (lang.startsWith('en')) score += 30;
+      else score -= 50;
+      if (premiumFemalePattern.test(name)) score += 40;
+      if (malePattern.test(name)) score -= 200;
+      if (/natural|enhanced|neural|online|premium/i.test(name)) score += 25;
+      if (v?.localService) score += 10;
+    }
+    if (score > bestScore) {
+      bestScore = score;
+      bestVoice = v;
+    }
+  }
+  return { voice: bestVoice, autoPicked: Boolean(bestVoice && !pinnedName) };
+}
+
 function speakBrowserFallback(cleanText, onDone, reason = 'studio_voice_unavailable') {
   updateVoiceProviderStatus('browser', reason);
   const now = Date.now();
@@ -5862,41 +5955,14 @@ function speakBrowserFallback(cleanText, onDone, reason = 'studio_voice_unavaila
   try {
     window.speechSynthesis.cancel();
     const voices = window.speechSynthesis.getVoices() || [];
-    const speechLang = window.DIARY75Storage?.detectSpeechLang ? window.DIARY75Storage.detectSpeechLang(cleanText) : (/[\u0600-\u06FF]/.test(cleanText) ? 'ar-EG' : 'en-GB');
+    const speechLang = window.DIARY75Storage?.detectSpeechLang ? window.DIARY75Storage.detectSpeechLang(cleanText) : ((String(cleanText || '').match(/[\u0600-\u06FF]/g) || []).length >= 4 && (String(cleanText || '').match(/[\u0600-\u06FF]/g) || []).length >= (String(cleanText || '').match(/[A-Za-z]/g) || []).length * 0.35 ? 'ar-EG' : 'en-GB');
     const hasArabic = speechLang.startsWith('ar');
-
-    // Score and select the highest quality British feminine voice (or Arabic feminine voice)
-    const malePattern = /\b(daniel|david|george|oliver|arthur|thomas|mark|james|alex|fred|paul|richard|ryan|guy|microsoft zira|male|man)\b/i;
-    const premiumFemalePattern = /\b(libby|sonia|serena|hazel|kate|emma|martha|amy|samantha|victoria|karen|moira|aria|fiona|catherine|susan|stephanie|charlotte|alice|clara|georgina|olivia|zoe|lucy|ruby|hoda|salma|laila|zeina|mageda|natural|online|enhanced)\b/i;
-
-    let bestVoice = null;
-    let bestScore = -999;
-
-    for (const v of voices) {
-      let score = 0;
-      const name = String(v.name || '').toLowerCase();
-      const lang = String(v.lang || '').toLowerCase();
-
-      if (hasArabic) {
-        if (lang.startsWith('ar')) score += 50;
-        if (premiumFemalePattern.test(name)) score += 30;
-        if (malePattern.test(name)) score -= 100;
-        if (v.localService) score += 10;
-      } else {
-        if (/en[-_]gb/i.test(lang)) score += 80;
-        else if (lang.startsWith('en')) score += 30;
-        else score -= 50;
-
-        if (premiumFemalePattern.test(name)) score += 40;
-        if (malePattern.test(name)) score -= 200;
-        if (/natural|enhanced|neural|online|premium/i.test(name)) score += 25;
-        if (v.localService) score += 10;
-      }
-
-      if (score > bestScore) {
-        bestScore = score;
-        bestVoice = v;
-      }
+    const prefs = readVoicePrefs();
+    const picked = selectConsistentBrowserVoice(voices, speechLang, prefs);
+    const bestVoice = picked.voice;
+    // Pin the auto-chosen browser voice once loaded so subsequent sentences never jump voices
+    if (picked.autoPicked && bestVoice?.name && isSignedIn()) {
+      saveVoicePrefs(hasArabic ? { arabicBrowserVoiceName: bestVoice.name } : { browserVoiceName: bestVoice.name }, true);
     }
 
     setSpeakingState(true);
@@ -5910,13 +5976,11 @@ function speakBrowserFallback(cleanText, onDone, reason = 'studio_voice_unavaila
 
     const u = new SpeechSynthesisUtterance(refinedText);
     if (bestVoice) u.voice = bestVoice;
-    u.lang = hasArabic ? 'ar-EG' : 'en-GB';
+    u.lang = bestVoice?.lang || (hasArabic ? 'ar-EG' : 'en-GB');
 
-    const prefs = readVoicePrefs();
     const rate = Number.isFinite(Number(prefs.playbackRate)) ? Number(prefs.playbackRate) : 1.0;
-    // Slightly more measured, composed cadence (0.94x rate) for elegant British phrasing
     u.rate = Math.max(0.7, Math.min(1.6, 0.94 * rate));
-    u.pitch = 1.02; // Warm, feminine articulation without being nasal or sharp
+    u.pitch = 1.02;
 
     let doneFired = false;
     let safetyTimer = null;
@@ -6722,6 +6786,13 @@ window.DIARY75Friday = {
   setSpeakingState: (speaking) => setSpeakingState(speaking),
   isSpeaking: () => isFridaySpeaking,
   setVadSensitivity: (level) => saveVoicePrefs({ vadSensitivity: normalizeVadSensitivity(level) }),
+  setVoiceConfig: (patch) => saveVoicePrefs(patch || {}),
+  testVoice: () => {
+    stopFridayVoice();
+    unlockFridayAudio();
+    const vp = readVoicePrefs();
+    speakFridayReply(`Hi, I'm Friday using my locked ${vp.voice} voice. Everything sounds steady and consistent now.`, true);
+  },
   copyWakeLink: (mode = 'call') => {
     const url = `${location.origin}${location.pathname}?wake=${encodeURIComponent(mode === 'talk' ? 'talk' : 'call')}`;
     navigator.clipboard?.writeText(url).then(() => window.toast?.('Wake link copied! Pin it as a desktop or Home-screen shortcut.')).catch(() => {});
@@ -8909,6 +8980,79 @@ function handleWakeDeepLink() {
 handleWakeDeepLink();
 
 /* ===== Settings: FRIDAY Voice Engine, VAD Sensitivity & Wake Shortcuts ===== */
+function populateVoicePickers() {
+  const enSel = $f('fridayBrowserVoiceSelect');
+  const arSel = $f('fridayArabicVoiceSelect');
+  if (!enSel && !arSel) return;
+  const prefs = readVoicePrefs();
+  const voices = typeof window.speechSynthesis !== 'undefined' ? (window.speechSynthesis.getVoices() || []) : [];
+  const sortVoices = (arr) => arr.slice().sort((a, b) => {
+    const agb = /en[-_]gb/i.test(String(a.lang || '')) ? 0 : 1;
+    const bgb = /en[-_]gb/i.test(String(b.lang || '')) ? 0 : 1;
+    if (agb !== bgb) return agb - bgb;
+    return String(a.name || '').localeCompare(String(b.name || ''));
+  });
+  const rebuild = (sel, items, selectedVal, defaultLabel) => {
+    if (!sel) return;
+    const sig = `${defaultLabel}|${items.map(v => `${v.name}:${v.lang}`).join('|')}`;
+    if (sel.dataset.voiceSig !== sig) {
+      sel.dataset.voiceSig = sig;
+      sel.innerHTML = '';
+      const def = document.createElement('option');
+      def.value = '';
+      def.textContent = defaultLabel;
+      sel.appendChild(def);
+      items.forEach(v => {
+        const opt = document.createElement('option');
+        opt.value = v.name;
+        opt.textContent = `${v.name} (${v.lang}${v.localService ? ' · device' : ' · cloud'})`;
+        sel.appendChild(opt);
+      });
+    }
+    if (selectedVal && !Array.from(sel.options).some(o => o.value === selectedVal)) {
+      const missing = document.createElement('option');
+      missing.value = selectedVal;
+      missing.textContent = `${selectedVal} (saved · unavailable on this device)`;
+      sel.appendChild(missing);
+    }
+    if (sel.value !== selectedVal) sel.value = selectedVal;
+  };
+  const enVoices = sortVoices(voices.filter(v => /^en/i.test(String(v?.lang || ''))));
+  const arVoices = sortVoices(voices.filter(v => /^ar/i.test(String(v?.lang || ''))));
+  rebuild(enSel, enVoices, prefs.browserVoiceName, 'Auto-lock best British feminine voice');
+  rebuild(arSel, arVoices, prefs.arabicBrowserVoiceName, 'Auto-lock best Arabic feminine voice');
+}
+if (typeof window.speechSynthesis !== 'undefined') {
+  try { window.speechSynthesis.addEventListener?.('voiceschanged', () => populateVoicePickers()); } catch {}
+}
+
+$f('fridayStudioVoiceSelect')?.addEventListener('change', (e) => {
+  const val = normalizeStudioVoice(e.target?.value);
+  if (!isSignedIn()) { window.toast?.('Sign in first to save FRIDAY’s voice.'); return; }
+  saveVoicePrefs({ voice: val });
+  window.toast?.(`FRIDAY studio voice locked to ${val}.`);
+});
+$f('fridayBrowserVoiceSelect')?.addEventListener('change', (e) => {
+  if (!isSignedIn()) { window.toast?.('Sign in first to save fallback voice.'); return; }
+  const val = normalizeVoiceName(e.target?.value);
+  saveVoicePrefs({ browserVoiceName: val });
+  window.toast?.(val ? `English backup voice locked to ${val}.` : 'English backup voice set to auto-lock.');
+});
+$f('fridayArabicVoiceSelect')?.addEventListener('change', (e) => {
+  if (!isSignedIn()) { window.toast?.('Sign in first to save Arabic fallback voice.'); return; }
+  const val = normalizeVoiceName(e.target?.value);
+  saveVoicePrefs({ arabicBrowserVoiceName: val });
+  window.toast?.(val ? `Arabic backup voice locked to ${val}.` : 'Arabic backup voice set to auto-lock.');
+});
+$f('fridayLockVoiceTone')?.addEventListener('change', (e) => {
+  if (!isSignedIn()) { window.toast?.('Sign in first to save tone lock.'); return; }
+  const locked = Boolean(e.target?.checked);
+  saveVoicePrefs({ lockToneStyle: locked });
+  window.toast?.(locked ? 'Voice tone locked across all modes.' : 'Voice tone now shifts subtly with mode.');
+});
+$f('fridayTestVoiceBtn')?.addEventListener('click', () => {
+  window.DIARY75Friday?.testVoice?.();
+});
 $f('fridayVadSensitivity')?.addEventListener('change', (e) => {
   const val = normalizeVadSensitivity(e.target?.value);
   if (!isSignedIn()) {
@@ -8927,6 +9071,7 @@ $f('fridayCopyTalkWakeBtn')?.addEventListener('click', () => {
 $f('fridayOpenCallFromSettingsBtn')?.addEventListener('click', () => {
   openCallMode();
 });
+populateVoicePickers();
 updateVoiceProviderStatus();
 
 /* ===== Local Vector Indexing + Automated Cron Alerts + Custom API Connectors ===== */

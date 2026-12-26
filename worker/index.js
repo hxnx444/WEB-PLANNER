@@ -250,6 +250,25 @@ const WORKER_TTS_STYLES = {
   direct: 'Speak cleanly and briskly in a composed, deadpan British feminine tone with zero fluff.',
 };
 
+const ALLOWED_WORKER_VOICES = [
+  'Zephyr', 'Aoede', 'Kore', 'Leda', 'Callirrhoe',
+  'Despina', 'Erinome', 'Autonoe', 'Vindemiatrix', 'Sulafat',
+];
+
+function resolveWorkerVoice(requested, envDefault) {
+  const clean = String(requested || '').trim();
+  if (ALLOWED_WORKER_VOICES.includes(clean)) return clean;
+  const fallback = String(envDefault || 'Zephyr').trim();
+  return ALLOWED_WORKER_VOICES.includes(fallback) ? fallback : 'Zephyr';
+}
+
+function detectWorkerSpeechLanguage(text) {
+  const s = String(text || '');
+  const arabicChars = (s.match(/[\u0600-\u06FF]/g) || []).length;
+  const latinChars = (s.match(/[A-Za-z]/g) || []).length;
+  return arabicChars >= 4 && arabicChars >= latinChars * 0.35 ? 'ar-EG' : 'en-GB';
+}
+
 function shouldUseStructuredActionMode(message) {
   return /\b(add|create|schedule|book|plan|put|set|move|reschedule|shift|update|edit|change|complete|finish|mark|check off|done|delete|remove|cancel|log|water|sleep|cycle|habit|alarm|remind|syllabus|extract|quiz me|flashcard|study deck|focus sprint|pomodoro|timetable|workout|journal)\b/i.test(message) ||
     /\bremember (?:that|i|my)\b/i.test(message);
@@ -411,8 +430,10 @@ export default {
         return json({ error: 'Nothing to speak.', errorCode: 'malformed_response', retryable: false }, 400, headers);
       }
       const modeKey = ['balanced', 'coach', 'gentle', 'direct'].includes(body.decisionMode) ? body.decisionMode : 'balanced';
-      const hasArabic = /[\u0600-\u06FF]/.test(cleanText);
-      const speechLang = hasArabic ? 'ar-EG' : 'en-GB';
+      const selectedVoice = resolveWorkerVoice(body.voice, ttsVoice);
+      const lockToneStyle = body.lockToneStyle !== false;
+      const ttsStyle = lockToneStyle ? WORKER_TTS_STYLES.balanced : (WORKER_TTS_STYLES[modeKey] || WORKER_TTS_STYLES.balanced);
+      const speechLang = detectWorkerSpeechLanguage(cleanText);
       const callInteractionsTts = async (mName) => {
         const ttsRes = await fetchWithTimeout(
           `https://generativelanguage.googleapis.com/v1beta/interactions?key=${encodeURIComponent(env.GEMINI_API_KEY)}`,
@@ -421,10 +442,10 @@ export default {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
               model: mName,
-              input: [{ type: 'text', text: cleanText, annotations: [{ type: 'speech_metadata', style: WORKER_TTS_STYLES[modeKey] }] }],
+              input: [{ type: 'text', text: cleanText, annotations: [{ type: 'speech_metadata', style: ttsStyle }] }],
               response_format: { type: 'audio' },
               generation_config: {
-                speech_config: [{ language: speechLang, voice: ttsVoice }],
+                speech_config: [{ language: speechLang, voice: selectedVoice }],
               },
               store: false,
             }),
@@ -471,7 +492,7 @@ export default {
           audioBase64,
           mimeType,
           provider: 'gemini',
-          voice: ttsVoice,
+          voice: selectedVoice,
           model: out.modelUsed,
           fallbackReason: 'elevenlabs_not_configured',
         }, 200, { ...headers, 'X-Friday-TTS-Provider': 'gemini', 'X-Friday-TTS-Fallback': 'elevenlabs_not_configured' });

@@ -22,12 +22,17 @@ test("settings exposes account controls and an explicit cloud backup/merge flow"
   assert.match(client, /Back up the entries on this device/);
   assert.match(client, /applyMergedData/);
 });
-test("Firebase uses the configured project, named database and Enterprise App Check site key", () => {
+test("Firebase uses the configured project, named database, long-polling transport, offline cache, and Enterprise App Check site key", () => {
   assert.match(client, /gen-lang-client-0458754000/);
   assert.match(
     client,
     /ai-studio-android-diary75m-289cee1d-f269-46f2-af1e-5081b20cb544/,
   );
+  assert.match(client, /initializeFirestore/);
+  assert.match(client, /experimentalAutoDetectLongPolling:\s*true/);
+  assert.match(client, /persistentLocalCache/);
+  assert.match(client, /async function testConnection\(user\)/);
+  assert.match(client, /function handleFirestoreError\(error, operationType, path\)/);
   assert.match(client, /ReCaptchaEnterpriseProvider/);
   assert.match(client, /6LcOhU0uAAAAABUL4b1NWY_6ueKihV6Sds-dG968/);
 });

@@ -1207,8 +1207,37 @@ button{cursor:pointer;min-height:44px}
             <option value="sensitive">Sensitive (quiet rooms · quick barge-in)</option>
             <option value="low">Low (noisy rooms · avoids false cuts)</option>
           </select>
+          <div style="margin-top:14px;padding-top:12px;border-top:1px dashed var(--line)">
+            <label class="sub" for="fridayStudioVoiceSelect" style="display:block">Studio voice (locked across chat, streaming &amp; live calls)</label>
+            <select class="field" id="fridayStudioVoiceSelect" style="margin-top:4px">
+              <option value="Zephyr">Zephyr · Warm &amp; airy (Default)</option>
+              <option value="Aoede">Aoede · Smooth &amp; breezy</option>
+              <option value="Kore">Kore · Firm &amp; composed</option>
+              <option value="Leda">Leda · Bright &amp; youthful</option>
+              <option value="Callirrhoe">Callirrhoe · Easygoing &amp; calm</option>
+              <option value="Despina">Despina · Smooth &amp; gentle</option>
+              <option value="Erinome">Erinome · Clear &amp; crisp</option>
+              <option value="Autonoe">Autonoe · Bright &amp; articulate</option>
+              <option value="Vindemiatrix">Vindemiatrix · Soft &amp; warm</option>
+              <option value="Sulafat">Sulafat · Rich &amp; reassuring</option>
+            </select>
+            <label class="sub" for="fridayBrowserVoiceSelect" style="display:block;margin-top:10px">English browser fallback voice (when offline or on backup speech)</label>
+            <select class="field" id="fridayBrowserVoiceSelect" style="margin-top:4px">
+              <option value="">Auto-lock best British feminine voice</option>
+            </select>
+            <label class="sub" for="fridayArabicVoiceSelect" style="display:block;margin-top:10px">Arabic browser fallback voice (only used for Arabic replies)</label>
+            <select class="field" id="fridayArabicVoiceSelect" style="margin-top:4px">
+              <option value="">Auto-lock best Arabic feminine voice</option>
+            </select>
+            <label style="display:flex;align-items:center;gap:8px;margin-top:10px;cursor:pointer;font-size:.82rem;color:var(--ink2)">
+              <input type="checkbox" id="fridayLockVoiceTone" checked>
+              <span>Lock the same voice tone across Best Friend / Study Coach / Cozy / Direct</span>
+            </label>
+            <div class="taskmeta" id="fridayVoiceConfigHint" aria-live="polite" style="margin-top:6px"></div>
+          </div>
           <div class="toolbar" style="margin-top:12px">
-            <button type="button" class="btn primary" id="fridayOpenCallFromSettingsBtn">📞 Open Call Mode</button>
+            <button type="button" class="btn primary" id="fridayTestVoiceBtn">▶ Test voice</button>
+            <button type="button" class="btn soft" id="fridayOpenCallFromSettingsBtn">📞 Open Call Mode</button>
             <button type="button" class="btn soft" id="fridayCopyCallWakeBtn">Copy Call Wake Link</button>
             <button type="button" class="btn soft" id="fridayCopyTalkWakeBtn">Copy Talk Wake Link</button>
           </div>
@@ -1791,7 +1820,7 @@ button{cursor:pointer;min-height:44px}
 <script src="./friday-storage.js"></script>
 <script src="./friday-toolkit.js"></script>
 <script type="module" src="./firebase-client.js"></script>
-<script type="module" src="./friday-client.js?v=44"></script>
+<script type="module" src="./friday-client.js?v=45"></script>
 <script src="./companion-faith.js"></script>
 <script>
 const $=id=>document.getElementById(id),
@@ -4670,9 +4699,9 @@ if('serviceWorker' in navigator && location.protocol!=='file:'){
   window.addEventListener('load',()=>{
     let reloadedForSw=false;
     navigator.serviceWorker.addEventListener('controllerchange',()=>{
-      if(reloadedForSw||sessionStorage.getItem('diary75_sw_v54'))return;
+      if(reloadedForSw||sessionStorage.getItem('diary75_sw_v55'))return;
       reloadedForSw=true;
-      try{sessionStorage.setItem('diary75_sw_v54','1');}catch{}
+      try{sessionStorage.setItem('diary75_sw_v55','1');}catch{}
       window.location.reload();
     });
     navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(reg=>{

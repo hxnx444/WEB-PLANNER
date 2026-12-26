@@ -459,34 +459,23 @@ function raceAbort(promise, signal, timeoutError = null) {
 
 // Single signature FRIDAY voice — smooth, sassy, airy British young woman (shared via friday-persona.js)
 const FRIDAY_TTS_VOICE = 'Zephyr';
-let cachedLiveBritishVoice = null;
-let liveVoiceLookupRetryAfter = 0;
-async function resolveLiveBritishVoice(liveAi) {
-  if (cachedLiveBritishVoice) return cachedLiveBritishVoice;
-  if (Date.now() < liveVoiceLookupRetryAfter) return FRIDAY_TTS_VOICE;
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(new Error('voice_list_timeout')), 2500);
-  try {
-    const res = await raceAbort(liveAi.voices.list({ type: ['prebuilt'], page_size: 100 }), ctrl.signal);
-    const list = Array.isArray(res?.voices) ? res.voices : [];
-    const pick =
-      list.find(v => /female/i.test(String(v.gender || '')) && /en-gb/i.test(String(v.language_code || '')) && /warm|airy|smooth|bright|british|young/i.test(`${v.description || ''} ${v.accent || ''}`)) ||
-      list.find(v => /female/i.test(String(v.gender || '')) && /en-gb/i.test(String(v.language_code || ''))) ||
-      list.find(v => String(v.id || '') === 'Zephyr');
-    if (pick?.id) {
-      cachedLiveBritishVoice = pick.id;
-    } else {
-      liveVoiceLookupRetryAfter = Date.now() + 30 * 60 * 1000;
-    }
-  } catch {
-    liveVoiceLookupRetryAfter = Date.now() + 5 * 60 * 1000;
-  } finally {
-    clearTimeout(timer);
-  }
-  return cachedLiveBritishVoice || FRIDAY_TTS_VOICE;
+const ALLOWED_TTS_VOICES = Object.freeze([
+  'Zephyr', 'Aoede', 'Kore', 'Leda', 'Callirrhoe',
+  'Despina', 'Erinome', 'Autonoe', 'Vindemiatrix', 'Sulafat',
+]);
+function resolveConfiguredVoice(requested) {
+  const clean = String(requested || '').trim();
+  return ALLOWED_TTS_VOICES.includes(clean) ? clean : FRIDAY_TTS_VOICE;
+}
+async function resolveLiveBritishVoice(_liveAi, requestedVoice) {
+  // Always return the pinned configured voice instead of swapping via voices.list()
+  return resolveConfiguredVoice(requestedVoice);
 }
 function detectSpeechLanguage(text) {
-  return /[\u0600-\u06FF]/.test(String(text || '')) ? 'ar-EG' : 'en-GB';
+  const s = String(text || '');
+  const arabicChars = (s.match(/[\u0600-\u06FF]/g) || []).length;
+  const latinChars = (s.match(/[A-Za-z]/g) || []).length;
+  return arabicChars >= 4 && arabicChars >= latinChars * 0.35 ? 'ar-EG' : 'en-GB';
 }
 
 function buildFridayRequest(body) {
@@ -1309,11 +1298,11 @@ function pcmChunksToWavBase64(pcmBuffers, sampleRate = 24000, channels = 1, bits
   return Buffer.concat([header, pcm]).toString('base64');
 }
 
-async function synthesizeLiveTts({ cleanText, mode = 'balanced', voice = FRIDAY_TTS_VOICE, onChunk = null, signal = null, firstChunkMs = 5000, maxMs = 20000 }) {
+async function synthesizeLiveTts({ cleanText, mode = 'balanced', voice = FRIDAY_TTS_VOICE, lockToneStyle = true, onChunk = null, signal = null, firstChunkMs = 5000, maxMs = 20000 }) {
   const liveAi = await getLiveGenAIClient();
   if (!liveAi) throw Object.assign(new Error('Live voice key is not configured.'), { status: 503 });
   const { Modality, ThinkingLevel } = await import('@google/genai');
-  const resolvedVoice = voice === FRIDAY_TTS_VOICE ? await resolveLiveBritishVoice(liveAi) : voice;
+  const resolvedVoice = resolveConfiguredVoice(voice);
   const pcmBuffers = [];
   let sentChunks = 0;
   let session = null;
@@ -1357,7 +1346,7 @@ async function synthesizeLiveTts({ cleanText, mode = 'balanced', voice = FRIDAY_
         else doneErr(new Error('Live TTS timed out.'));
       }, maxMs);
 
-      const styleHint = TTS_STYLES[mode] || TTS_STYLES.balanced;
+      const styleHint = lockToneStyle !== false ? TTS_STYLES.balanced : (TTS_STYLES[mode] || TTS_STYLES.balanced);
       liveAi.live.connect({
         model: 'gemini-4-live',
         config: {
@@ -1456,9 +1445,11 @@ app.post('/api/friday/speak', async (req, res) => {
         fallbackReason,
       });
     }
-    const voice = FRIDAY_TTS_VOICE;
+    const voice = resolveConfiguredVoice(body.voice);
     const speechLang = detectSpeechLanguage(cleanText);
     const mode = ['balanced', 'coach', 'gentle', 'direct'].includes(body.decisionMode) ? body.decisionMode : 'balanced';
+    const lockToneStyle = body.lockToneStyle !== false;
+    const ttsStyle = lockToneStyle ? TTS_STYLES.balanced : (TTS_STYLES[mode] || TTS_STYLES.balanced);
 
     const runGeminiTtsUnary = async (ttsModel, ms) => {
       const controller = new AbortController();
@@ -1475,7 +1466,7 @@ app.post('/api/friday/speak', async (req, res) => {
           audioAi.interactions.create(
             {
               model: ttsModel,
-              input: [{ type: 'text', text: cleanText, annotations: [{ type: 'speech_metadata', style: TTS_STYLES[mode] }] }],
+              input: [{ type: 'text', text: cleanText, annotations: [{ type: 'speech_metadata', style: ttsStyle }] }],
               response_format: { type: 'audio' },
               generation_config: {
                 speech_config: [{
@@ -1495,7 +1486,7 @@ app.post('/api/friday/speak', async (req, res) => {
     };
 
     const runLiveUnaryWav = async () => {
-      const liveRes = await synthesizeLiveTts({ cleanText, mode, voice, firstChunkMs: 5000, maxMs: 20000 });
+      const liveRes = await synthesizeLiveTts({ cleanText, mode, voice, lockToneStyle, firstChunkMs: 5000, maxMs: 20000 });
       if (!liveRes.pcmBuffers.length) throw new Error('Gemini live TTS returned no audio data.');
       return {
         audioBase64: pcmChunksToWavBase64(liveRes.pcmBuffers, 24000, 1, 16),
@@ -1632,9 +1623,11 @@ app.post('/api/friday/speak-stream', async (req, res) => {
         errorCode: ERROR_CODES.MISSING_KEY,
       });
     }
-    const voice = FRIDAY_TTS_VOICE;
+    const voice = resolveConfiguredVoice(body.voice);
     const speechLang = detectSpeechLanguage(cleanText);
     const mode = ['balanced', 'coach', 'gentle', 'direct'].includes(body.decisionMode) ? body.decisionMode : 'balanced';
+    const lockToneStyle = body.lockToneStyle !== false;
+    const ttsStyle = lockToneStyle ? TTS_STYLES.balanced : (TTS_STYLES[mode] || TTS_STYLES.balanced);
 
     res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
     res.setHeader('Cache-Control', 'no-cache, no-transform');
@@ -1673,7 +1666,7 @@ app.post('/api/friday/speak-stream', async (req, res) => {
           audioAi.interactions.create(
             {
               model: ttsModel,
-              input: [{ type: 'text', text: cleanText, annotations: [{ type: 'speech_metadata', style: TTS_STYLES[mode] }] }],
+              input: [{ type: 'text', text: cleanText, annotations: [{ type: 'speech_metadata', style: ttsStyle }] }],
               response_format: { type: 'audio' },
               generation_config: {
                 speech_config: [{
@@ -1718,6 +1711,7 @@ app.post('/api/friday/speak-stream', async (req, res) => {
           cleanText,
           mode,
           voice,
+          lockToneStyle,
           signal: controller.signal,
           firstChunkMs: 5000,
           maxMs: 20000,
@@ -3004,7 +2998,7 @@ liveWss.on('connection', (clientWs) => {
           return;
         }
         const { Modality, ThinkingLevel, Behavior, Type } = await import('@google/genai');
-        const voiceName = await resolveLiveBritishVoice(liveAi);
+        const voiceName = msg.voice ? resolveConfiguredVoice(msg.voice) : await resolveLiveBritishVoice(liveAi);
         if (closed || clientWs.readyState !== 1) return;
         const mode = ['balanced', 'coach', 'gentle', 'direct'].includes(msg.decisionMode) ? msg.decisionMode : 'balanced';
         const plannerStr = msg.planner ? JSON.stringify(msg.planner).slice(0, 16000) : '{}';
