@@ -84,7 +84,7 @@ test("mobile drawer exposes Workouts, Resources and Settings on small screens", 
 
 test("upcoming deadlines on Home exclude completed assessments and service worker cache is bumped", () => {
   assert.match(html, /data\.assessments\.filter\(a=>!a\.done\)/);
-  assert.match(sw, /diary75-shell-v59/);
+  assert.match(sw, /diary75-shell-v60/);
   assert.match(sw, /request\.mode === "navigate"/);
   assert.ok(sw.includes("./assets/pink-porsche.jpg"), "Service worker missing pink-porsche.jpg");
   for (const asset of ["./stationery.css", "./weekly-planner.js", "./firebase-client.js", "./friday-persona.js", "./friday-memory.js", "./friday-self-model.js", "./friday-storage.js", "./friday-toolkit.js", "./friday-client.js"]) {
@@ -1432,4 +1432,51 @@ test("Pass 37: Voice timeout hardening, autonomous self-repair engine, and safe 
   );
 });
 
+test("Pass 38: Inline approval bar, typed confirmation execution, Worker/server structured actions, TTS double-fetch guard, and no fake excuses", () => {
+  const friday = fs.readFileSync(path.join(root, "friday-client.js"), "utf8");
+  const wrk = fs.readFileSync(path.join(root, "worker/index.js"), "utf8");
+  const srv = fs.readFileSync(path.join(root, "server.js"), "utf8");
+  const persona = require("../friday-persona.js");
 
+  // 1. Client inline approval bar, conversational confirm/dismiss, skipConfirm, and data-changed event
+  assert.match(friday, /function isProposalConfirmationMessage\(rawText\)/);
+  assert.match(friday, /function isProposalDismissMessage\(rawText\)/);
+  assert.match(friday, /function renderInlineProposalBar\(actions\)/);
+  assert.match(friday, /friday-inline-approval/);
+  assert.match(friday, /skipConfirm:\s*true/);
+  assert.match(friday, /new CustomEvent\('diary75:data-changed'\)/);
+  assert.match(css, /\.friday-inline-approval\b/);
+  assert.match(css, /html\[data-theme="midnight"\] \.friday-inline-approval\b/);
+
+  // 2. Chunked unary TTS does not fall through to a second full-length fetch after !playedAnyWav
+  const ttsChunkIdx = friday.indexOf("if (unarySegments.length > 1 && sharedAudioCtx)");
+  assert.ok(ttsChunkIdx > 0, "Expected chunked unary TTS block");
+  const ttsChunkSlice = friday.slice(ttsChunkIdx, ttsChunkIdx + 5500);
+  assert.match(ttsChunkSlice, /if \(!playedAnyWav\)/);
+  assert.match(ttsChunkSlice, /speakBrowserFallback\(clean, finish, fallbackReason\)/);
+  assert.match(ttsChunkSlice, /return;/);
+
+  // 3. Worker structured action mode triggers on planner nouns & confirmations, not pure chat
+  const modeFnMatch = wrk.match(/function shouldUseStructuredActionMode\(message\)\s*\{[\s\S]*?\n\}/);
+  assert.ok(modeFnMatch, "Expected shouldUseStructuredActionMode in worker/index.js");
+  const shouldUseStructuredActionMode = new Function(`return (${modeFnMatch[0]});`)();
+  for (const msg of ["Add my tasks for this week", "Put my exam on Friday", "Make a study plan", "yes", "approve", "add them", "do it"]) {
+    assert.equal(shouldUseStructuredActionMode(msg), true, `Expected structured mode for "${msg}"`);
+  }
+  assert.equal(shouldUseStructuredActionMode("Tell me something honest"), false);
+
+  // 4. Worker responseSchema and sanitizeActions support expanded fields & up to 12 actions
+  for (const field of ["weight", "progress", "water", "cards"]) {
+    assert.match(wrk, new RegExp(`${field}:\\s*\\{`), `Expected ${field} in worker responseSchema`);
+  }
+  assert.match(wrk, /\.slice\(0,\s*12\)/);
+
+  // 5. Server needsPlannerActions covers confirmation words and study plans
+  for (const token of ["study plan", "yes", "approve", "do it", "add them", "save them"]) {
+    assert.ok(srv.includes(token), `Expected "${token}" in server.js needsPlannerActions`);
+  }
+
+  // 6. Fake SQL / bridge / ElevenLabs excuses prohibited in persona and worker prompt
+  assert.match(persona.FRIDAY_PERSONA_CORE, /NO FAKE SQL, BRIDGE, OR ELEVENLABS EXCUSES/);
+  assert.match(wrk, /NO FAKE SQL, BRIDGE, OR ELEVENLABS EXCUSES/);
+});

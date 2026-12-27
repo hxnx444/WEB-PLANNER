@@ -3761,6 +3761,93 @@ function syncProposalControls() {
   }
 }
 
+function isProposalConfirmationMessage(rawText) {
+  const clean = String(rawText || '').trim().toLowerCase().replace(/[!.,?]+$/g, '').replace(/^(?:hey\s+)?friday[,:\s]+/i, '').trim();
+  if (!clean || clean.length > 64) return false;
+  return /^(?:yes|yeah|yep|yup|ya|ys|sure|ok|okay|k|bet|approve|approved|apply|confirm|confirmed|save|save them|save all|save it|add them|add all|add those|add it|do it|go ahead|lock it in|put them in|looks good|sounds good|perfect|proceed|please do|yes please|yep please|yeah do it|approve all|approve them|approve changes|apply changes|apply all)(?:\s+(?:please|plz|friday|now|all|them|those|it|thanks|thx|tysm))?$/i.test(clean);
+}
+
+function isProposalDismissMessage(rawText) {
+  const clean = String(rawText || '').trim().toLowerCase().replace(/[!.,?]+$/g, '').replace(/^(?:hey\s+)?friday[,:\s]+/i, '').trim();
+  if (!clean || clean.length > 48) return false;
+  return /^(?:no|nope|nah|cancel|skip|skip them|dismiss|never mind|nevermind|don't add|dont add|forget it|not now|drop it|no thanks)$/i.test(clean);
+}
+
+function removeInlineProposalBars() {
+  document.querySelectorAll('.friday-inline-approval').forEach(el => el.remove());
+}
+
+function renderInlineProposalBar(actions) {
+  removeInlineProposalBars();
+  if (!actions || !actions.length) return;
+  const hasDelete = actions.some(a => a.op === 'delete');
+  const count = actions.length;
+  const preview = actions.slice(0, 3).map(a => a.title || a.id || a.collection).filter(Boolean).join(', ');
+  const more = count > 3 ? ` +${count - 3} more` : '';
+  const targets = [$f('fridayMessages'), $f('fridayQuickMessages')].filter(Boolean);
+  for (const box of targets) {
+    const msgs = box.querySelectorAll('.friday-msg-assistant');
+    const host = msgs.length ? msgs[msgs.length - 1] : null;
+    if (!host) continue;
+    const bar = document.createElement('div');
+    bar.className = `friday-inline-approval${hasDelete ? ' is-destructive' : ''}`;
+    const info = document.createElement('div');
+    info.className = 'friday-inline-approval-info';
+    const title = document.createElement('strong');
+    title.textContent = hasDelete
+      ? `${count} proposed change${count === 1 ? '' : 's'} (includes deletion)`
+      : `${count} change${count === 1 ? '' : 's'} ready to add`;
+    info.append(title);
+    if (preview) {
+      const sub = document.createElement('span');
+      sub.textContent = preview + more;
+      info.append(sub);
+    }
+    const btns = document.createElement('div');
+    btns.className = 'friday-inline-approval-btns';
+    const approveBtn = document.createElement('button');
+    approveBtn.type = 'button';
+    approveBtn.className = 'btn small primary friday-inline-approve-btn';
+    approveBtn.textContent = count === 1 ? 'Approve & save' : `Approve all (${count})`;
+    approveBtn.addEventListener('click', () => {
+      if (!pending?.length) return;
+      const checkSelector = box.id === 'fridayQuickMessages' ? '.quick-proposal-check' : '.proposal-check';
+      const checks = [...document.querySelectorAll(checkSelector)];
+      const selected = checks.length
+        ? pending.filter((_, i) => checks[i]?.checked)
+        : pending;
+      applySelectedActions(selected.length ? selected : pending, { skipConfirm: true });
+    });
+    const reviewBtn = document.createElement('button');
+    reviewBtn.type = 'button';
+    reviewBtn.className = 'btn small soft friday-inline-review-btn';
+    reviewBtn.textContent = 'Review';
+    reviewBtn.addEventListener('click', () => {
+      const target = box.id === 'fridayQuickMessages' ? $f('fridayQuickProposal') : $f('fridayProposal');
+      if (target) {
+        target.hidden = false;
+        target.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }
+    });
+    const skipBtn = document.createElement('button');
+    skipBtn.type = 'button';
+    skipBtn.className = 'btn small ghost friday-inline-skip-btn';
+    skipBtn.textContent = 'Skip';
+    skipBtn.addEventListener('click', () => {
+      if (pending?.length) recordProposalFeedback(pending, 'dismissed');
+      pending = null;
+      renderProposal([]);
+      bubble('FRIDAY', 'No changes made.');
+    });
+    btns.append(approveBtn, reviewBtn, skipBtn);
+    bar.append(info, btns);
+    host.append(bar);
+    if (box.scrollHeight - box.scrollTop - box.clientHeight < 280) {
+      box.scrollTop = box.scrollHeight;
+    }
+  }
+}
+
 function renderProposal(actions) {
   const card = $f('fridayProposal');
   const textEl = $f('fridayProposalText');
@@ -3770,6 +3857,7 @@ function renderProposal(actions) {
   const qlist = $f('fridayQuickProposalList');
   const qapply = $f('fridayQuickApply');
   if (!actions || !actions.length) {
+    removeInlineProposalBars();
     if (card) card.hidden = true;
     if (textEl) textEl.innerHTML = '';
     if (applyBtn) applyBtn.textContent = 'Approve changes';
@@ -3817,6 +3905,7 @@ function renderProposal(actions) {
     if (qapply) qapply.textContent = `Approve (${actions.length})`;
   }
   syncProposalControls();
+  renderInlineProposalBar(actions);
 }
 
 $f('fridayToggleAll')?.addEventListener('click', () => {
@@ -6310,16 +6399,20 @@ async function speakFridayReply(text, forceSpeak = false, triggerBtn = null, ski
             } else if (sResp.status === 429) {
               workerTtsRateLimitUntil = Date.now() + 35 * 1000;
               fallbackReason = 'rate_limit';
+            } else {
+              const errBody = await sResp.json().catch(() => ({}));
+              fallbackReason = errBody?.errorCode || `tts_http_${sResp.status}`;
             }
           } catch {
             segOk = false;
+            if (fallbackReason !== 'rate_limit') fallbackReason = 'tts_timeout';
           } finally {
             clearTimeout(segTimer);
             mySpeakAbort.signal.removeEventListener('abort', onOuter);
           }
           if (!segOk) {
             if (!playedAnyWav) {
-              fallbackReason = 'tts_timeout';
+              if (!fallbackReason || fallbackReason === 'voice_service_unavailable') fallbackReason = 'tts_timeout';
               break;
             }
             wavFailedTail.push(seg);
@@ -6339,6 +6432,23 @@ async function speakFridayReply(text, forceSpeak = false, triggerBtn = null, ski
             setTimeout(waitWavQueue, 90);
           };
           waitWavQueue();
+          return;
+        }
+        // Do not double-send the entire full-length block right after segment 0 failed with 429/timeout.
+        if (!playedAnyWav) {
+          if (mySpeakAbort.signal.aborted || ttsSentenceQueueId !== qId || !isFridaySpeaking) {
+            if (activeSpeakAbort === mySpeakAbort) activeSpeakAbort = null;
+            return;
+          }
+          if (fallbackReason === 'tts_timeout' || fallbackReason === 'voice_failure' || fallbackReason === 'server_unavailable') {
+            consecutiveTtsFailures += 1;
+            if (consecutiveTtsFailures >= 2 && Date.now() - lastAutoVoiceHealAt > 120_000) {
+              lastAutoVoiceHealAt = Date.now();
+              runFridaySelfRepair({ silent: true, scope: 'voice' }).catch(() => {});
+            }
+          }
+          if (activeSpeakAbort === mySpeakAbort) activeSpeakAbort = null;
+          speakBrowserFallback(clean, finish, fallbackReason);
           return;
         }
       }
@@ -8488,6 +8598,35 @@ $f('fridayForm')?.addEventListener('submit', async e => {
   }
   pendingAttachments = [];
   renderAttachmentChip();
+  // If staged proposals exist and she types "yes" / "approve" / "do it" / "no" / "cancel", execute them directly instead of wiping them!
+  if (pending?.length && !attached.length) {
+    if (isProposalConfirmationMessage(rawMessage)) {
+      const checks = [...document.querySelectorAll('.proposal-check')];
+      const selected = checks.length
+        ? pending.filter((_, i) => checks[i]?.checked)
+        : pending;
+      const toApply = selected.length ? selected : pending;
+      isSending = false;
+      if (button) { button.disabled = false; button.textContent = 'Send'; button.classList.remove('is-stopping'); }
+      if (qbutton) { qbutton.disabled = false; qbutton.textContent = 'Send'; qbutton.classList.remove('is-stopping'); }
+      await applySelectedActions(toApply, { skipConfirm: true });
+      return;
+    }
+    if (isProposalDismissMessage(rawMessage)) {
+      recordProposalFeedback(pending, 'dismissed');
+      pending = null;
+      renderProposal([]);
+      const skipReply = 'No changes made.';
+      const tSkip = nowTime();
+      bubble('FRIDAY', skipReply, tSkip);
+      history.push({ role: 'assistant', text: skipReply, time: tSkip });
+      saveHistory(history);
+      isSending = false;
+      if (button) { button.disabled = false; button.textContent = 'Send'; button.classList.remove('is-stopping'); }
+      if (qbutton) { qbutton.disabled = false; qbutton.textContent = 'Send'; qbutton.classList.remove('is-stopping'); }
+      return;
+    }
+  }
   pending = null;
   renderProposal([]);
   const typingEl = showTypingBubble('Preparing context…');
@@ -9029,13 +9168,16 @@ async function fetchFridayStream(payload, token, onDelta, timeoutMs = 52000, ext
   }
 }
 
-async function applySelectedActions(selected) {
+async function applySelectedActions(selected, opts = {}) {
   if (!selected.length) return;
   const destructive = selected.some(a => a.op === 'delete');
   const summary = selected.map(a => `${a.op} ${a.collection}: ${a.title || a.id}`).join('\n');
-  const ok = window.diaryConfirm
-    ? await window.diaryConfirm(`Apply these changes to your planner?\n\n${summary}${destructive ? '\n\nThis includes deletion(s).' : ''}`, { title: 'Approve FRIDAY changes', confirmLabel: 'Apply' })
-    : confirm(`Apply these changes to your planner?\n\n${summary}${destructive ? '\n\nThis includes deletion(s).' : ''}`);
+  const skipConfirm = Boolean(opts?.skipConfirm && !destructive);
+  const ok = skipConfirm
+    ? true
+    : (window.diaryConfirm
+      ? await window.diaryConfirm(`Apply these changes to your planner?\n\n${summary}${destructive ? '\n\nThis includes deletion(s).' : ''}`, { title: 'Approve FRIDAY changes', confirmLabel: 'Apply' })
+      : confirm(`Apply these changes to your planner?\n\n${summary}${destructive ? '\n\nThis includes deletion(s).' : ''}`));
   if (!ok) return;
   try {
     undoSnapshot = snapshot();
@@ -9085,6 +9227,7 @@ async function applySelectedActions(selected) {
         }
       }
     }
+    window.dispatchEvent(new CustomEvent('diary75:data-changed'));
     // Verify applied changes & updated field values against live planner data
     const live = window.DIARY75.getData();
     const verifiedPlanner = result.changes.filter((c) => {
@@ -9112,9 +9255,15 @@ async function applySelectedActions(selected) {
       $f('fridayUndo').disabled = false;
       $f('fridayUndo').textContent = `↶ ${lastUndoLabel}`;
     }
-    bubble('FRIDAY', verifiedTotal === totalChanges
+    const doneMsg = verifiedTotal === totalChanges
       ? `Done and verified (${verifiedTotal}/${totalChanges} saved to your planner). You can undo this batch anytime with one tap.`
-      : `Applied ${totalChanges} change(s), verified ${verifiedTotal}/${totalChanges}. Please refresh or review your planner before continuing.`);
+      : `Applied ${totalChanges} change(s), verified ${verifiedTotal}/${totalChanges}. Please refresh or review your planner before continuing.`;
+    const doneTime = nowTime();
+    bubble('FRIDAY', doneMsg, doneTime);
+    const doneHist = readHistory();
+    doneHist.push({ role: 'assistant', text: doneMsg, time: doneTime });
+    saveHistory(doneHist);
+    window.DIARY75Sync?.pushExtrasNow?.();
     recordProposalFeedback(selected, 'approved');
     pending = null;
     renderProposal([]);
@@ -9138,7 +9287,7 @@ $f('fridayApply')?.addEventListener('click', () => {
   const selected = checks.length
     ? pending.filter((_, i) => checks[i]?.checked)
     : pending;
-  applySelectedActions(selected);
+  applySelectedActions(selected, { skipConfirm: true });
 });
 
 $f('fridayQuickApply')?.addEventListener('click', () => {
@@ -9147,7 +9296,7 @@ $f('fridayQuickApply')?.addEventListener('click', () => {
   const selected = checks.length
     ? pending.filter((_, i) => checks[i]?.checked)
     : pending;
-  applySelectedActions(selected);
+  applySelectedActions(selected, { skipConfirm: true });
 });
 
 $f('fridayQuickCancel')?.addEventListener('click', () => {
@@ -9527,8 +9676,8 @@ function runOneTapWeeklyTriage() {
     return;
   }
   pending = actions;
+  bubble('FRIDAY', `Here is your **1-tap Weekly Triage** plan:\n${notes.map(n => `• ${n}`).join('\n')}\n\nUncheck anything you want to keep as-is, then tap **Approve all** right here or below.`);
   renderProposal(actions);
-  bubble('FRIDAY', `Here is your **1-tap Weekly Triage** plan:\n${notes.map(n => `• ${n}`).join('\n')}\n\nUncheck anything you want to keep as-is, then tap **Approve selected** below.`);
   $f('fridayProposal')?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
 }
 

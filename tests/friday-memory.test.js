@@ -16,7 +16,7 @@ test('FRIDAY Worker uses browser local date and validates model actions server-s
   const worker = fs.readFileSync(path.join(root, 'worker', 'index.js'), 'utf8');
   assert.match(worker, /body\.today/);
   assert.match(worker, /allowed=\{create:/);
-  assert.match(worker, /result\.actions=result\.actions\.slice\(0,8\)/);
+  assert.match(worker, /result\.actions\s*=\s*sanitizeActions\(result\.actions\.slice\(0,\s*12\)\)/);
   assert.match(worker, /Recent conversation/);
 });
 
