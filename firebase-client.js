@@ -402,7 +402,18 @@ async function pullExtras(user) {
         const d = normalizeFirestoreData(snap.data());
         if (typeof d.payload === 'string') {
           remote = JSON.parse(d.payload);
-          usedFallback = true;
+          if (!primaryDenied && remote && typeof remote === 'object') {
+            try {
+              const mig = writeBatch(db);
+              mig.set(doc(db, 'users', user.uid, 'extras', 'state'), remote, { merge: true });
+              await withFirestoreRetry(() => mig.commit());
+              usedFallback = false;
+            } catch (migErr) {
+              if (migErr?.code === 'permission-denied') usedFallback = true;
+            }
+          } else {
+            usedFallback = true;
+          }
         }
       }
     } catch (fbErr) {
