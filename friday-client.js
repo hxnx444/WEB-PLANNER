@@ -7631,14 +7631,23 @@ function readAttachmentFile(file) {
       reader.onload = ev => {
         const img = new Image();
         img.onload = () => {
-          const maxW = 1400, scale = Math.min(1, maxW / Math.max(img.width, 1));
+          const maxW = 1280, scale = Math.min(1, maxW / Math.max(img.width, 1));
           const c = document.createElement('canvas');
           c.width = Math.round(img.width * scale);
           c.height = Math.round(img.height * scale);
-          c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-          const outMime = mime === 'image/png' ? 'image/png' : 'image/jpeg';
-          const dataUrl = c.toDataURL(outMime, 0.84);
-          resolve({ name: file.name, mimeType: outMime, data: dataUrl.split(',')[1] || '' });
+          const ctx = c.getContext('2d');
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, c.width, c.height);
+          ctx.drawImage(img, 0, 0, c.width, c.height);
+          let outMime = mime === 'image/png' && file.size <= 350 * 1024 ? 'image/png' : 'image/jpeg';
+          let dataUrl = c.toDataURL(outMime, 0.82);
+          let b64 = dataUrl.split(',')[1] || '';
+          if (b64.length > 1_100_000) {
+            outMime = 'image/jpeg';
+            dataUrl = c.toDataURL(outMime, 0.68);
+            b64 = dataUrl.split(',')[1] || '';
+          }
+          resolve({ name: file.name, mimeType: outMime, data: b64 });
         };
         img.onerror = () => reject(new Error('Could not read that image.'));
         img.src = ev.target.result;
@@ -8571,6 +8580,13 @@ $f('fridayForm')?.addEventListener('submit', async e => {
     if (typeof window.toast === 'function') window.toast('Sign in to unlock FRIDAY.');
     $f('fridayLockGoogleBtn')?.focus?.();
     return;
+  }
+  if (attached.length) {
+    const totalAttB64 = attached.reduce((sum, a) => sum + String(a?.data || '').length, 0);
+    if (totalAttB64 > 10_500_000) {
+      if (typeof window.toast === 'function') window.toast('Those attachments together exceed ~8 MB. Remove one or send a smaller image/PDF.');
+      return;
+    }
   }
   unlockAudioPlayer();
   const isVoiceTurn = nextVoiceTurnFlag || talkLoopActive;

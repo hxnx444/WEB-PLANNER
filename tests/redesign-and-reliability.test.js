@@ -84,7 +84,7 @@ test("mobile drawer exposes Workouts, Resources and Settings on small screens", 
 
 test("upcoming deadlines on Home exclude completed assessments and service worker cache is bumped", () => {
   assert.match(html, /data\.assessments\.filter\(a=>!a\.done\)/);
-  assert.match(sw, /diary75-shell-v60/);
+  assert.match(sw, /diary75-shell-v61/);
   assert.match(sw, /request\.mode === "navigate"/);
   assert.ok(sw.includes("./assets/pink-porsche.jpg"), "Service worker missing pink-porsche.jpg");
   for (const asset of ["./stationery.css", "./weekly-planner.js", "./firebase-client.js", "./friday-persona.js", "./friday-memory.js", "./friday-self-model.js", "./friday-storage.js", "./friday-toolkit.js", "./friday-client.js"]) {
@@ -1480,3 +1480,42 @@ test("Pass 38: Inline approval bar, typed confirmation execution, Worker/server 
   assert.match(persona.FRIDAY_PERSONA_CORE, /NO FAKE SQL, BRIDGE, OR ELEVENLABS EXCUSES/);
   assert.match(wrk, /NO FAKE SQL, BRIDGE, OR ELEVENLABS EXCUSES/);
 });
+
+test("Pass 39: Worker supports image/file attachments up to 12MB with inlineData, UTF-8 text decode, and client JPEG compression", () => {
+  const wrk = fs.readFileSync(path.join(root, "worker/index.js"), "utf8");
+  const friday = fs.readFileSync(path.join(root, "friday-client.js"), "utf8");
+
+  // 1. Worker raises body limit for chat routes to 12MB and keeps non-chat routes tight at 180KB
+  assert.match(wrk, /const maxBodyBytes = isChatRoute \? 12_000_000 : 180_000;/);
+  assert.doesNotMatch(wrk, /rawText\.length > 90000/);
+
+  // 2. Worker parses attachments into Gemini inlineData / UTF-8 text without Node Buffer
+  assert.match(wrk, /function buildWorkerAttachmentParts\(rawAttachments\)/);
+  assert.match(wrk, /inlineData:\s*\{\s*mimeType:/);
+  assert.doesNotMatch(wrk, /\bBuffer\.from\b/);
+
+  // 3. Worker routes attachments into both streaming and structured Gemini calls and forces structured mode
+  assert.match(wrk, /attachmentParts\.length === 0/);
+  assert.match(wrk, /parts:\s*userParts/);
+  assert.match(wrk, /attachmentParts\.length > 0 \? 42000 : 26000/);
+
+  // 4. Functional check of buildWorkerAttachmentParts
+  const fnMatch = wrk.match(/function decodeBase64Utf8[\s\S]*?\nfunction buildWorkerAttachmentParts[\s\S]*?\n\}/);
+  assert.ok(fnMatch, "Expected decodeBase64Utf8 and buildWorkerAttachmentParts");
+  const buildWorkerAttachmentParts = new Function(`${fnMatch[0]}\nreturn buildWorkerAttachmentParts;`)();
+  const sampleParts = buildWorkerAttachmentParts([
+    { name: "timetable.jpg", mimeType: "image/jpeg", data: "aGVsbG8=" },
+    { name: "syllabus.pdf", mimeType: "application/pdf", data: "JVBERi0xLjQ=" },
+    { name: "notes.txt", mimeType: "text/plain", data: Buffer.from("Midterm Friday 9am").toString("base64") },
+  ]);
+  assert.equal(sampleParts.length, 3);
+  assert.equal(sampleParts[0].inlineData.mimeType, "image/jpeg");
+  assert.equal(sampleParts[1].inlineData.mimeType, "application/pdf");
+  assert.match(sampleParts[2].text, /Midterm Friday 9am/);
+
+  // 5. Client compresses screenshots/photos and guards combined payload size before sending
+  assert.match(friday, /const maxW = 1280/);
+  assert.match(friday, /b64\.length > 1_100_000/);
+  assert.match(friday, /totalAttB64 > 10_500_000/);
+});
+

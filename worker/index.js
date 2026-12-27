@@ -294,6 +294,43 @@ function shouldUseStructuredActionMode(message) {
     /\bremember (?:that|i|my)\b/i.test(message);
 }
 
+function decodeBase64Utf8(b64, maxChars = 45000) {
+  try {
+    const bin = atob(b64);
+    const len = Math.min(bin.length, maxChars * 4);
+    const bytes = new Uint8Array(len);
+    for (let i = 0; i < len; i++) bytes[i] = bin.charCodeAt(i);
+    return new TextDecoder('utf-8', { fatal: false }).decode(bytes).slice(0, maxChars);
+  } catch {
+    return '';
+  }
+}
+
+function buildWorkerAttachmentParts(rawAttachments) {
+  const allowedImageMimes = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+  const allowedAudioMimes = ['audio/mpeg', 'audio/mp3', 'audio/wav', 'audio/webm', 'audio/ogg', 'audio/mp4', 'audio/m4a'];
+  const list = Array.isArray(rawAttachments) ? rawAttachments.slice(0, 3) : [];
+  const parts = [];
+  for (const att of list) {
+    if (!att || typeof att !== 'object' || typeof att.data !== 'string' || typeof att.mimeType !== 'string') continue;
+    const mime = att.mimeType.toLowerCase().trim();
+    const b64 = att.data.replace(/^data:[^;]+;base64,/, '').trim();
+    if (!b64 || b64.length > 9_500_000) continue;
+    const fname = String(att.name || 'file').slice(0, 80);
+    if (allowedImageMimes.includes(mime) || mime === 'application/pdf' || allowedAudioMimes.includes(mime)) {
+      parts.push({ inlineData: { mimeType: mime === 'audio/mp3' ? 'audio/mpeg' : mime, data: b64 } });
+    } else if (/^text\/|json|xml|csv|javascript|python|sql|yaml/i.test(mime) || /\.(txt|md|csv|json|js|ts|py|java|c|cpp|html|css|sql|xml|yml|yaml|ics)$/i.test(fname)) {
+      const decoded = decodeBase64Utf8(b64, 45000);
+      if (decoded.trim()) {
+        parts.push({ text: `[Uploaded file: ${fname}]\n${decoded}` });
+      }
+    } else {
+      parts.push({ text: `[Uploaded non-text file metadata: name="${fname}", type="${mime}", size≈${Math.round((b64.length * 3) / 4 / 1024)}KB]` });
+    }
+  }
+  return parts;
+}
+
 export default {
   async fetch(request, env) {
     const reqUrl = new URL(request.url);
@@ -389,21 +426,28 @@ export default {
       return json({ error: 'Sign in to use FRIDAY.', errorCode: 'invalid_auth', retryable: false }, 401, headers);
     }
 
+    const isChatRoute = pathname === '/' || pathname === '/api/friday' || isStreamRoute;
+    const maxBodyBytes = isChatRoute ? 12_000_000 : 180_000;
+    const tooLargeMsg = isChatRoute
+      ? 'Attachments are too large (max ~8 MB combined). Try smaller images or a shorter PDF.'
+      : 'Request body too large.';
     const contentLen = Number(request.headers.get('content-length') || 0);
-    if (contentLen > 90000) {
-      return json({ error: 'Request body too large.', errorCode: 'malformed_response', retryable: false }, 413, headers);
+    if (contentLen > maxBodyBytes) {
+      return json({ error: tooLargeMsg, errorCode: 'malformed_response', retryable: false }, 413, headers);
     }
 
     let body;
     try {
       const rawText = await request.text();
-      if (rawText.length > 90000) return json({ error: 'Request body too large.', errorCode: 'malformed_response', retryable: false }, 413, headers);
+      if (rawText.length > maxBodyBytes) return json({ error: tooLargeMsg, errorCode: 'malformed_response', retryable: false }, 413, headers);
       body = JSON.parse(rawText);
     } catch {
       return json({ error: 'Invalid request.', errorCode: 'malformed_response', retryable: false }, 400, headers);
     }
 
-    const message = typeof body.message === 'string' ? body.message.trim() : '';
+    const attachmentParts = isChatRoute ? buildWorkerAttachmentParts(body.attachments) : [];
+    const rawMsg = typeof body.message === 'string' ? body.message.trim() : '';
+    const message = rawMsg || (attachmentParts.length ? 'Please inspect the attached image or file and extract any dated tasks, exams, events, or deadlines into proposed actions with a concise summary.' : '');
     if (!isSpeakRoute && !isEmbedRoute && !isConnectorRoute && !isSelfRepairRoute && !isSelfPatchDraftRoute && (!message || message.length > 4000)) {
       return json({ error: 'Message must be 1 to 4000 characters.', errorCode: 'malformed_response', retryable: false }, 400, headers);
     }
@@ -759,11 +803,12 @@ export default {
       }
     }
 
-    const { systemBase, userPrompt } = buildPromptContext(body);
+    const { systemBase, userPrompt } = buildPromptContext({ ...body, message });
+    const userParts = attachmentParts.length ? [...attachmentParts, { text: userPrompt }] : [{ text: userPrompt }];
     const geminiBase = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelName)}`;
 
-    // Pure-text streaming on /api/friday/stream for snappy free-tier SSE responses when no structured action schema is needed
-    if (isStreamRoute && !shouldUseStructuredActionMode(message)) {
+    // Pure-text streaming on /api/friday/stream for snappy free-tier SSE responses when no structured action schema or attachments are needed
+    if (isStreamRoute && !shouldUseStructuredActionMode(message) && attachmentParts.length === 0) {
       try {
         const upstream = await fetchWithTimeout(
           `${geminiBase}:streamGenerateContent?alt=sse&key=${encodeURIComponent(env.GEMINI_API_KEY)}`,
@@ -774,7 +819,7 @@ export default {
               systemInstruction: {
                 parts: [{ text: `${systemBase}\nFAST STREAMING MODE: Reply directly in crisp Markdown (or pure spoken prose if voiceMode is active). Do not wrap the response in JSON.` }],
               },
-              contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
+              contents: [{ role: 'user', parts: userParts }],
             }),
           },
           24000
@@ -880,7 +925,7 @@ export default {
             systemInstruction: {
               parts: [{ text: `${systemBase}\nReturn ONLY valid JSON matching schema: { reply, followUps, memoryUpdates, actions }. Put reply first.` }],
             },
-            contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
+            contents: [{ role: 'user', parts: userParts }],
             generationConfig: {
               responseMimeType: 'application/json',
               responseSchema: {
@@ -944,7 +989,7 @@ export default {
             },
           }),
         },
-        26000
+        attachmentParts.length > 0 ? 42000 : 26000
       );
 
       if (!response.ok) {
