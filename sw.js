@@ -1,4 +1,4 @@
-const CACHE = "diary75-shell-v62";
+const CACHE = "diary75-shell-v74";
 const CORE = [
   "./",
   "./index.html",
@@ -15,6 +15,8 @@ const CORE = [
   "./friday-toolkit.js",
   "./friday-client.js",
   "./companion-faith.js",
+  "./challenge75.js",
+  "./scrapbook.js",
   "./assets/pink-porsche.jpg",
   "./assets/collage-sassy-cat.jpg",
   "./icon-192.png",
@@ -102,7 +104,7 @@ self.addEventListener("fetch", (event) => {
           }
           return response;
         })
-        .catch(() => caches.match(cacheKey, { ignoreSearch: true }).then((c) => c || caches.match(indexKey))),
+        .catch(() => caches.match(cacheKey, { ignoreSearch: true }).then((c) => c || new Response("", { status: 503, statusText: "Offline" }))),
     );
     return;
   }
@@ -118,7 +120,7 @@ self.addEventListener("fetch", (event) => {
             }
             return response;
           })
-          .catch(() => caches.match(indexKey)),
+          .catch(() => new Response("", { status: 503, statusText: "Offline" })),
     ),
   );
 });

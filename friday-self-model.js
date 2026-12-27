@@ -121,6 +121,8 @@
       .replace(/\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/g, '[redacted-jwt]')
       .replace(/\bAIza[0-9A-Za-z_-]{16,}\b/g, '[redacted-key]')
       .replace(/\bsk-[0-9A-Za-z_-]{12,}\b/g, '[redacted-key]')
+      .replace(/\b(?:ghp|gho|ghu|ghs|ghr)_[0-9A-Za-z]{20,}\b/g, '[redacted-token]')
+      .replace(/\bgithub_pat_[0-9A-Za-z_]{20,}\b/g, '[redacted-token]')
       .replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, '[redacted-email]')
       .replace(/\s+/g, ' ')
       .trim();

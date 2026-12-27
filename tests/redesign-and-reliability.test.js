@@ -84,7 +84,7 @@ test("mobile drawer exposes Workouts, Resources and Settings on small screens", 
 
 test("upcoming deadlines on Home exclude completed assessments and service worker cache is bumped", () => {
   assert.match(html, /data\.assessments\.filter\(a=>!a\.done\)/);
-  assert.match(sw, /diary75-shell-v62/);
+  assert.match(sw, /diary75-shell-v74/);
   assert.match(sw, /request\.mode === "navigate"/);
   assert.ok(sw.includes("./assets/pink-porsche.jpg"), "Service worker missing pink-porsche.jpg");
   for (const asset of ["./stationery.css", "./weekly-planner.js", "./firebase-client.js", "./friday-persona.js", "./friday-memory.js", "./friday-self-model.js", "./friday-storage.js", "./friday-toolkit.js", "./friday-client.js"]) {
@@ -1578,4 +1578,440 @@ test("Pass 40: Redesigned Focus Sanctuary, collectible SVG keepsakes, accurate f
   assert.match(wrk, /FOCUS KEEPSAKES AWARENESS/);
 });
 
+test("Pass 41: Customizable fullscreen Focus Sanctuary, layered soundscapes, celesta chime particles, and FRIDAY reward announcements", () => {
+  const friday = fs.readFileSync(path.join(root, "friday-client.js"), "utf8");
 
+  // 1. Custom duration controls, fullscreen sanctuary, floating sky decor, particles, upgraded soundscapes & chime
+  assert.match(html, /id="focusCustomMinutes"/);
+  assert.match(html, /id="focusCustomApply"/);
+  assert.match(html, /function applyCustomFocusMinutes\(/);
+  assert.match(html, /id="focusFullscreenBtn"/);
+  assert.match(html, /function setFocusFullscreen\(/);
+  assert.match(html, /class="focus-sky-decor"/);
+  assert.match(html, /id="focusParticleLayer"/);
+  assert.match(html, /function spawnRewardParticles\(/);
+  assert.match(html, /id="focusTestChimeBtn"/);
+  assert.match(html, /data-ambient="cafe"/);
+  assert.match(html, /data-ambient="ocean"/);
+  assert.match(html, /function makePinkNoiseBuffer\(/);
+  assert.match(html, /function makeBrownNoiseBuffer\(/);
+  assert.match(html, /1046\.50/);
+
+  // 2. Fullscreen & particle/float styles with midnight theme support
+  assert.match(css, /#focusModal\.is-fullscreen/);
+  assert.match(css, /\.focus-particle\.is-petal/);
+  assert.match(css, /@keyframes focusParticleBurst/);
+  assert.match(css, /@keyframes focusFloatDrift/);
+  assert.match(html, /id="focusFsModeBar"/);
+  assert.match(html, /id="focusFsStartBtn"/);
+  assert.match(html, /id="focusFsResetBtn"/);
+  assert.match(html, /id="focusFsSettingsBtn"/);
+  assert.match(html, /data-fs-mode="short"/);
+  assert.match(html, /data-fs-mode="long"/);
+  assert.match(css, /\.focus-modal\.is-fullscreen \.focus-fs-modes/);
+  assert.match(css, /\.focus-modal\.is-fullscreen \.focus-fs-controls/);
+  assert.match(html, /id="focusFsProgress"/);
+  assert.match(css, /@keyframes focusSilkBreathe/);
+  assert.match(css, /html\[data-theme="midnight"\] #focusModal\.is-fullscreen/);
+
+  // 3. FRIDAY inner radar, context, thread summary, voice call greeting, and unlock announcements
+  assert.match(friday, /lastRewardUnlocked/);
+  assert.match(friday, /lastUnlockedReward/);
+  assert.match(friday, /Focus keepsakes/);
+  assert.match(friday, /New keepsake:/);
+  assert.match(friday, /freshReward/);
+  assert.match(friday, /Inner radar: recently unlocked focus keepsake/);
+  assert.match(friday, /diary75:focus-reward-unlocked[\s\S]*?speakFridayReply\(spokenMsg/);
+});
+
+test("Pass 42: Zero-download Pinterest-style Gallery and enhanced Focus modal", () => {
+  const gal = fs.readFileSync(path.join(root, "scrapbook.js"), "utf8");
+
+  // 1. Gallery page, direct paste/URL/drop, albums, favorites, search, lightbox
+  assert.match(html, /id="page-scrapbook"/);
+  assert.match(html, /data-page="scrapbook"/);
+  assert.match(html, /id="galDropZone"/);
+  assert.match(html, /id="galUrlForm"/);
+  assert.match(html, /id="galGrid"/);
+  assert.match(html, /id="galLightbox"/);
+  assert.match(html, /src="\.\/scrapbook\.js"/);
+  assert.match(sw, /"\.\/scrapbook\.js"/);
+  assert.match(gal, /DIARY75Gallery/);
+  assert.match(gal, /diary75_gallery_v1/);
+  assert.match(gal, /handlePaste/);
+  assert.match(gal, /openLightbox/);
+  assert.match(css, /\.gal-masonry/);
+  assert.match(css, /\.gal-lightbox/);
+
+  // 2. Focus modal upgrades: intention, today dots, eq bars, auto-fullscreen toggle, Spacebar shortcut
+  assert.match(html, /id="focusIntentionInput"/);
+  assert.match(html, /id="focusAutoFullscreen"/);
+  assert.match(html, /id="focusTodayDots"/);
+  assert.match(html, /id="focusTodayMins"/);
+  assert.match(html, /class="focus-eq"/);
+  assert.match(html, /e\.code==='Space'/);
+  assert.match(css, /\.focus-today-dot\.is-filled/);
+  assert.match(css, /@keyframes focusEqPulse/);
+});
+
+test("Pass 43: 75-Day Challenge tracker (Soft / Hard / Custom) with FRIDAY awareness", () => {
+  const c75 = fs.readFileSync(path.join(root, "challenge75.js"), "utf8");
+  const friday = fs.readFileSync(path.join(root, "friday-client.js"), "utf8");
+
+  assert.match(html, /id="page-challenge75"/);
+  assert.match(html, /data-page="challenge75"/);
+  assert.match(html, /id="c75Root"/);
+  assert.match(html, /src="\.\/challenge75\.js"/);
+  assert.match(sw, /"\.\/challenge75\.js"/);
+  assert.match(c75, /DIARY75Challenge/);
+  assert.match(c75, /75 Soft/);
+  assert.match(c75, /75 Hard/);
+  assert.match(c75, /Custom 75/);
+  assert.match(c75, /waterTargetMl/);
+  assert.match(c75, /openFocusTimer/);
+  assert.match(c75, /diary75_challenge_photos_v1/);
+  assert.match(css, /\.c75-stamp-grid/);
+  assert.match(css, /\.c75-day-cell\.is-complete/);
+  assert.match(html, /id="c75GlobalBanner"/);
+  assert.match(html, /id="c75HomeTakeover"/);
+  assert.match(c75, /syncTakeoverUI/);
+  assert.match(c75, /c75ToggleActiveBtn/);
+  assert.match(c75, /openOnLaunch/);
+  assert.match(c75, /c75-nav-badge/);
+  assert.match(css, /html\[data-challenge75="hard"\]/);
+  assert.match(css, /\.c75-home-takeover/);
+  assert.match(friday, /DIARY75Challenge\?\.getSummary/);
+  assert.match(friday, /incompleteRules/);
+});
+
+test("Pass 44: Cross-feature 75 Challenge auto-checks, cloud sync, Gallery tags & density, and FRIDAY upgrades", () => {
+  const c75 = fs.readFileSync(path.join(root, "challenge75.js"), "utf8");
+  const gal = fs.readFileSync(path.join(root, "scrapbook.js"), "utf8");
+  const friday = fs.readFileSync(path.join(root, "friday-client.js"), "utf8");
+
+  // 1. Auto-check workouts and focus reading/study sessions into 75 Challenge
+  assert.match(c75, /function recordWorkout\(/);
+  assert.match(c75, /function recordFocusCompletion\(/);
+  assert.match(html, /DIARY75Challenge\?\.recordWorkout\?/);
+  assert.match(html, /DIARY75Challenge\?\.recordFocusCompletion\?/);
+
+  // 2. Cloud sync for 75 Challenge state & pinned Focus keepsake (photos remain device-only)
+  assert.match(c75, /function exportState\(/);
+  assert.match(c75, /function mergeRemoteState\(/);
+  assert.match(html, /focusFeatured:readFeaturedKeepsake\(\)/);
+  assert.match(html, /challenge75:window\.DIARY75Challenge\?\.exportState\?\.\(\)\|\|null/);
+  assert.match(html, /DIARY75Challenge\.mergeRemoteState\(remote\.challenge75\)/);
+  assert.match(html, /function setFeaturedKeepsake\(id\)\{[\s\S]*?markExtrasDirty\(\)/);
+
+  // 3. Gallery tags & density switcher
+  assert.match(html, /id="galDensityBar"/);
+  assert.match(html, /data-gal-density="cozy"/);
+  assert.match(html, /data-gal-density="balanced"/);
+  assert.match(html, /data-gal-density="compact"/);
+  assert.match(html, /id="galTagsBar"/);
+  assert.match(html, /id="galLbTags"/);
+  assert.match(gal, /function parseTags\(/);
+  assert.match(gal, /diary75_gallery_density/);
+  assert.match(css, /\.gal-masonry\[data-density="compact"\]/);
+  assert.match(css, /\.gal-masonry\[data-density="cozy"\]/);
+  assert.match(css, /\.gal-tags-bar/);
+
+  // 4. FRIDAY mind card, voice call greeting, and rolling summary awareness for active 75 Challenge
+  assert.match(friday, /live\.challenge75\?\.active/);
+  assert.match(friday, /const activeC75 = callLiveCtx\.challenge75\?\.active/);
+  assert.match(friday, /75 Challenge \(active\):/);
+});
+
+test("Pass 45: Project-wide reliability, sync UTF-8 limits, backup completeness, security hardening, SW 503 fallback, and real build check", () => {
+  const fb = fs.readFileSync(path.join(root, "firebase-client.js"), "utf8");
+  const friday = fs.readFileSync(path.join(root, "friday-client.js"), "utf8");
+  const wp = fs.readFileSync(path.join(root, "weekly-planner.js"), "utf8");
+  const srv = fs.readFileSync(path.join(root, "server.js"), "utf8");
+  const wrk = fs.readFileSync(path.join(root, "worker/index.js"), "utf8");
+  const gal = fs.readFileSync(path.join(root, "scrapbook.js"), "utf8");
+  const pkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
+
+  // 1. Real build script & valid UTF-8 README
+  assert.equal(pkg.scripts.build, "node scripts/build-check.mjs");
+  const readmeBuf = fs.readFileSync(path.join(root, "README.md"));
+  assert.doesNotThrow(() => new TextDecoder("utf-8", { fatal: true }).decode(readmeBuf));
+
+  // 2. Firebase UTF-8 extras byte limit, visionBoard data-URI trimming, active thread export, timer cleanup, PII redaction
+  assert.match(fb, /utf8ByteLength\(serialized\) > EXTRAS_BYTE_LIMIT/);
+  assert.match(fb, /payload\.visionBoard\.map/);
+  assert.match(friday, /getActiveThreadId:\s*\(\)\s*=>\s*getActiveThreadId\(\)/);
+  assert.match(html, /fridayActiveThread:window\.DIARY75Friday\?\.getActiveThreadId\?\.\(\)\|\|''/);
+  assert.match(fb, /if \(syncTimer\) \{ clearTimeout\(syncTimer\); syncTimer = null; \}/);
+  const hfErr = fb.slice(fb.indexOf("function handleFirestoreError"), fb.indexOf("async function testConnection"));
+  assert.doesNotMatch(hfErr, /email:/);
+
+  // 3. Full backup export/restore includes newer state and validates extras safely via cloneJson
+  assert.match(html, /DIARY75Core\.cloneJson\(parsed\.extras,'backup extras'\)/);
+  assert.match(html, /function exportData\(\)\{[\s\S]*?challenge75:/);
+  assert.match(html, /function exportData\(\)\{[\s\S]*?focusFeatured:/);
+  assert.match(html, /function exportData\(\)\{[\s\S]*?studyDecks:/);
+
+  // 4. Weekly planner avoids double-rendering #weekGrid inside renderHome
+  assert.match(wp, /function renderHomeWeekPreview\(\)/);
+  assert.match(wp, /originalRenderHome\(\);\s*renderHomeWeekPreview\(\);/);
+
+  // 5. SW returns 503 for uncached offline non-navigation assets instead of index.html
+  const catchMatches = sw.match(/status:\s*503,\s*statusText:\s*"Offline"/g) || [];
+  assert.ok(catchMatches.length >= 2, "Expected offline 503 fallback for JS/CSS and static assets");
+
+  // 6. Security hardening: server static blocklist, Worker UTF-8 body cap & strict emailVerified, raster-only Gallery data URIs
+  assert.match(srv, /\\\.git\|\\\.wrangler\|wrangler\\\.toml/);
+  assert.match(wrk, /new TextEncoder\(\)\.encode\(rawText\)\.length/);
+  assert.match(wrk, /identity\.users\[0\]\.emailVerified !== true/);
+  assert.match(gal, /data:image\\\/\(\?:png\|jpe\?g\|webp\|gif\|avif\|bmp\);base64,/);
+});
+
+test("Pass 46: Editorial UI/UX refinement layer, grouped navigation, contrast tokens, mobile ergonomics, and preserved 2x4 weekly grid", () => {
+  // 1. Grouped sidebar & mobile drawer navigation with every existing route preserved
+  for (const grp of ["Planning", "Personal", "University", "Lifestyle", "Assistant"]) {
+    assert.ok(html.includes(`<div class="nav-group-label">${grp}</div>`), `Missing sidebar group: ${grp}`);
+  }
+  assert.match(html, /class="mobile-drawer-group"/);
+  for (const page of ["home", "week", "calendar", "journal", "uni", "goals", "workouts", "faith", "resources", "challenge75", "scrapbook", "friday", "settings"]) {
+    assert.match(html, new RegExp(`data-page="${page}"`), `Missing nav route: ${page}`);
+  }
+
+  // 2. Editorial contrast tokens, subtle motion, and midnight theme parity
+  assert.match(css, /--muted-label:\s*#765f6e/);
+  assert.match(css, /\.nav button\.active::before/);
+  assert.match(css, /@keyframes diaryPageIn/);
+  assert.match(css, /overflow-x:\s*clip/);
+  assert.match(css, /html\[data-theme="midnight"\]\s*\{[\s\S]*?--muted-label:/);
+
+  // 3. Preserved non-negotiable 2x4 Weekly grid & Redmi 13 48px mobile touch targets
+  assert.match(css, /\.weekgrid\s*\{\s*grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\)/);
+  assert.match(css, /\.mobilebar button\.active::before/);
+  assert.match(css, /min-height:\s*48px/);
+  assert.match(css, /max-height:\s*calc\(100dvh - 28px\)/);
+
+  // 4. Reduced motion & Journal/FRIDAY readability
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\)/);
+  assert.match(css, /#page-journal \.journalentry p\s*\{[\s\S]*?max-width:\s*68ch/);
+  assert.match(css, /\.friday-call-overlay\[data-call-state="listening"\]/);
+});
+
+test("Pass 47: Server-side GitHub authorization, isolated repair branches, protected-file locks, and PAT redaction", () => {
+  const read = (rel) => fs.readFileSync(path.join(root, rel), "utf8");
+  const srv = read("server.js");
+  const wrk = read("worker/index.js");
+  const sm = read("friday-self-model.js");
+  const cli = read("friday-client.js");
+  const envEx = read(".env.example");
+  const bridge = read("scripts/friday-patch-bridge.mjs");
+
+  // 1. .env.example documents server-side GITHUB_TOKEN (empty) & target repo
+  assert.match(envEx, /^GITHUB_TOKEN=\s*$/m);
+  assert.match(envEx, /^GITHUB_REPO=hxnx444\/WEB-PLANNER$/m);
+
+  // 2. All /api/friday/github/* routes verify Firebase auth and rate limits
+  for (const route of [
+    "app.get('/api/friday/github/status'",
+    "app.get('/api/friday/github/tree'",
+    "app.get('/api/friday/github/file'",
+    "app.get('/api/friday/github/repairs'",
+    "app.post('/api/friday/github/repair-branch'",
+    "app.post('/api/friday/github/repairs/rollback'",
+  ]) {
+    const idx = srv.indexOf(route);
+    assert.ok(idx > -1, `Missing server route: ${route}`);
+    const slice = srv.slice(idx, idx + 320);
+    assert.match(slice, /verifyFridayAuth\(req, res\)/, `${route} must verify Firebase auth`);
+    assert.match(slice, /enforceApiRateLimit\(/, `${route} must enforce rate limit`);
+  }
+
+  // 3. Level 3 protections: no merge endpoint, protected Firebase files denied, isolated branch prefix enforced
+  assert.doesNotMatch(srv, /\/api\/friday\/github\/merge/);
+  assert.doesNotMatch(srv, /\/api\/friday\/github\/deploy/);
+  assert.match(srv, /firestore\\\.rules/);
+  assert.match(srv, /firebase-applet-config\\\.json/);
+  assert.match(srv, /firebase-client\\\.js/);
+  assert.match(srv, /const branchName = `friday\/\$\{repairId\}`/);
+  assert.match(srv, /canMergeMain:\s*false/);
+  assert.match(srv, /Refusing to delete a non-isolated branch/);
+
+  // 4. Token redaction across server, worker, and client telemetry
+  assert.match(srv, /cleanEnvSecret\('GITHUB_TOKEN'\)/);
+  assert.match(srv, /github_pat_/);
+  assert.match(wrk, /github_pat_/);
+  assert.match(sm, /github_pat_/);
+
+  // 5. Client status UI uses server endpoint strictly and never persists GITHUB_TOKEN in localStorage
+  assert.match(cli, /doGet\(false, '\/api\/friday\/github\/status'\)/);
+  assert.match(cli, /apiUrl\('\/api\/friday\/github\/repairs\/rollback'\)/);
+  assert.match(cli, /data-self-action="check-github"/);
+  assert.doesNotMatch(cli, /localStorage\.setItem\([^)]*GITHUB_TOKEN/);
+
+  // 6. Local patch bridge excludes protected Firebase config & rules
+  assert.doesNotMatch(bridge, /'firestore\.rules'/);
+  assert.doesNotMatch(bridge, /'firebase-applet-config\.json'/);
+  assert.doesNotMatch(bridge, /'firebase-client\.js'/);
+});
+
+test("Pass 48: Unified Cloudflare Worker routing for /api/friday/github/*, production owner enforcement, CORS, and server.js compatibility", async () => {
+  const core = require("../planner-core.js");
+  const { spawn } = require("node:child_process");
+  const net = require("node:net");
+  const read = (rel) => fs.readFileSync(path.join(root, rel), "utf8");
+  const srv = read("server.js");
+  const cli = read("friday-client.js");
+  const wrk = read("worker/index.js");
+  const pages = read(".github/workflows/pages.yml");
+  const dockerfile = read("Dockerfile");
+  const dockerignore = read(".dockerignore");
+
+  // 1. Unified routing: ALL FRIDAY endpoints (including /api/friday/github/*) route to Cloudflare Worker on Pages and same-origin on localhost
+  const pagesOpts = { hostname: "hxnx444.github.io" };
+  assert.equal(core.isGithubMaintenancePath, undefined);
+  assert.equal(core.isGithubBackendOriginMissing, undefined);
+
+  for (const endpoint of [
+    "/api/friday/github/status",
+    "/api/friday/github/tree",
+    "/api/friday/github/file?path=index.html",
+    "/api/friday/github/repairs",
+    "/api/friday/github/repair-branch",
+    "/api/friday/github/repairs/rollback",
+    "/api/friday",
+    "/api/friday/stream",
+    "/api/friday/speak",
+    "/api/friday/status",
+    "/api/friday/embed",
+    "/api/friday/self-repair",
+  ]) {
+    assert.equal(
+      core.fridayApiUrl(endpoint, pagesOpts),
+      `https://web-planner.hannahtag186.workers.dev${endpoint}`,
+      `${endpoint} must route through Cloudflare Worker`
+    );
+  }
+
+  assert.equal(core.fridayApiUrl("/api/friday/github/status", { hostname: "localhost" }), "/api/friday/github/status");
+
+  // 2. Split-origin UI & workflow clutter removed; all six GitHub endpoints present in worker/index.js
+  assert.doesNotMatch(html, /diary75-github-origin/);
+  assert.doesNotMatch(html, /fridayGithubOriginInput/);
+  assert.doesNotMatch(cli, /diary75_github_api_origin/);
+  assert.doesNotMatch(cli, /isGithubBackendOriginMissing/);
+  assert.doesNotMatch(pages, /DIARY75_GITHUB_ORIGIN/);
+  for (const ghRoute of [
+    "/api/friday/github/status",
+    "/api/friday/github/tree",
+    "/api/friday/github/file",
+    "/api/friday/github/repairs",
+    "/api/friday/github/repair-branch",
+    "/api/friday/github/repairs/rollback",
+  ]) {
+    assert.ok(wrk.includes(ghRoute), `Worker must implement ${ghRoute}`);
+  }
+
+  // 3. Server Cloud Run hardening & Docker packaging checks
+  assert.match(dockerfile, /FROM node:22-alpine/);
+  assert.match(dockerfile, /ENV PORT=8080/);
+  assert.match(dockerfile, /CMD \["node", "server\.js"\]/);
+  assert.match(dockerignore, /^\.env$/m);
+  assert.match(dockerignore, /^\.env\.\*$/m);
+  assert.match(dockerignore, /^firebase-applet-config\.json$/m);
+  assert.match(dockerignore, /^firestore\.rules$/m);
+  assert.match(srv, /app\.set\('trust proxy', 1\);/);
+  assert.match(srv, /const PORT = Number\(process\.env\.PORT\) \|\| 3000;/);
+  assert.match(srv, /decoded\.email_verified !== true/);
+  assert.match(srv, /function enforceGithubOwnerPolicy\(res\)/);
+  assert.match(srv, /process\.on\('SIGTERM', \(\) => gracefulShutdown\('SIGTERM'\)\)/);
+  for (const route of [
+    "app.get('/api/friday/github/status'",
+    "app.get('/api/friday/github/tree'",
+    "app.get('/api/friday/github/file'",
+    "app.get('/api/friday/github/repairs'",
+    "app.post('/api/friday/github/repair-branch'",
+    "app.post('/api/friday/github/repairs/rollback'",
+  ]) {
+    const idx = srv.indexOf(route);
+    assert.ok(idx > -1);
+    const slice = srv.slice(idx, idx + 320);
+    assert.match(slice, /enforceGithubOwnerPolicy\(res\)/, `${route} must enforce production owner policy`);
+  }
+
+  // 4. Live Cloud Run runtime check: start server.js on ephemeral port, test /api/health, CORS, 401 auth gate, and SIGTERM clean exit
+  const freePort = await new Promise((resolve, reject) => {
+    const probe = net.createServer();
+    probe.once("error", reject);
+    probe.listen(0, "127.0.0.1", () => {
+      const addr = probe.address();
+      const p = addr && typeof addr === "object" ? addr.port : 0;
+      probe.close((err) => (err ? reject(err) : resolve(p)));
+    });
+  });
+  assert.ok(freePort > 0);
+
+  const child = spawn(process.execPath, [path.join(root, "server.js")], {
+    cwd: root,
+    env: {
+      ...process.env,
+      NODE_ENV: "production",
+      PORT: String(freePort),
+      ALLOWED_ORIGIN: "https://hxnx444.github.io",
+      FRIDAY_OWNER_EMAIL: "owner@example.com",
+      GITHUB_TOKEN: "",
+    },
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+
+  try {
+    await new Promise((resolve, reject) => {
+      let logs = "";
+      const timer = setTimeout(() => reject(new Error(`Server boot timed out: ${logs}`)), 6000);
+      const onData = (chunk) => {
+        logs += chunk.toString();
+        if (logs.includes("DIARY75 server running")) {
+          clearTimeout(timer);
+          resolve();
+        }
+      };
+      child.stdout.on("data", onData);
+      child.stderr.on("data", onData);
+      child.once("exit", (code) => {
+        clearTimeout(timer);
+        reject(new Error(`Server exited prematurely (${code}): ${logs}`));
+      });
+    });
+
+    const baseUrl = `http://127.0.0.1:${freePort}`;
+    const healthRes = await fetch(`${baseUrl}/api/health`);
+    assert.equal(healthRes.status, 200);
+    const healthJson = await healthRes.json();
+    assert.equal(healthJson.ok, true);
+
+    const preflightRes = await fetch(`${baseUrl}/api/friday/github/status`, {
+      method: "OPTIONS",
+      headers: { Origin: "https://hxnx444.github.io", "Access-Control-Request-Method": "GET" },
+    });
+    assert.equal(preflightRes.status, 204);
+    assert.equal(preflightRes.headers.get("access-control-allow-origin"), "https://hxnx444.github.io");
+
+    const evilRes = await fetch(`${baseUrl}/api/friday/github/status`, {
+      headers: { Origin: "https://untrusted.example" },
+    });
+    assert.equal(evilRes.status, 403);
+    const evilJson = await evilRes.json();
+    assert.equal(evilJson.reason, "origin_not_allowed");
+
+    const unauthRes = await fetch(`${baseUrl}/api/friday/github/status`, {
+      headers: { Origin: "https://hxnx444.github.io" },
+    });
+    assert.equal(unauthRes.status, 401);
+    const unauthBody = await unauthRes.text();
+    assert.doesNotMatch(unauthBody, /github_pat_|ghp_|GITHUB_TOKEN/);
+
+    const exitPromise = new Promise((resolve) => child.once("exit", (code) => resolve(code)));
+    child.kill("SIGTERM");
+    const exitCode = await exitPromise;
+    assert.equal(exitCode, 0);
+  } finally {
+    if (child.exitCode === null) child.kill("SIGKILL");
+  }
+});

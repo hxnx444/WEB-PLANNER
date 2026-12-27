@@ -219,6 +219,35 @@
           [0, 1, 2, 3, 4, 5, 6].map((i) => dayCard(i)).join("") + summary;
         attachDragAndDrop(weekGrid);
       }
+    };
+
+    function renderHomeWeekPreview() {
+      const $ = (id) => document.getElementById(id);
+      if (!$("homeWeek")) return;
+      const data = window.DIARY75.getData();
+      const core = window.DIARY75Core;
+      const today = core.localDateString();
+      const addDays = core.addLocalDays;
+      const fmt = (value) =>
+        core
+          .parseLocalDate(value)
+          .toLocaleDateString(undefined, { month: "short", day: "numeric" });
+      const dayName = (value) =>
+        core
+          .parseLocalDate(value)
+          .toLocaleDateString(undefined, { weekday: "long" });
+      const esc = (value) =>
+        String(value ?? "").replace(
+          /[&<>"']/g,
+          (c) =>
+            ({
+              "&": "&amp;",
+              "<": "&lt;",
+              ">": "&gt;",
+              '"': "&quot;",
+              "'": "&#39;",
+            })[c],
+        );
 
       // Home always shows the current week, even while another week is open.
       const homeBase = core.startOfLocalWeek(today);
@@ -239,23 +268,22 @@
         ? Math.round((homeDone / homeCheckable) * 100)
         : 0;
 
-      if ($("homeWeek")) {
-        $("homeWeek").innerHTML = [
-          ...[0, 1, 2, 3, 4, 5, 6].map((i) => {
-            const date = addDays(homeBase, i);
-            const tasks = data.tasks.filter((t) => t.date === date && !t.done);
-            const events = data.events.filter((e) => e.date === date);
-            const assessments = data.assessments.filter(
-              (a) => a.date === date && !a.done,
-            );
-            const entries = [
-              ...assessments.map((x) => ({ title: x.title, glyph: "⌑", cls: "is-uni" })),
-              ...events.map((x) => ({ title: x.title, glyph: "✧", cls: "is-event" })),
-              ...tasks.map((x) => ({ title: x.title, glyph: "·", cls: "is-task" })),
-            ].slice(0, 2);
-            const total = tasks.length + events.length + assessments.length;
+      $("homeWeek").innerHTML = [
+        ...[0, 1, 2, 3, 4, 5, 6].map((i) => {
+          const date = addDays(homeBase, i);
+          const tasks = homeTasks.filter((t) => t.date === date && !t.done);
+          const events = homeEvents.filter((e) => e.date === date);
+          const assessments = homeAssessments.filter(
+            (a) => a.date === date && !a.done,
+          );
+          const entries = [
+            ...assessments.map((x) => ({ title: x.title, glyph: "⌑", cls: "is-uni" })),
+            ...events.map((x) => ({ title: x.title, glyph: "✧", cls: "is-event" })),
+            ...tasks.map((x) => ({ title: x.title, glyph: "·", cls: "is-task" })),
+          ].slice(0, 2);
+          const total = tasks.length + events.length + assessments.length;
 
-            return `<article class="daycard ${date === today ? "is-today" : ""}" onclick="window.weekOffset=0;go('week')">
+          return `<article class="daycard ${date === today ? "is-today" : ""}" onclick="window.weekOffset=0;go('week')">
       <div class="daytop">
         <strong>${esc(dayName(date).slice(0, 3))}</strong>
         <span>${fmt(date)}${date === today ? " · Today" : ""}</span>
@@ -264,8 +292,8 @@
       ${total > entries.length ? `<div class="taskmeta">+${total - entries.length} more</div>` : ""}
       ${!total ? '<div class="taskmeta">A quiet day</div>' : ""}
     </article>`;
-          }),
-          `<article class="daycard summary">
+        }),
+        `<article class="daycard summary">
     <div class="daytop">
       <strong>Weekly summary ✧</strong>
       <span>${homeDone} done</span>
@@ -278,17 +306,22 @@
       ${homeAssessments.length} Uni deadlines
     </div>
   </article>`,
-        ].join("");
-      }
+      ].join("");
+    }
+
+    const originalRenderWeekFolio = window.renderWeek;
+    window.renderWeek = function renderWeekWithPreview() {
+      originalRenderWeekFolio();
+      renderHomeWeekPreview();
     };
 
-    // Keep the enhanced Home preview after the original Home renderer runs.
+    // Keep the enhanced Home preview after the original Home renderer runs without double-rendering #weekGrid.
     const originalRenderHome = window.renderHome;
 
     if (typeof originalRenderHome === "function") {
       window.renderHome = function () {
         originalRenderHome();
-        window.renderWeek();
+        renderHomeWeekPreview();
       };
     }
 

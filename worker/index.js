@@ -57,7 +57,9 @@ const redactSecrets = (raw = '') =>
     .replace(/Bearer\s+[A-Za-z0-9._-]+/gi, 'Bearer [redacted]')
     .replace(/\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/g, '[redacted-jwt]')
     .replace(/\bAIza[0-9A-Za-z_-]{16,}\b/g, '[redacted-key]')
-    .replace(/\bsk-[0-9A-Za-z_-]{12,}\b/g, '[redacted-key]');
+    .replace(/\bsk-[0-9A-Za-z_-]{12,}\b/g, '[redacted-key]')
+    .replace(/\b(?:ghp|gho|ghu|ghs|ghr)_[0-9A-Za-z]{20,}\b/g, '[redacted-token]')
+    .replace(/\bgithub_pat_[0-9A-Za-z_]{20,}\b/g, '[redacted-token]');
 
 // Isolate-scoped rate counter to avoid burning Cloudflare Free 1,000 KV puts/day on every chat message.
 const rateCache = new Map();
@@ -332,6 +334,228 @@ function buildWorkerAttachmentParts(rawAttachments) {
   return parts;
 }
 
+const TARGET_GITHUB_REPO = 'hxnx444/WEB-PLANNER';
+const MAX_GITHUB_REPAIRS = 20;
+const REPAIR_ID_RE = /^repair_[A-Za-z0-9_-]{2,64}$/;
+const PATCHABLE_REPO_FILES = new Set([
+  'friday-client.js',
+  'friday-self-model.js',
+  'friday-persona.js',
+  'friday-actions.js',
+  'friday-memory.js',
+  'server.js',
+  'worker/index.js',
+  'stationery.css',
+  'index.html',
+  'sw.js',
+]);
+const PROTECTED_REPO_PATTERNS = [
+  /^\.env(\..+)?$/i,
+  /^firestore\.rules$/i,
+  /^firebase-applet-config\.json$/i,
+  /^firebase-client\.js$/i,
+  /^package(-lock)?\.json$/i,
+  /^bun\.lock$/i,
+  /^\.github(\/|$)/i,
+  /^\.git(\/|$)/i,
+  /^wrangler\.toml$/i,
+  /^Dockerfile$/i,
+];
+
+function isProtectedRepoPath(relPath) {
+  const clean = String(relPath || '').replace(/\\/g, '/').replace(/^\/+/, '');
+  return PROTECTED_REPO_PATTERNS.some((re) => re.test(clean));
+}
+
+function sanitizeRepoFilePath(raw) {
+  const str = String(raw || '').trim().replace(/\\/g, '/');
+  if (!str || str.includes('\0') || str.startsWith('/') || str.includes('..') || !/^[A-Za-z0-9._\-/]+$/.test(str)) {
+    return '';
+  }
+  return str;
+}
+
+function getWorkerGithubConfig(env) {
+  const token = String(env.GITHUB_TOKEN || '').trim().replace(/^["']|["']$/g, '');
+  const envRepo = String(env.GITHUB_REPO || '').trim();
+  if (envRepo && envRepo !== TARGET_GITHUB_REPO) {
+    return { configured: false, token: '', repo: TARGET_GITHUB_REPO, repoMismatch: true };
+  }
+  return { configured: Boolean(token), token, repo: TARGET_GITHUB_REPO, repoMismatch: false };
+}
+
+function utf8ToBase64(text) {
+  const bytes = new TextEncoder().encode(String(text || ''));
+  let bin = '';
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    bin += String.fromCharCode(...bytes.subarray(i, i + chunk));
+  }
+  return btoa(bin);
+}
+
+function base64ToUtf8(b64) {
+  const clean = String(b64 || '').replace(/\s+/g, '');
+  const bin = atob(clean);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+}
+
+function parseRepairBranchIdentifier(raw) {
+  const str = String(raw || '').trim();
+  if (!str) return '';
+  if (str.startsWith('friday/')) {
+    const id = str.slice('friday/'.length);
+    return REPAIR_ID_RE.test(id) ? id : null;
+  }
+  return REPAIR_ID_RE.test(str) ? str : null;
+}
+
+function resolveRepairBranchTarget(body = {}) {
+  const rawRepairId = String(body?.repairId || '').trim();
+  const rawBranchName = String(body?.branchName || '').trim();
+  if (!rawRepairId && !rawBranchName) {
+    return {
+      ok: false,
+      status: 400,
+      error: 'Provide a repairId or isolated friday/repair_* branchName to roll back.',
+    };
+  }
+  const parsedId = rawRepairId ? parseRepairBranchIdentifier(rawRepairId) : '';
+  const parsedBranch = rawBranchName ? parseRepairBranchIdentifier(rawBranchName) : '';
+  if (parsedId === null || parsedBranch === null) {
+    return {
+      ok: false,
+      status: 403,
+      error: 'Refusing to delete a non-isolated branch. Only friday/repair_* branches can be rolled back.',
+    };
+  }
+  if (parsedId && parsedBranch && parsedId !== parsedBranch) {
+    return {
+      ok: false,
+      status: 400,
+      error: 'repairId and branchName refer to different repair branches.',
+    };
+  }
+  const repairId = parsedId || parsedBranch;
+  const branchName = `friday/${repairId}`;
+  if (!branchName.startsWith('friday/repair_')) {
+    return {
+      ok: false,
+      status: 403,
+      error: 'Refusing to delete a non-isolated branch.',
+    };
+  }
+  return { ok: true, repairId, branchName };
+}
+
+function parseRepairIdTimestamp(repairId) {
+  const m = String(repairId || '').match(/^repair_([0-9a-z]+)(?:$|_|-)/i);
+  if (!m) return 0;
+  const n = Number.parseInt(m[1], 36);
+  return Number.isFinite(n) && n > 1_000_000_000_000 ? n : 0;
+}
+
+function summarizeRepairCommit(commitData, fallbackTitle) {
+  const rawMsg = String(commitData?.commit?.message || '').trim();
+  const lines = rawMsg.split(/\r?\n/);
+  const firstLine = redactSecrets(lines[0] || '').trim();
+  const cleanSummary = firstLine.replace(/^fix\(friday\):\s*/i, '').trim();
+  const bodyText = lines.slice(1).join('\n').trim();
+  const rootMatch = bodyText.match(/^Root cause:\s*(.+)$/im);
+  const dateIso = String(commitData?.commit?.committer?.date || commitData?.commit?.author?.date || '').trim();
+  const parsedDate = dateIso ? Date.parse(dateIso) : NaN;
+  return {
+    summary: cleanSummary || fallbackTitle,
+    commitMessage: firstLine || fallbackTitle,
+    rootCause: rootMatch ? redactSecrets(rootMatch[1]).trim().slice(0, 320) : '',
+    author: redactSecrets(String(commitData?.commit?.author?.name || commitData?.author?.login || '')).slice(0, 80),
+    createdAt: Number.isFinite(parsedDate) ? parsedDate : 0,
+    createdAtIso: dateIso.slice(0, 40),
+    filesAffected: Array.isArray(commitData?.files)
+      ? commitData.files.map((f) => String(f?.filename || '')).filter(Boolean).slice(0, 12)
+      : [],
+    baseSha: String(commitData?.parents?.[0]?.sha || '').slice(0, 12),
+  };
+}
+
+async function githubApiRequest(apiPath, { token, method = 'GET', body = null, accept = 'application/vnd.github+json', timeoutMs = 8000 } = {}) {
+  const headers = {
+    Authorization: `Bearer ${token}`,
+    Accept: accept,
+    'X-GitHub-Api-Version': '2022-11-28',
+    'User-Agent': 'diary75-friday-maintenance',
+  };
+  const init = { method, headers };
+  if (body !== null && method !== 'GET' && method !== 'HEAD') {
+    headers['Content-Type'] = 'application/json';
+    init.body = JSON.stringify(body);
+  }
+  const resp = await fetchWithTimeout(`https://api.github.com${apiPath}`, init, timeoutMs);
+  const text = await resp.text();
+  let data = null;
+  try {
+    data = text ? JSON.parse(text) : null;
+  } catch {
+    data = { message: redactSecrets(text).slice(0, 200) };
+  }
+  return {
+    ok: resp.ok,
+    status: resp.status,
+    data,
+    acceptedPermissions: resp.headers.get('x-accepted-github-permissions') || '',
+  };
+}
+
+function mapGithubAuthFailure(status, repo) {
+  if (status === 401) return 'GitHub rejected GITHUB_TOKEN (invalid or expired fine-grained PAT).';
+  if (status === 403) return `GitHub denied access to ${repo}. Check the token repository access and fine-grained permissions.`;
+  if (status === 404) return `Repository ${repo} is not accessible with the configured GITHUB_TOKEN.`;
+  if (status === 429) return 'GitHub API rate limit reached. Try again shortly.';
+  return `GitHub API returned HTTP ${status}.`;
+}
+
+async function authenticateWorkerUser(request, env, headers, ownerAllowList) {
+  const auth = request.headers.get('Authorization') || '';
+  if (!auth.startsWith('Bearer ')) {
+    return {
+      ok: false,
+      response: json({ error: 'Sign in to use FRIDAY.', errorCode: 'invalid_auth', retryable: false }, 401, headers),
+    };
+  }
+  const idToken = auth.slice(7);
+  const expectedProject = (env.FIREBASE_PROJECT_ID||'gen-lang-client-0458754000').trim();
+  let identity;
+  try {
+    const parts = idToken.split('.');
+    if (parts.length !== 3) throw Error('invalid');
+    const payload = JSON.parse(atob(parts[1].replace(/-/g, '+').replace(/_/g, '/')));
+    if(payload.aud!==expectedProject||payload.iss!==`https://securetoken.google.com/${expectedProject}`)throw Error('wrong_project');
+    const r = await fetchWithTimeout(
+      `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(env.FIREBASE_WEB_API_KEY)}`,
+      { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ idToken }) },
+      8000
+    );
+    if (!r.ok) throw Error('invalid');
+    identity = await r.json();
+    if(!identity.users?.[0]?.localId||identity.users[0].localId!==payload.sub)throw Error('invalid');
+  } catch {
+    return {
+      ok: false,
+      response: json({ error: 'Your sign-in session is invalid. Sign in again.', errorCode: 'expired_token', retryable: false }, 401, headers),
+    };
+  }
+  const callerEmail = String(identity.users[0].email || '').trim().toLowerCase();
+  if (!callerEmail || identity.users[0].emailVerified !== true || !ownerAllowList.includes(callerEmail)) {
+    return {
+      ok: false,
+      response: json({ error: 'This FRIDAY assistant belongs to another account.', errorCode: 'invalid_auth', reason: 'owner_only', retryable: false }, 403, headers),
+    };
+  }
+  return { ok: true, uid: identity.users[0].localId, email: callerEmail };
+}
+
 export default {
   async fetch(request, env) {
     const reqUrl = new URL(request.url);
@@ -371,6 +595,8 @@ export default {
     const embeddingsReady = Boolean(env.GEMINI_API_KEY && ownerLocked);
     const connectorsReady = Boolean(secretsReady && ownerLocked);
 
+    const githubReady = Boolean(env.GITHUB_TOKEN && env.FIREBASE_WEB_API_KEY && ownerLocked && (!env.GITHUB_REPO || String(env.GITHUB_REPO).trim() === TARGET_GITHUB_REPO));
+
     if (request.method === 'GET' && pathname === '/api/health') {
       return json({ ok: true, workerMode: true, mode: 'worker', timestamp: new Date().toISOString() }, 200, headers);
     }
@@ -392,10 +618,471 @@ export default {
         searchReady: false,
         connectorsReady,
         analyzeFileReady: false,
+        githubReady,
         model: modelName,
         activeChatModel: modelName,
         ownerLocked,
       }, 200, headers);
+    }
+
+    const isGithubRoute = pathname === '/api/friday/github' || pathname.startsWith('/api/friday/github/');
+    if (isGithubRoute) {
+      if (!['GET', 'POST'].includes(request.method)) {
+        return json({ error: 'Method not allowed.', errorCode: 'malformed_response', retryable: false }, 405, headers);
+      }
+      const allowedGithubRoutes = new Map([
+        ['GET /api/friday/github/status', 'status'],
+        ['GET /api/friday/github/tree', 'tree'],
+        ['GET /api/friday/github/file', 'file'],
+        ['GET /api/friday/github/repairs', 'repairs'],
+        ['POST /api/friday/github/repair-branch', 'repair-branch'],
+        ['POST /api/friday/github/repairs/rollback', 'rollback'],
+      ]);
+      const githubAction = allowedGithubRoutes.get(`${request.method} ${pathname}`);
+      if (!githubAction) {
+        return json({ error: 'Unsupported Worker GitHub route.', errorCode: 'malformed_response', retryable: false }, 404, headers);
+      }
+      if (!env.FIREBASE_WEB_API_KEY) {
+        return json({ error: 'Server auth key is not configured.', errorCode: 'missing_key', retryable: false }, 503, headers);
+      }
+      if (!ownerLocked) {
+        return json({ error: 'Owner access policy (FRIDAY_OWNER_EMAIL) is not configured on this Worker.', errorCode: 'invalid_auth', reason: 'owner_not_configured', retryable: false }, 403, headers);
+      }
+      if (!env.RATE_LIMIT) {
+        return json({ error: 'Rate-limit storage is not configured.', errorCode: 'server_unavailable', retryable: false }, 503, headers);
+      }
+
+      const authRes = await authenticateWorkerUser(request, env, headers, ownerAllowList);
+      if (!authRes.ok) return authRes.response;
+      const uid = authRes.uid;
+
+      const rateCfg = githubAction === 'status'
+        ? { scope: 'github-status', limit: 20 }
+        : (githubAction === 'repair-branch'
+            ? { scope: 'github-repair', limit: 8 }
+            : (githubAction === 'rollback'
+                ? { scope: 'github-repair', limit: 10 }
+                : (githubAction === 'tree'
+                    ? { scope: 'github-read', limit: 25 }
+                    : { scope: 'github-read', limit: 30 })));
+      const ghRate = await checkAndBumpRate(env, uid, rateCfg.scope, rateCfg.limit);
+      if (!ghRate.ok) {
+        return json({ error: ghRate.error, errorCode: ghRate.errorCode, retryable: Boolean(ghRate.retryable) }, ghRate.status, headers);
+      }
+
+      const cfg = getWorkerGithubConfig(env);
+      if (cfg.repoMismatch) {
+        return json({
+          configured: false,
+          connected: false,
+          repo: cfg.repo,
+          error: `Repository access is strictly restricted to ${TARGET_GITHUB_REPO}.`,
+        }, 403, headers);
+      }
+
+      if (githubAction === 'status') {
+        if (!cfg.configured) {
+          return json({
+            configured: false,
+            connected: false,
+            repo: cfg.repo,
+            authMode: 'worker_secret',
+            canInspect: false,
+            canRepairBranches: false,
+            canMergeMain: false,
+            permissions: { pull: false, push: false, admin: false },
+            protectedFilesLocked: true,
+            message: `Worker secret GITHUB_TOKEN is not configured. Add a fine-grained PAT restricted to ${cfg.repo} (Contents: Read & Write) via wrangler secret put GITHUB_TOKEN — never in browser code or localStorage.`,
+          }, 200, headers);
+        }
+        try {
+          const userRes = await githubApiRequest('/user', { token: cfg.token });
+          if (!userRes.ok) {
+            return json({
+              configured: true,
+              connected: false,
+              repo: cfg.repo,
+              authMode: 'worker_secret',
+              canInspect: false,
+              canRepairBranches: false,
+              canMergeMain: false,
+              permissions: { pull: false, push: false, admin: false },
+              protectedFilesLocked: true,
+              error: mapGithubAuthFailure(userRes.status, cfg.repo),
+            }, 200, headers);
+          }
+          const repoRes = await githubApiRequest(`/repos/${cfg.repo}`, { token: cfg.token });
+          if (!repoRes.ok) {
+            return json({
+              configured: true,
+              connected: false,
+              repo: cfg.repo,
+              account: String(userRes.data?.login || '').slice(0, 60),
+              authMode: 'worker_secret',
+              canInspect: false,
+              canRepairBranches: false,
+              canMergeMain: false,
+              permissions: { pull: false, push: false, admin: false },
+              protectedFilesLocked: true,
+              error: mapGithubAuthFailure(repoRes.status, cfg.repo),
+            }, 200, headers);
+          }
+          const perms = repoRes.data?.permissions || {};
+          const canPull = Boolean(perms.pull);
+          const canPush = Boolean(perms.push);
+          return json({
+            configured: true,
+            connected: canPull,
+            repo: cfg.repo,
+            defaultBranch: String(repoRes.data?.default_branch || 'main'),
+            private: Boolean(repoRes.data?.private),
+            account: String(userRes.data?.login || '').slice(0, 60),
+            authMode: 'worker_secret',
+            canInspect: canPull,
+            canRepairBranches: canPush,
+            canMergeMain: false,
+            permissions: { pull: canPull, push: canPush, admin: Boolean(perms.admin) },
+            protectedFilesLocked: true,
+            message: canPush
+              ? `Connected to ${cfg.repo} with isolated repair-branch permission. Main branch merges and protected Firebase files remain locked.`
+              : `Connected to ${cfg.repo} in read-only mode. Grant Contents: Write on this repository to enable isolated repair branches.`,
+          }, 200, headers);
+        } catch (err) {
+          return json({
+            configured: true,
+            connected: false,
+            repo: cfg.repo,
+            authMode: 'worker_secret',
+            canInspect: false,
+            canRepairBranches: false,
+            canMergeMain: false,
+            error: redactSecrets(err?.message || 'Could not reach GitHub API.'),
+          }, 502, headers);
+        }
+      }
+
+      if (!cfg.configured) {
+        return json({ error: 'Server secret GITHUB_TOKEN is not configured.', errorCode: 'missing_key', retryable: false }, 503, headers);
+      }
+
+      if (githubAction === 'tree') {
+        try {
+          const repoRes = await githubApiRequest(`/repos/${cfg.repo}`, { token: cfg.token });
+          if (!repoRes.ok) return json({ error: mapGithubAuthFailure(repoRes.status, cfg.repo) }, repoRes.status, headers);
+          const branch = String(reqUrl.searchParams.get('ref') || repoRes.data?.default_branch || 'main').replace(/[^A-Za-z0-9._\-/]/g, '');
+          const treeRes = await githubApiRequest(`/repos/${cfg.repo}/git/trees/${encodeURIComponent(branch)}?recursive=1`, { token: cfg.token });
+          if (!treeRes.ok) return json({ error: mapGithubAuthFailure(treeRes.status, cfg.repo) }, treeRes.status, headers);
+          const files = (Array.isArray(treeRes.data?.tree) ? treeRes.data.tree : [])
+            .filter((n) => n && n.type === 'blob' && n.path && !/(?:^|\/)(?:node_modules|\.git)\//i.test(n.path))
+            .slice(0, 400)
+            .map((n) => ({
+              path: String(n.path),
+              size: Number(n.size) || 0,
+              protected: isProtectedRepoPath(n.path),
+              patchable: PATCHABLE_REPO_FILES.has(String(n.path)) && !isProtectedRepoPath(n.path),
+            }));
+          return json({ ok: true, repo: cfg.repo, branch, files }, 200, headers);
+        } catch (err) {
+          return json({ error: redactSecrets(err?.message || 'GitHub tree request failed.') }, 502, headers);
+        }
+      }
+
+      if (githubAction === 'file') {
+        const relPath = sanitizeRepoFilePath(reqUrl.searchParams.get('path'));
+        if (!relPath) return json({ error: 'Invalid repository file path.' }, 400, headers);
+        if (/^\.env(\..+)?$/i.test(relPath) || isProtectedRepoPath(relPath)) {
+          return json({ error: 'Protected repository files cannot be inspected.' }, 403, headers);
+        }
+        const ref = String(reqUrl.searchParams.get('ref') || '').trim().replace(/[^A-Za-z0-9._\-/]/g, '');
+        try {
+          const encodedPath = relPath.split('/').map(encodeURIComponent).join('/');
+          const query = ref ? `?ref=${encodeURIComponent(ref)}` : '';
+          const fileRes = await githubApiRequest(`/repos/${cfg.repo}/contents/${encodedPath}${query}`, { token: cfg.token });
+          if (!fileRes.ok) return json({ error: mapGithubAuthFailure(fileRes.status, cfg.repo) }, fileRes.status, headers);
+          if (fileRes.data?.type !== 'file' || typeof fileRes.data?.content !== 'string') {
+            return json({ error: 'Requested path is not a readable text file.' }, 400, headers);
+          }
+          const decodedText = base64ToUtf8(fileRes.data.content);
+          if (decodedText.length > 120_000) {
+            return json({ error: 'File exceeds the 120KB safe inspection limit.' }, 413, headers);
+          }
+          return json({
+            ok: true,
+            repo: cfg.repo,
+            path: relPath,
+            sha: String(fileRes.data.sha || ''),
+            protected: isProtectedRepoPath(relPath),
+            patchable: PATCHABLE_REPO_FILES.has(relPath) && !isProtectedRepoPath(relPath),
+            content: redactSecrets(decodedText),
+          }, 200, headers);
+        } catch (err) {
+          return json({ error: redactSecrets(err?.message || 'GitHub file read failed.') }, 502, headers);
+        }
+      }
+
+      if (githubAction === 'repairs') {
+        try {
+          const refsRes = await githubApiRequest(`/repos/${cfg.repo}/git/matching-refs/heads/friday/repair_`, { token: cfg.token });
+          if (!refsRes.ok) {
+            return json({ error: mapGithubAuthFailure(refsRes.status, cfg.repo) }, refsRes.status, headers);
+          }
+          const rawRefs = Array.isArray(refsRes.data) ? refsRes.data : [];
+          const candidates = rawRefs
+            .map((item) => {
+              const refStr = String(item?.ref || '');
+              const match = refStr.match(/^refs\/heads\/(friday\/(repair_[A-Za-z0-9_-]{2,64}))$/);
+              if (!match) return null;
+              return {
+                branchName: match[1],
+                repairId: match[2],
+                headSha: String(item?.object?.sha || ''),
+              };
+            })
+            .filter(Boolean)
+            .sort((a, b) => {
+              const tsDiff = parseRepairIdTimestamp(b.repairId) - parseRepairIdTimestamp(a.repairId);
+              return tsDiff !== 0 ? tsDiff : b.repairId.localeCompare(a.repairId);
+            })
+            .slice(0, MAX_GITHUB_REPAIRS);
+
+          const repairs = [];
+          for (let i = 0; i < candidates.length; i += 5) {
+            const batch = candidates.slice(i, i + 5);
+            const enriched = await Promise.all(
+              batch.map(async (item) => {
+                const fallbackTs = parseRepairIdTimestamp(item.repairId);
+                let meta = {
+                  summary: item.branchName,
+                  commitMessage: item.branchName,
+                  rootCause: '',
+                  author: '',
+                  createdAt: fallbackTs,
+                  createdAtIso: fallbackTs ? new Date(fallbackTs).toISOString() : '',
+                  filesAffected: [],
+                  baseSha: '',
+                };
+                if (item.headSha) {
+                  try {
+                    const cRes = await githubApiRequest(`/repos/${cfg.repo}/commits/${encodeURIComponent(item.headSha)}`, { token: cfg.token });
+                    if (cRes.ok && cRes.data) {
+                      const parsed = summarizeRepairCommit(cRes.data, item.branchName);
+                      meta = {
+                        ...parsed,
+                        createdAt: parsed.createdAt || fallbackTs,
+                        createdAtIso: parsed.createdAtIso || (fallbackTs ? new Date(fallbackTs).toISOString() : ''),
+                      };
+                    }
+                  } catch {}
+                }
+                return {
+                  repairId: item.repairId,
+                  createdAt: meta.createdAt,
+                  createdAtIso: meta.createdAtIso,
+                  repo: cfg.repo,
+                  branchName: item.branchName,
+                  headSha: item.headSha.slice(0, 12),
+                  baseSha: meta.baseSha,
+                  author: meta.author,
+                  summary: meta.summary,
+                  commitMessage: meta.commitMessage,
+                  rootCause: meta.rootCause,
+                  filesAffected: meta.filesAffected,
+                  approvalStatus: 'pending_approval',
+                  mergeStatus: 'unmerged',
+                  rollbackAvailable: true,
+                };
+              })
+            );
+            repairs.push(...enriched);
+          }
+
+          repairs.sort((a, b) => (Number(b.createdAt || 0) - Number(a.createdAt || 0)) || b.repairId.localeCompare(a.repairId));
+          return json({ ok: true, repo: cfg.repo, source: 'github', repairs }, 200, headers);
+        } catch (err) {
+          return json({ error: redactSecrets(err?.message || 'GitHub repair branch listing failed.') }, 502, headers);
+        }
+      }
+
+      // POST /api/friday/github/repair-branch or /api/friday/github/repairs/rollback
+      const maxGhBody = 180_000;
+      const contentLen = Number(request.headers.get('content-length') || 0);
+      if (contentLen > maxGhBody) {
+        return json({ error: 'Request body too large.', errorCode: 'malformed_response', retryable: false }, 413, headers);
+      }
+      let ghBody;
+      try {
+        const rawText = await request.text();
+        const rawBytes = rawText.length * 3 > maxGhBody ? new TextEncoder().encode(rawText).length : rawText.length;
+        if (rawBytes > maxGhBody) return json({ error: 'Request body too large.', errorCode: 'malformed_response', retryable: false }, 413, headers);
+        ghBody = rawText.trim() ? JSON.parse(rawText) : {};
+      } catch {
+        return json({ error: 'Invalid request.', errorCode: 'malformed_response', retryable: false }, 400, headers);
+      }
+
+      if (githubAction === 'rollback') {
+        const target = resolveRepairBranchTarget(ghBody);
+        if (!target.ok) {
+          return json({ error: target.error }, target.status, headers);
+        }
+        try {
+          const refRes = await githubApiRequest(`/repos/${cfg.repo}/git/ref/heads/${target.branchName}`, { token: cfg.token });
+          if (refRes.status === 404) {
+            return json({
+              error: `Repair branch ${target.branchName} was not found on ${cfg.repo}.`,
+              repairId: target.repairId,
+              branchName: target.branchName,
+            }, 404, headers);
+          }
+          if (!refRes.ok) {
+            return json({ error: mapGithubAuthFailure(refRes.status, cfg.repo) }, refRes.status, headers);
+          }
+          if (String(refRes.data?.ref || '') !== `refs/heads/${target.branchName}`) {
+            return json({ error: 'Refusing to delete a non-isolated branch.' }, 403, headers);
+          }
+          const delRes = await githubApiRequest(`/repos/${cfg.repo}/git/refs/heads/${target.branchName}`, {
+            token: cfg.token,
+            method: 'DELETE',
+          });
+          if (delRes.status === 404) {
+            return json({
+              error: `Repair branch ${target.branchName} was not found on ${cfg.repo}.`,
+              repairId: target.repairId,
+              branchName: target.branchName,
+            }, 404, headers);
+          }
+          if (!delRes.ok) {
+            return json({ error: mapGithubAuthFailure(delRes.status, cfg.repo) }, delRes.status, headers);
+          }
+          return json({
+            ok: true,
+            repo: cfg.repo,
+            source: 'github',
+            repair: {
+              repairId: target.repairId,
+              repo: cfg.repo,
+              branchName: target.branchName,
+              headSha: String(refRes.data?.object?.sha || '').slice(0, 12),
+              approvalStatus: 'rolled_back',
+              mergeStatus: 'rolled_back',
+              rollbackAvailable: false,
+              rolledBackAt: Date.now(),
+            },
+          }, 200, headers);
+        } catch (err) {
+          return json({ error: redactSecrets(err?.message || 'Rollback failed.') }, 502, headers);
+        }
+      }
+
+      // POST /api/friday/github/repair-branch
+      const summary = redactSecrets(String(ghBody?.summary || '').trim()).slice(0, 180);
+      const rootCause = redactSecrets(String(ghBody?.rootCause || '').trim()).slice(0, 320);
+      const reportedProblem = redactSecrets(String(ghBody?.reportedProblem || summary || '').trim()).slice(0, 240);
+      const rawEdits = Array.isArray(ghBody?.edits) ? ghBody.edits : [];
+      if (!summary || rawEdits.length === 0 || rawEdits.length > 5) {
+        return json({ error: 'Provide a repair summary and 1–5 targeted edits.' }, 400, headers);
+      }
+
+      const cleanEdits = [];
+      for (const ed of rawEdits) {
+        const file = sanitizeRepoFilePath(ed?.file);
+        if (!file || isProtectedRepoPath(file) || !PATCHABLE_REPO_FILES.has(file)) {
+          return json({
+            error: `File "${file || '(invalid)'}" is protected or outside FRIDAY's Level 2 allowlist. Explicit manual approval required.`,
+          }, 403, headers);
+        }
+        const search = typeof ed?.search === 'string' ? ed.search : '';
+        const replace = typeof ed?.replace === 'string' ? ed.replace : '';
+        if (!search || search.length > 8000 || replace.length > 10000) {
+          return json({ error: `Edit for "${file}" must include valid search/replace snippets.` }, 400, headers);
+        }
+        cleanEdits.push({ file, search, replace, rationale: redactSecrets(String(ed?.rationale || '').trim()).slice(0, 180) });
+      }
+
+      try {
+        const repoRes = await githubApiRequest(`/repos/${cfg.repo}`, { token: cfg.token });
+        if (!repoRes.ok) return json({ error: mapGithubAuthFailure(repoRes.status, cfg.repo) }, repoRes.status, headers);
+        if (!repoRes.data?.permissions?.push) {
+          return json({ error: `GITHUB_TOKEN does not have Contents: Write permission on ${cfg.repo}.` }, 403, headers);
+        }
+        const defaultBranch = String(repoRes.data.default_branch || 'main');
+        const refRes = await githubApiRequest(`/repos/${cfg.repo}/git/ref/heads/${encodeURIComponent(defaultBranch)}`, { token: cfg.token });
+        if (!refRes.ok || !refRes.data?.object?.sha) {
+          return json({ error: 'Could not read base branch HEAD from GitHub.' }, 502, headers);
+        }
+        const baseSha = String(refRes.data.object.sha);
+        const repairId = `repair_${Date.now().toString(36)}`;
+        const branchName = `friday/${repairId}`;
+
+        // Verify all edits match uniquely on the base branch BEFORE creating any branch
+        const prepared = [];
+        for (const ed of cleanEdits) {
+          const encodedPath = ed.file.split('/').map(encodeURIComponent).join('/');
+          const fRes = await githubApiRequest(`/repos/${cfg.repo}/contents/${encodedPath}?ref=${encodeURIComponent(defaultBranch)}`, { token: cfg.token });
+          if (!fRes.ok || typeof fRes.data?.content !== 'string' || !fRes.data?.sha) {
+            return json({ error: `Could not read "${ed.file}" on ${defaultBranch}.` }, 400, headers);
+          }
+          const orig = base64ToUtf8(fRes.data.content);
+          const count = orig.split(ed.search).length - 1;
+          if (count !== 1) {
+            return json({ error: `Search target in "${ed.file}" matched ${count} locations (must match exactly 1).` }, 409, headers);
+          }
+          prepared.push({
+            file: ed.file,
+            encodedPath,
+            sha: String(fRes.data.sha),
+            updated: orig.replace(ed.search, ed.replace),
+            rationale: ed.rationale,
+          });
+        }
+
+        // Create isolated repair branch (never writes directly to defaultBranch)
+        const createRefRes = await githubApiRequest(`/repos/${cfg.repo}/git/refs`, {
+          token: cfg.token,
+          method: 'POST',
+          body: { ref: `refs/heads/${branchName}`, sha: baseSha },
+        });
+        if (!createRefRes.ok) {
+          return json({ error: mapGithubAuthFailure(createRefRes.status, cfg.repo) }, createRefRes.status, headers);
+        }
+
+        // Apply edits strictly on the isolated branch; delete partial branch if any commit fails
+        for (const item of prepared) {
+          const putRes = await githubApiRequest(`/repos/${cfg.repo}/contents/${item.encodedPath}`, {
+            token: cfg.token,
+            method: 'PUT',
+            body: {
+              message: `fix(friday): ${summary.slice(0, 120)}${rootCause ? `\n\nRoot cause: ${rootCause.slice(0, 240)}` : ''}`,
+              content: utf8ToBase64(item.updated),
+              sha: item.sha,
+              branch: branchName,
+            },
+          });
+          if (!putRes.ok) {
+            await githubApiRequest(`/repos/${cfg.repo}/git/refs/heads/${branchName}`, { token: cfg.token, method: 'DELETE' }).catch(() => {});
+            return json({ error: `Failed committing "${item.file}" on ${branchName}; isolated branch was deleted.` }, 502, headers);
+          }
+        }
+
+        const entry = {
+          repairId,
+          createdAt: Date.now(),
+          repo: cfg.repo,
+          branchName,
+          baseBranch: defaultBranch,
+          baseSha: baseSha.slice(0, 12),
+          reportedProblem,
+          rootCause,
+          summary,
+          filesAffected: prepared.map((p) => p.file),
+          verification: 'pending_ci_or_local_check',
+          approvalStatus: 'pending_approval',
+          mergeStatus: 'unmerged',
+          rollbackAvailable: true,
+        };
+        return json({ ok: true, repair: entry }, 201, headers);
+      } catch (err) {
+        return json({ error: redactSecrets(err?.message || 'Repair branch creation failed.') }, 502, headers);
+      }
     }
 
     if (request.method !== 'POST') {
@@ -422,11 +1109,6 @@ export default {
       return json({ error: 'Rate-limit storage is not configured.', errorCode: 'server_unavailable', retryable: false }, 503, headers);
     }
 
-    const auth = request.headers.get('Authorization') || '';
-    if (!auth.startsWith('Bearer ')) {
-      return json({ error: 'Sign in to use FRIDAY.', errorCode: 'invalid_auth', retryable: false }, 401, headers);
-    }
-
     const isChatRoute = pathname === '/' || pathname === '/api/friday' || isStreamRoute;
     const maxBodyBytes = isChatRoute ? 12_000_000 : 180_000;
     const tooLargeMsg = isChatRoute
@@ -437,10 +1119,15 @@ export default {
       return json({ error: tooLargeMsg, errorCode: 'malformed_response', retryable: false }, 413, headers);
     }
 
+    const authCheck = await authenticateWorkerUser(request, env, headers, ownerAllowList);
+    if (!authCheck.ok) return authCheck.response;
+    const uid = authCheck.uid;
+
     let body;
     try {
       const rawText = await request.text();
-      if (rawText.length > maxBodyBytes) return json({ error: tooLargeMsg, errorCode: 'malformed_response', retryable: false }, 413, headers);
+      const rawBytes = rawText.length * 3 > maxBodyBytes ? new TextEncoder().encode(rawText).length : rawText.length;
+      if (rawBytes > maxBodyBytes) return json({ error: tooLargeMsg, errorCode: 'malformed_response', retryable: false }, 413, headers);
       body = JSON.parse(rawText);
     } catch {
       return json({ error: 'Invalid request.', errorCode: 'malformed_response', retryable: false }, 400, headers);
@@ -453,34 +1140,6 @@ export default {
       return json({ error: 'Message must be 1 to 4000 characters.', errorCode: 'malformed_response', retryable: false }, 400, headers);
     }
 
-    const idToken = auth.slice(7);
-    const expectedProject=(env.FIREBASE_PROJECT_ID||'gen-lang-client-0458754000').trim();
-    let identity;
-    try {
-      const parts = idToken.split('.');
-      if (parts.length !== 3) throw Error('invalid');
-      const payload = JSON.parse(atob(parts[1].replace(/-/g, '+').replace(/_/g, '/')));
-      if (payload.aud!==expectedProject || payload.iss!==`https://securetoken.google.com/${expectedProject}`) {
-        throw Error('wrong_project');
-      }
-      const r = await fetchWithTimeout(
-        `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(env.FIREBASE_WEB_API_KEY)}`,
-        { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ idToken }) },
-        8000
-      );
-      if (!r.ok) throw Error('invalid');
-      identity = await r.json();
-      if (!identity.users?.[0]?.localId || identity.users[0].localId!==payload.sub) throw Error('invalid');
-    } catch {
-      return json({ error: 'Your sign-in session is invalid. Sign in again.', errorCode: 'expired_token', retryable: false }, 401, headers);
-    }
-
-    const callerEmail = String(identity.users[0].email || '').trim().toLowerCase();
-    if (!callerEmail || identity.users[0].emailVerified === false || !ownerAllowList.includes(callerEmail)) {
-      return json({ error: 'This FRIDAY assistant belongs to another account.', errorCode: 'invalid_auth', reason: 'owner_only', retryable: false }, 403, headers);
-    }
-
-    const uid = identity.users[0].localId;
     const rate = isSpeakRoute
       ? await checkAndBumpRate(env, uid, 'speak', 120)
       : await checkAndBumpRate(env, uid, 'friday', 40);

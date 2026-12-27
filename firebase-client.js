@@ -341,14 +341,20 @@ function emitSyncStateChanged() {
 async function pushExtras(user) {
   if (!user || !window.DIARY75Extras?.exportExtras) return;
   const payload = { ...window.DIARY75Extras.exportExtras(), _diary75ExtrasUpdatedAt: Number(window.DIARY75Extras.getUpdatedAt?.() || Date.now()), _diary75Deleted: false };
-  // Enforce strict <750KB ceiling under Firestore's 1MB doc limit
+  // Enforce strict <750KB UTF-8 byte ceiling under Firestore's 1MB doc limit
   const EXTRAS_BYTE_LIMIT = 750000;
   let serialized = JSON.stringify(payload);
-  if (serialized.length > EXTRAS_BYTE_LIMIT && payload.keepsake?.src?.startsWith('data:')) {
+  if (utf8ByteLength(serialized) > EXTRAS_BYTE_LIMIT && payload.keepsake?.src?.startsWith('data:')) {
     payload.keepsake = { ...payload.keepsake, src: './assets/pink-porsche.jpg' };
     serialized = JSON.stringify(payload);
   }
-  if (serialized.length > EXTRAS_BYTE_LIMIT && Array.isArray(payload.fridayThreads)) {
+  if (utf8ByteLength(serialized) > EXTRAS_BYTE_LIMIT && Array.isArray(payload.visionBoard)) {
+    payload.visionBoard = payload.visionBoard.map(p =>
+      (p && typeof p.src === 'string' && p.src.startsWith('data:')) ? { ...p, src: '' } : p
+    );
+    serialized = JSON.stringify(payload);
+  }
+  if (utf8ByteLength(serialized) > EXTRAS_BYTE_LIMIT && Array.isArray(payload.fridayThreads)) {
     const activeId = payload.fridayActiveThread || '';
     payload.fridayThreads = payload.fridayThreads
       .slice()
@@ -360,7 +366,7 @@ async function pushExtras(user) {
       }));
     serialized = JSON.stringify(payload);
   }
-  if (serialized.length > EXTRAS_BYTE_LIMIT) {
+  if (utf8ByteLength(serialized) > EXTRAS_BYTE_LIMIT) {
     if (Array.isArray(payload.fridayThreads)) {
       payload.fridayThreads = payload.fridayThreads.slice(0, 6).map(t => ({ ...t, messages: Array.isArray(t?.messages) ? t.messages.slice(-6) : [] }));
     }
@@ -1509,20 +1515,15 @@ const OperationType = Object.freeze({
 });
 function handleFirestoreError(error, operationType, path) {
   const errInfo = {
-    error: error instanceof Error ? error.message : String(error),
+    error: sanitizeSyncError(error),
     authInfo: {
-      userId: auth.currentUser?.uid || null,
-      email: auth.currentUser?.email || null,
+      signedIn: Boolean(auth.currentUser),
       emailVerified: auth.currentUser?.emailVerified ?? null,
       isAnonymous: auth.currentUser?.isAnonymous ?? null,
-      tenantId: auth.currentUser?.tenantId || null,
-      providerInfo: (auth.currentUser?.providerData || []).map(p => ({
-        providerId: p.providerId,
-        email: p.email,
-      })),
+      providers: (auth.currentUser?.providerData || []).map(p => p.providerId),
     },
     operationType,
-    path,
+    path: String(path || '').replace(/users\/[^/]+/gi, 'users/[account]'),
   };
   console.warn('Firestore Error:', JSON.stringify(errInfo));
   return errInfo;
@@ -1554,11 +1555,17 @@ onAuthStateChanged(auth, async user => {
   const prevUid = activeUid;
   activeUid = user?.uid || null;
   if (!user) {
+    if (syncTimer) { clearTimeout(syncTimer); syncTimer = null; }
+    if (syncRetryTimer) { clearTimeout(syncRetryTimer); syncRetryTimer = null; }
+    syncRetryAttempts = 0;
     clearGoogleToken(prevUid);
     lastSyncAt = 0; lastSyncError = ''; lastContinuitySyncAt = 0; lastContinuityError = '';
     continuityReadOrWriteConfirmed = false; continuityListenerConfirmed = false;
     continuityFallbackUsed = false; extrasFallbackUsed = false;
   } else if (prevUid && prevUid !== activeUid) {
+    if (syncTimer) { clearTimeout(syncTimer); syncTimer = null; }
+    if (syncRetryTimer) { clearTimeout(syncRetryTimer); syncRetryTimer = null; }
+    syncRetryAttempts = 0;
     clearGoogleToken(prevUid);
     lastSyncAt = 0; lastSyncError = ''; lastContinuitySyncAt = 0; lastContinuityError = '';
     continuityReadOrWriteConfirmed = false; continuityListenerConfirmed = false;

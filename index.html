@@ -141,21 +141,27 @@ button{cursor:pointer;min-height:44px}
       <b>DIARY75</b>
       <span>Personal Stationery &amp; Journal</span>
     </div>
-    <div class="navlabel">Chapters</div>
-    <nav class="nav" id="sidenav">
+    <nav class="nav" id="sidenav" aria-label="Planner chapters">
+      <div class="nav-group-label">Planning</div>
       <button class="active" data-page="home"><span class="ico" aria-hidden="true">⌂</span>Home</button>
       <button data-page="week"><span class="ico" aria-hidden="true">▦</span>Weekly folio</button>
       <button data-page="calendar"><span class="ico" aria-hidden="true">▣</span>Calendar</button>
+      <div class="nav-group-label">Personal</div>
       <button data-page="journal"><span class="ico" aria-hidden="true">✎</span>Journal &amp; notes</button>
-      <button data-page="uni"><span class="ico" aria-hidden="true">⌑</span>Uni</button>
       <button data-page="goals"><span class="ico" aria-hidden="true">♡</span>Goals &amp; projects</button>
       <button data-page="workouts"><span class="ico" aria-hidden="true">✿</span>Workouts</button>
-      <button data-page="faith"><span class="ico" aria-hidden="true">☾</span>Faith &amp; Azkar</button>
+      <div class="nav-group-label">University</div>
+      <button data-page="uni"><span class="ico" aria-hidden="true">⌑</span>Uni</button>
       <button data-page="resources"><span class="ico" aria-hidden="true">⌁</span>Resources</button>
+      <div class="nav-group-label">Lifestyle</div>
+      <button data-page="challenge75"><span class="ico" aria-hidden="true">✦</span>75 Challenge</button>
+      <button data-page="scrapbook"><span class="ico" aria-hidden="true">❀</span>Gallery</button>
+      <button data-page="faith"><span class="ico" aria-hidden="true">☾</span>Faith &amp; Azkar</button>
+      <div class="nav-group-label">Assistant</div>
       <button data-page="friday"><span class="ico" aria-hidden="true">✧</span>FRIDAY</button>
     </nav>
     <div class="navlabel">Personalise</div>
-    <nav class="nav">
+    <nav class="nav" aria-label="Settings and backup">
       <button data-page="settings"><span class="ico" aria-hidden="true">⚙</span>Settings &amp; backup</button>
     </nav>
     <div class="sidebottom">
@@ -188,13 +194,19 @@ button{cursor:pointer;min-height:44px}
           <strong>More pages</strong>
           <button class="iconbtn" type="button" id="mobileDrawerClose" aria-label="Close menu">✕</button>
         </div>
+        <div class="mobile-drawer-group">Planning &amp; Uni</div>
         <div class="mobile-drawer-grid">
           <button type="button" data-page="calendar"><span aria-hidden="true">▣</span>Calendar</button>
           <button type="button" data-page="uni"><span aria-hidden="true">⌑</span>Uni</button>
-          <button type="button" data-page="goals"><span aria-hidden="true">♡</span>Goals</button>
-          <button type="button" data-page="faith"><span aria-hidden="true">☾</span>Faith &amp; Azkar</button>
-          <button type="button" data-page="workouts"><span aria-hidden="true">✿</span>Workouts</button>
           <button type="button" data-page="resources"><span aria-hidden="true">⌁</span>Resources</button>
+        </div>
+        <div class="mobile-drawer-group">Personal &amp; Lifestyle</div>
+        <div class="mobile-drawer-grid">
+          <button type="button" data-page="goals"><span aria-hidden="true">♡</span>Goals</button>
+          <button type="button" data-page="workouts"><span aria-hidden="true">✿</span>Workouts</button>
+          <button type="button" data-page="challenge75"><span aria-hidden="true">✦</span>75 Challenge</button>
+          <button type="button" data-page="scrapbook"><span aria-hidden="true">❀</span>Gallery</button>
+          <button type="button" data-page="faith"><span aria-hidden="true">☾</span>Faith &amp; Azkar</button>
           <button type="button" data-page="settings"><span aria-hidden="true">⚙</span>Settings &amp; backup</button>
         </div>
       </div>
@@ -203,6 +215,8 @@ button{cursor:pointer;min-height:44px}
     <div id="offlineStatusBanner" class="offline-banner no-print" role="status" aria-live="polite" hidden>
       Offline right now — changes save on this device and sync when you reconnect.
     </div>
+
+    <div id="c75GlobalBanner" class="c75-global-banner no-print" role="region" aria-label="Active 75-Day Challenge status" hidden></div>
 
     <header class="topbar">
       <div>
@@ -217,6 +231,7 @@ button{cursor:pointer;min-height:44px}
     </header>
 
     <section class="page active" id="page-home">
+      <div id="c75HomeTakeover" class="card c75-home-takeover" role="region" aria-label="Active 75-Day Challenge checklist" hidden></div>
       <nav class="quick-shelf" aria-label="Quick journal tabs">
         <button type="button" class="shelf-tab tab-pink" onclick="go('week')">Weekly folio</button>
         <button type="button" class="shelf-tab tab-cream" onclick="go('calendar')">Calendar</button>
@@ -822,6 +837,75 @@ button{cursor:pointer;min-height:44px}
           <button type="button" class="seg-btn" data-res-status="Done">Done</button>
         </div>
         <div class="resource-grid" id="resourceList"></div>
+      </div>
+    </section>
+
+    <section class="page" id="page-challenge75" aria-label="75-Day Challenge Tracker">
+      <div class="sectiontitle">
+        <div>
+          <div class="eyebrow">Gentle discipline, daily stamps</div>
+          <h2>75-Day Challenge <em class="script-inline">soft, hard or yours</em></h2>
+        </div>
+      </div>
+      <div id="c75Root"></div>
+    </section>
+
+    <section class="page" id="page-scrapbook" aria-label="Saved Photo Gallery">
+      <div class="sectiontitle">
+        <div>
+          <div class="eyebrow">Copy, drop or paste — no downloads needed</div>
+          <h2>Gallery <em class="script-inline">saved inspo</em></h2>
+        </div>
+        <div class="toolbar">
+          <span class="gal-count" id="galCount">0 photos</span>
+          <label class="btn small soft gal-file-btn" for="galFileInput">+ From device</label>
+          <input id="galFileInput" type="file" accept="image/*" multiple hidden>
+        </div>
+      </div>
+
+      <div class="card gal-add-bar" id="galDropZone">
+        <form class="gal-url-form" id="galUrlForm">
+          <input class="field" id="galUrlInput" type="url" placeholder="Paste any image link (https://…) — or just press Ctrl+V / ⌘V anywhere on this page…" aria-label="Image URL">
+          <button type="submit" class="btn small primary">Pin</button>
+        </form>
+        <div class="gal-drop-hint">Tip: drag photos straight from Pinterest/Google tabs onto this box, or right-click → Copy Image → press Ctrl+V / ⌘V.</div>
+      </div>
+
+      <div class="gal-toolbar">
+        <div class="gal-albums" id="galAlbums" role="tablist" aria-label="Gallery albums"></div>
+        <div class="gal-toolbar-right">
+          <div class="gal-density-bar" id="galDensityBar" role="group" aria-label="Grid density">
+            <button type="button" class="gal-density-btn" data-gal-density="cozy" title="Cozy large grid">Cozy</button>
+            <button type="button" class="gal-density-btn active" data-gal-density="balanced" title="Balanced grid">Balanced</button>
+            <button type="button" class="gal-density-btn" data-gal-density="compact" title="Compact dense grid">Compact</button>
+          </div>
+          <input class="field gal-search" id="galSearch" type="search" placeholder="Search captions or #tags…" aria-label="Search gallery">
+        </div>
+      </div>
+
+      <form class="gal-new-album-form" id="galNewAlbumForm" hidden>
+        <input class="field" id="galNewAlbumInput" type="text" maxlength="24" placeholder="New album name (e.g. Outfits, Desk)…">
+        <button type="submit" class="btn small primary">Create</button>
+      </form>
+
+      <div class="gal-tags-bar" id="galTagsBar" hidden></div>
+
+      <div class="gal-masonry" id="galGrid"></div>
+
+      <div class="gal-lightbox" id="galLightbox" hidden role="dialog" aria-modal="true" aria-label="Photo viewer">
+        <button type="button" class="gal-lb-nav gal-lb-prev" id="galLbPrev" aria-label="Previous photo">‹</button>
+        <div class="gal-lb-inner">
+          <button type="button" class="iconbtn gal-lb-close" id="galLbClose" aria-label="Close photo viewer">✕</button>
+          <img id="galLbImg" src="" alt="Gallery photo">
+          <div class="gal-lb-bar">
+            <input class="field" id="galLbCaption" type="text" maxlength="120" placeholder="Add a caption…" aria-label="Photo caption">
+            <input class="field gal-lb-tags" id="galLbTags" type="text" maxlength="160" placeholder="Tags (comma separated, e.g. pink, study)…" aria-label="Photo tags">
+            <select class="field gal-lb-album" id="galLbAlbum" aria-label="Move to album"></select>
+            <button type="button" class="btn small soft" id="galLbFavBtn">♡ Favorite</button>
+            <button type="button" class="btn small soft gal-lb-del" id="galLbDeleteBtn">Delete</button>
+          </div>
+        </div>
+        <button type="button" class="gal-lb-nav gal-lb-next" id="galLbNext" aria-label="Next photo">›</button>
       </div>
     </section>
 
@@ -1624,14 +1708,29 @@ button{cursor:pointer;min-height:44px}
   </div>
 </div>
 
-<div class="modalback" id="focusModal" onclick="if(event.target===this)closeFocusTimer()">
+<div class="modalback" id="focusModal" onclick="if(event.target===this&&!this.classList.contains('is-fullscreen'))closeFocusTimer()">
+  <div class="focus-sky-decor" aria-hidden="true">
+    <span class="focus-floater f1"></span>
+    <span class="focus-floater f2"></span>
+    <span class="focus-floater f3"></span>
+    <span class="focus-floater f4"></span>
+    <span class="focus-floater f5"></span>
+    <span class="focus-floater f6"></span>
+    <span class="focus-floater f7"></span>
+    <span class="focus-floater f8"></span>
+  </div>
   <div class="modal focus-modal" id="focusModalCard" role="dialog" aria-modal="true" aria-labelledby="focusModalTitle">
+    <div class="focus-particle-layer" id="focusParticleLayer" aria-hidden="true"></div>
+    <div class="focus-fs-progress" aria-hidden="true"><span class="focus-fs-progress-fill" id="focusFsProgress"></span></div>
     <div class="cardhead focus-modal-head">
       <div class="focus-title-group">
         <h3 id="focusModalTitle">Study focus <em class="script-inline">soft sanctuary</em></h3>
         <div class="focus-meta-line" id="focusSessionsCount">0 today · 0 total · 0d streak</div>
       </div>
-      <button class="iconbtn" type="button" onclick="closeFocusTimer()" aria-label="Minimize timer">✕</button>
+      <div class="focus-head-actions">
+        <button class="iconbtn" type="button" id="focusFullscreenBtn" aria-label="Toggle full screen focus mode" title="Full screen" aria-pressed="false">⤢</button>
+        <button class="iconbtn" type="button" onclick="closeFocusTimer()" aria-label="Minimize timer" title="Minimize">✕</button>
+      </div>
     </div>
 
     <div class="segmented focus-view-tabs" role="tablist" aria-label="Focus mode views">
@@ -1649,11 +1748,28 @@ button{cursor:pointer;min-height:44px}
         <button type="button" class="iconbtn focus-unlock-close" id="focusUnlockClose" aria-label="Dismiss reward notice">✕</button>
       </div>
 
+      <div class="focus-fs-modes" id="focusFsModeBar" role="group" aria-label="Timer modes">
+        <button type="button" class="focus-fs-pill" data-fs-mode="short">Short Break</button>
+        <button type="button" class="focus-fs-pill active" data-fs-mode="focus">Focus</button>
+        <button type="button" class="focus-fs-pill" data-fs-mode="long">Long Break</button>
+      </div>
+
       <div class="segmented focus-preset-bar" role="group" aria-label="Timer presets">
         <button type="button" class="seg-btn active" data-focus-min="25" data-focus-kind="focus">25m Focus</button>
         <button type="button" class="seg-btn" data-focus-min="50" data-focus-kind="focus">50m Deep</button>
         <button type="button" class="seg-btn" data-focus-min="5" data-focus-kind="break">5m Break</button>
         <button type="button" class="seg-btn" data-focus-min="15" data-focus-kind="break">15m Rest</button>
+      </div>
+
+      <div class="focus-custom-row" aria-label="Custom timer duration">
+        <span class="focus-custom-label">Custom</span>
+        <div class="focus-custom-controls">
+          <button type="button" class="focus-custom-step" id="focusCustomMinus" aria-label="Decrease custom minutes">−</button>
+          <input class="focus-custom-input" id="focusCustomMinutes" type="number" min="1" max="180" step="1" value="25" inputmode="numeric" aria-label="Custom timer minutes">
+          <span class="focus-custom-unit">min</span>
+          <button type="button" class="focus-custom-step" id="focusCustomPlus" aria-label="Increase custom minutes">+</button>
+        </div>
+        <button type="button" class="btn small soft focus-custom-apply" id="focusCustomApply">Set</button>
       </div>
 
       <div class="focus-stage" id="focusStage">
@@ -1677,16 +1793,44 @@ button{cursor:pointer;min-height:44px}
         <button type="button" class="btn soft" id="focusDoneBtn" hidden>Mark done</button>
       </div>
 
-      <div class="ambient-box focus-ambient-box">
+      <div class="focus-fs-controls" id="focusFsControls" aria-label="Timer controls">
+        <button type="button" class="focus-fs-btn focus-fs-start" id="focusFsStartBtn">Start</button>
+        <button type="button" class="focus-fs-icon" id="focusFsResetBtn" aria-label="Reset timer" title="Reset">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+        </button>
+        <button type="button" class="focus-fs-icon" id="focusFsSettingsBtn" aria-label="Exit full screen and open timer settings" title="Settings &amp; exit full screen">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 .92-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 .92 1.51h.08a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51.92H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51.92z"/></svg>
+        </button>
+      </div>
+
+      <div class="focus-intention-row">
+        <input class="focus-intention-input" id="focusIntentionInput" type="text" maxlength="80" placeholder="Set a gentle intention for this session…" aria-label="Session intention">
+        <label class="focus-auto-fs" title="Automatically expand into the minimal full-screen timer when you hit Start">
+          <input type="checkbox" id="focusAutoFullscreen" checked>
+          <span>Full screen</span>
+        </label>
+      </div>
+
+      <div class="focus-today-strip" id="focusTodayStrip" aria-label="Today's completed focus sessions">
+        <span class="focus-today-label">Today</span>
+        <div class="focus-today-dots" id="focusTodayDots"></div>
+        <span class="focus-today-mins" id="focusTodayMins">0 min</span>
+      </div>
+
+      <div class="ambient-box focus-ambient-box" id="focusAmbientBox">
         <div class="focus-ambient-head">
-          <span>Ambient sound</span>
-          <span id="ambientVolLabel">35%</span>
+          <span class="focus-ambient-title">Soundscape <span class="focus-eq" aria-hidden="true"><i></i><i></i><i></i></span></span>
+          <div class="focus-ambient-meta">
+            <span id="ambientVolLabel">35%</span>
+            <button type="button" class="focus-test-chime" id="focusTestChimeBtn">Test chime</button>
+          </div>
         </div>
-        <div class="segmented" role="group" aria-label="Ambient focus sounds">
+        <div class="segmented focus-ambient-bar" role="group" aria-label="Ambient focus sounds">
           <button type="button" class="seg-btn active" data-ambient="off">Off</button>
           <button type="button" class="seg-btn" data-ambient="rain">Rain</button>
-          <button type="button" class="seg-btn" data-ambient="brown">Noise</button>
-          <button type="button" class="seg-btn" data-ambient="hum">Hum</button>
+          <button type="button" class="seg-btn" data-ambient="cafe">Café</button>
+          <button type="button" class="seg-btn" data-ambient="ocean">Ocean</button>
+          <button type="button" class="seg-btn" data-ambient="hum">Warm pad</button>
         </div>
         <input class="paper-slider" id="ambientVolume" type="range" min="0" max="100" value="35" aria-label="Ambient sound volume">
       </div>
@@ -2002,10 +2146,12 @@ function go(p){
     x.classList.toggle('active',isTarget);
   });
   document.querySelectorAll('[data-page]').forEach(x=>x.classList.toggle('active',x.dataset.page===p));
-  const names={home:'A fresh page',companion:'Your companion',track:'Daily tracker',faith:'Calm & devotion',week:'The weekly folio',calendar:'The big picture',journal:'A space to unload',uni:'Lectures & deadlines',goals:'Small steps add up',workouts:'Move with kindness',resources:'Your digital desk',friday:'Your planning companion',settings:'Make it yours'};
-  const greets={home:'Make today count <em>♡</em>',companion:'Quick check-in <em>♡</em>',track:'Gentle rhythm <em>✿</em>',faith:'Peace in remembrance <em>☾</em>',week:'A week with room to breathe <em>✧</em>',calendar:'See what is ahead <em>♡</em>',journal:'A page just for you <em>✎</em>',uni:'One deadline at a time <em>♡</em>',goals:'Your bigger picture <em>✧</em>',workouts:'Progress, not pressure <em>♡</em>',resources:'Keep the good things close <em>⌁</em>',friday:'Let’s make a little room <em>✧</em>',settings:'A little personal touch <em>✧</em>'};
+  const names={home:'A fresh page',companion:'Your companion',track:'Daily tracker',faith:'Calm & devotion',week:'The weekly folio',calendar:'The big picture',journal:'A space to unload',uni:'Lectures & deadlines',goals:'Small steps add up',workouts:'Move with kindness',resources:'Your digital desk',challenge75:'75 days of showing up',scrapbook:'Saved inspiration',friday:'Your planning companion',settings:'Make it yours'};
+  const greets={home:'Make today count <em>♡</em>',companion:'Quick check-in <em>♡</em>',track:'Gentle rhythm <em>✿</em>',faith:'Peace in remembrance <em>☾</em>',week:'A week with room to breathe <em>✧</em>',calendar:'See what is ahead <em>♡</em>',journal:'A page just for you <em>✎</em>',uni:'One deadline at a time <em>♡</em>',goals:'Your bigger picture <em>✧</em>',workouts:'Progress, not pressure <em>♡</em>',resources:'Keep the good things close <em>⌁</em>',challenge75:'One day stamped at a time <em>✦</em>',scrapbook:'Your little gallery <em>❀</em>',friday:'Let’s make a little room <em>✧</em>',settings:'A little personal touch <em>✧</em>'};
   if($('eyebrow'))$('eyebrow').textContent=names[p]||'A fresh page';
   if($('greeting'))$('greeting').innerHTML=greets[p]||'Make today count <em>♡</em>';
+  if(p==='challenge75'&&window.DIARY75Challenge?.init)window.DIARY75Challenge.init();
+  if(p==='scrapbook'&&window.DIARY75Scrapbook?.init)window.DIARY75Scrapbook.init();
   const topbar=document.querySelector('.topbar');
   if(topbar){topbar.classList.remove('topbar-flip');void topbar.offsetWidth;topbar.classList.add('topbar-flip');}
   window.scrollTo({top:0,behavior:'smooth'});
@@ -2771,7 +2917,9 @@ function renderGoals(){
 
 function quickLogWorkout(name,type,minutes){
   data.workouts.push({id:uid(),name,date:today(),type,minutes:String(minutes),notes:''});
-  save();toast(`Logged “${name}” for today. ♡`);
+  save();
+  try{window.DIARY75Challenge?.recordWorkout?.(`${name} ${type}`,Number(minutes)||0);}catch{}
+  toast(`Logged “${name}” for today. ♡`);
 }
 
 function relogWorkout(id){
@@ -3090,7 +3238,7 @@ $('modalForm')?.addEventListener('submit',e=>{
   else if(modalType==='journal'){obj.created=new Date().toISOString();data.journal.push(obj)}
   else if(modalType==='assessment'){obj.done=false;data.assessments.push(obj)}
   else if(modalType==='goal'){obj.progress=Math.max(0,Math.min(100,Number(obj.progress)||0));data.goals.push(obj)}
-  else if(modalType==='workout')data.workouts.push(obj);
+  else if(modalType==='workout'){data.workouts.push(obj);try{window.DIARY75Challenge?.recordWorkout?.(`${obj.name||''} ${obj.type||''}`,Number(obj.minutes)||0);}catch{}}
   else if(modalType==='resource')data.resources.push(obj);
   closeModal();e.target.reset();save();toast('Saved to your DIARY75. ♡');
 });
@@ -3257,7 +3405,7 @@ const FOCUS_FEATURED_KEY='diary75_focus_featured';
 let focusTotalSec=25*60,focusLeftSec=25*60,focusTimerId=null,focusLinked=null,focusKind='focus',focusTab='timer',lastUnlockedBannerId='';
 function readFocusStats(){try{const v=JSON.parse(localStorage.getItem(FOCUS_KEY)||'{}');return v&&typeof v==='object'?v:{}}catch{return {}}}
 function readFeaturedKeepsake(){try{return localStorage.getItem(FOCUS_FEATURED_KEY)||''}catch{return ''}}
-function setFeaturedKeepsake(id){try{if(id)localStorage.setItem(FOCUS_FEATURED_KEY,id);else localStorage.removeItem(FOCUS_FEATURED_KEY);}catch{}renderFocusUI();}
+function setFeaturedKeepsake(id){try{if(id)localStorage.setItem(FOCUS_FEATURED_KEY,id);else localStorage.removeItem(FOCUS_FEATURED_KEY);markExtrasDirty();}catch{}renderFocusUI();}
 function getFocusProgress(){
   const stats=readFocusStats();
   if(window.DIARY75Core?.computeFocusProgress)return window.DIARY75Core.computeFocusProgress(stats,today());
@@ -3281,18 +3429,74 @@ function keepsakeSvg(id,unlocked=true){
   };
   return `<svg viewBox="0 0 48 48" class="keepsake-svg" aria-hidden="true">${art[id]||art.rosebud}</svg>`;
 }
+let focusFullscreen=false;
+function setFocusFullscreen(on){
+  focusFullscreen=Boolean(on);
+  const modal=$('focusModal'),card=$('focusModalCard'),btn=$('focusFullscreenBtn');
+  if(modal)modal.classList.toggle('is-fullscreen',focusFullscreen);
+  if(card)card.classList.toggle('is-fullscreen',focusFullscreen);
+  if(btn){
+    btn.setAttribute('aria-pressed',focusFullscreen?'true':'false');
+    btn.textContent=focusFullscreen?'⤡':'⤢';
+    btn.title=focusFullscreen?'Exit full screen':'Full screen';
+    btn.setAttribute('aria-label',focusFullscreen?'Exit full screen focus mode':'Enter full screen focus mode');
+  }
+}
+function spawnRewardParticles(originEl=null){
+  if(typeof window==='undefined')return;
+  if(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)return;
+  const layer=$('focusParticleLayer');
+  const card=$('focusModalCard');
+  if(!layer||!card)return;
+  const cardRect=card.getBoundingClientRect();
+  const originRect=originEl?.getBoundingClientRect?.();
+  const cx=originRect&&originRect.width?originRect.left+originRect.width/2-cardRect.left:cardRect.width/2;
+  const cy=originRect&&originRect.height?originRect.top+originRect.height/2-cardRect.top:cardRect.height*0.36;
+  const shapes=['petal','star','dot'];
+  const colors=['#e58fb1','#f4b9cd','#d99b62','#fbe5a2','#d8b7e8','#ffffff'];
+  const frag=document.createDocumentFragment();
+  for(let i=0;i<28;i++){
+    const el=document.createElement('span');
+    const shape=shapes[i%shapes.length];
+    const angle=(Math.PI*2*i)/28+(Math.random()-0.5)*0.32;
+    const dist=70+Math.random()*135;
+    const tx=Math.round(Math.cos(angle)*dist);
+    const ty=Math.round(Math.sin(angle)*dist-24);
+    const rot=Math.round((Math.random()-0.5)*420);
+    const size=shape==='petal'?Math.round(7+Math.random()*6):shape==='star'?Math.round(8+Math.random()*7):Math.round(4+Math.random()*4);
+    const dur=Math.round(760+Math.random()*520);
+    el.className=`focus-particle is-${shape}`;
+    el.style.cssText=`left:${Math.round(cx)}px;top:${Math.round(cy)}px;width:${size}px;height:${shape==='petal'?Math.round(size*1.45):size}px;--tx:${tx}px;--ty:${ty}px;--rot:${rot}deg;--dur:${dur}ms;--pc:${colors[i%colors.length]};animation-delay:${Math.round(Math.random()*90)}ms;`;
+    frag.appendChild(el);
+    setTimeout(()=>{try{el.remove();}catch{}},dur+200);
+  }
+  layer.appendChild(frag);
+}
 function playRewardChime(){
   try{
     const Ctx=window.AudioContext||window.webkitAudioContext;if(!Ctx)return;
     const ctx=new Ctx();if(ctx.state==='suspended')ctx.resume();
-    [523.25,659.25,783.99].forEach((freq,idx)=>{
-      const osc=ctx.createOscillator(),gain=ctx.createGain();
-      osc.type='sine';osc.frequency.setValueAtTime(freq,ctx.currentTime+idx*0.11);
-      gain.gain.setValueAtTime(0.001,ctx.currentTime+idx*0.11);
-      gain.gain.linearRampToValueAtTime(0.075,ctx.currentTime+idx*0.11+0.03);
-      gain.gain.exponentialRampToValueAtTime(0.001,ctx.currentTime+idx*0.11+0.65);
-      osc.connect(gain);gain.connect(ctx.destination);
-      osc.start(ctx.currentTime+idx*0.11);osc.stop(ctx.currentTime+idx*0.11+0.68);
+    const now=ctx.currentTime;
+    const master=ctx.createGain();
+    master.gain.setValueAtTime(0.9,now);
+    const delay=ctx.createDelay(0.5);delay.delayTime.setValueAtTime(0.22,now);
+    const fb=ctx.createGain();fb.gain.setValueAtTime(0.26,now);
+    const wetFilter=ctx.createBiquadFilter();wetFilter.type='lowpass';wetFilter.frequency.setValueAtTime(2400,now);
+    master.connect(ctx.destination);
+    master.connect(delay);delay.connect(wetFilter);wetFilter.connect(fb);fb.connect(delay);wetFilter.connect(ctx.destination);
+    // Delicate music-box / celesta shimmer chord (C6 E6 G6 B6 C7)
+    const notes=[1046.50,1318.51,1567.98,1975.53,2093.00];
+    notes.forEach((freq,idx)=>{
+      const t=now+idx*0.095;
+      const osc=ctx.createOscillator(),over=ctx.createOscillator(),gain=ctx.createGain();
+      osc.type='triangle';osc.frequency.setValueAtTime(freq,t);
+      over.type='sine';over.frequency.setValueAtTime(freq*2.0,t);
+      const overGain=ctx.createGain();overGain.gain.setValueAtTime(0.28,t);
+      gain.gain.setValueAtTime(0.0001,t);
+      gain.gain.linearRampToValueAtTime(0.075-(idx*0.008),t+0.018);
+      gain.gain.exponentialRampToValueAtTime(0.0001,t+1.35);
+      osc.connect(gain);over.connect(overGain);overGain.connect(gain);gain.connect(master);
+      osc.start(t);over.start(t);osc.stop(t+1.4);over.stop(t+1.4);
     });
   }catch{}
 }
@@ -3316,56 +3520,157 @@ function bumpFocusSession(){
       if($('focusUnlockTitle'))$('focusUnlockTitle').textContent=`Unlocked: ${latest.title}`;
       if($('focusUnlockNote'))$('focusUnlockNote').textContent=latest.note;
     }
+    spawnRewardParticles(focusFullscreen?$('focusDisplay'):($('focusUnlockBanner')&&!$('focusUnlockBanner').hidden?$('focusUnlockArt'):$('focusFeaturedCharm')));
     toast(`Unlocked keepsake: ${latest.title} ♡`);
     window.dispatchEvent(new CustomEvent('diary75:focus-reward-unlocked',{detail:{reward:latest,progress:after}}));
   }
   renderFocusUI();
   return newlyUnlocked;
 }
-/* ===== Soft Ambient Focus Sounds (Web Audio API) ===== */
-let ambientCtx=null,ambientNode=null,ambientGain=null,ambientMode='off';
+/* ===== Layered Ambient Focus Soundscapes (Web Audio API) ===== */
+let ambientCtx=null,ambientNode=null,ambientGain=null,ambientMode='off',ambientExtras=[],ambientIntervals=[];
 function stopAmbientSound(){
   try{if(ambientNode){ambientNode.stop?.();ambientNode.disconnect?.();ambientNode=null;}}catch{}
+  while(ambientExtras.length){const n=ambientExtras.pop();try{n.stop?.();n.disconnect?.();}catch{}}
+  while(ambientIntervals.length){clearInterval(ambientIntervals.pop());}
+}
+function makePinkNoiseBuffer(ctx,seconds=3){
+  const bufSize=Math.floor(ctx.sampleRate*seconds);
+  const buf=ctx.createBuffer(1,bufSize,ctx.sampleRate);
+  const out=buf.getChannelData(0);
+  let b0=0,b1=0,b2=0,b3=0,b4=0,b5=0,b6=0;
+  for(let i=0;i<bufSize;i++){
+    const white=Math.random()*2-1;
+    b0=0.99886*b0+white*0.0555179;
+    b1=0.99332*b1+white*0.0750759;
+    b2=0.96900*b2+white*0.1538520;
+    b3=0.86650*b3+white*0.3104856;
+    b4=0.55000*b4+white*0.5329522;
+    b5=-0.7616*b5-white*0.0168980;
+    out[i]=(b0+b1+b2+b3+b4+b5+b6+white*0.5362)*0.085;
+    b6=white*0.115926;
+  }
+  return buf;
+}
+function makeBrownNoiseBuffer(ctx,seconds=3){
+  const bufSize=Math.floor(ctx.sampleRate*seconds);
+  const buf=ctx.createBuffer(1,bufSize,ctx.sampleRate);
+  const out=buf.getChannelData(0);
+  let last=0;
+  for(let i=0;i<bufSize;i++){
+    const white=Math.random()*2-1;
+    last=(last+(0.02*white))/1.02;
+    out[i]=last*2.4;
+  }
+  return buf;
 }
 function startAmbientSound(mode){
   stopAmbientSound();
   ambientMode=mode||'off';
   document.querySelectorAll('[data-ambient]').forEach(b=>b.classList.toggle('active',b.dataset.ambient===ambientMode));
+  $('focusAmbientBox')?.classList.toggle('is-playing',ambientMode!=='off');
   if(ambientMode==='off')return;
   try{
     const Ctx=window.AudioContext||window.webkitAudioContext;if(!Ctx)return;
     if(!ambientCtx)ambientCtx=new Ctx();
     if(ambientCtx.state==='suspended')ambientCtx.resume();
-    const gain=ambientCtx.createGain();
+    const ctx=ambientCtx;
+    const gain=ctx.createGain();
     const vol=(Number($('ambientVolume')?.value)||35)/100;
-    gain.gain.setValueAtTime(vol*0.22,ambientCtx.currentTime);
-    gain.connect(ambientCtx.destination);
+    gain.gain.setValueAtTime(0.0001,ctx.currentTime);
+    gain.gain.linearRampToValueAtTime(vol*0.28,ctx.currentTime+0.35);
+    gain.connect(ctx.destination);
     ambientGain=gain;
+
     if(ambientMode==='hum'){
-      const osc=ambientCtx.createOscillator();
-      osc.type='sine';osc.frequency.setValueAtTime(174,ambientCtx.currentTime);
-      const filter=ambientCtx.createBiquadFilter();filter.type='lowpass';filter.frequency.setValueAtTime(360,ambientCtx.currentTime);
-      osc.connect(filter);filter.connect(gain);osc.start();ambientNode=osc;
+      // Dreamy 3-voice warm chord pad (F3, C4, G4) with gentle breathing filter
+      const filter=ctx.createBiquadFilter();
+      filter.type='lowpass';filter.frequency.setValueAtTime(540,ctx.currentTime);
+      const lfo=ctx.createOscillator(),lfoGain=ctx.createGain();
+      lfo.type='sine';lfo.frequency.setValueAtTime(0.14,ctx.currentTime);
+      lfoGain.gain.setValueAtTime(160,ctx.currentTime);
+      lfo.connect(lfoGain);lfoGain.connect(filter.frequency);lfo.start();
+      filter.connect(gain);
+      ambientExtras.push(lfo,lfoGain,filter);
+      [174.61,261.63,392.00].forEach((freq,idx)=>{
+        const osc=ctx.createOscillator(),vg=ctx.createGain();
+        osc.type=idx===0?'sine':'triangle';
+        osc.frequency.setValueAtTime(freq,ctx.currentTime);
+        osc.detune.setValueAtTime(idx===1?-4:idx===2?5:0,ctx.currentTime);
+        vg.gain.setValueAtTime(idx===0?0.36:0.14,ctx.currentTime);
+        osc.connect(vg);vg.connect(filter);osc.start();
+        if(idx===0)ambientNode=osc;else ambientExtras.push(osc,vg);
+      });
+    }else if(ambientMode==='ocean'){
+      // Soft rolling waves using brown-pink blend + slow 0.11Hz tide swell
+      const src=ctx.createBufferSource();
+      src.buffer=makeBrownNoiseBuffer(ctx,4);src.loop=true;
+      const filter=ctx.createBiquadFilter();
+      filter.type='lowpass';filter.frequency.setValueAtTime(420,ctx.currentTime);
+      const waveGain=ctx.createGain();waveGain.gain.setValueAtTime(0.55,ctx.currentTime);
+      const lfo=ctx.createOscillator(),lg=ctx.createGain(),lf=ctx.createGain();
+      lfo.type='sine';lfo.frequency.setValueAtTime(0.11,ctx.currentTime);
+      lg.gain.setValueAtTime(0.35,ctx.currentTime);
+      lf.gain.setValueAtTime(340,ctx.currentTime);
+      lfo.connect(lg);lg.connect(waveGain.gain);
+      lfo.connect(lf);lf.connect(filter.frequency);
+      src.connect(filter);filter.connect(waveGain);waveGain.connect(gain);
+      src.start();lfo.start();
+      ambientNode=src;ambientExtras.push(lfo,lg,lf,filter,waveGain);
+    }else if(ambientMode==='cafe'){
+      // Cozy warm café / fireplace hearth rumble + soft subtle crackle pops
+      const src=ctx.createBufferSource();
+      src.buffer=makeBrownNoiseBuffer(ctx,4);src.loop=true;
+      const filter=ctx.createBiquadFilter();
+      filter.type='bandpass';filter.frequency.setValueAtTime(260,ctx.currentTime);filter.Q.setValueAtTime(0.7,ctx.currentTime);
+      src.connect(filter);filter.connect(gain);src.start();
+      ambientNode=src;ambientExtras.push(filter);
+      const crackle=setInterval(()=>{
+        if(ambientMode!=='cafe'||!ambientCtx||!ambientGain)return;
+        if(Math.random()>0.42)return;
+        const t=ctx.currentTime;
+        const b=ctx.createBuffer(1,Math.floor(ctx.sampleRate*0.02),ctx.sampleRate);
+        const ch=b.getChannelData(0);
+        for(let i=0;i<ch.length;i++)ch[i]=(Math.random()*2-1)*Math.exp(-i/(ch.length*0.2));
+        const pop=ctx.createBufferSource();pop.buffer=b;
+        const hp=ctx.createBiquadFilter();hp.type='bandpass';hp.frequency.setValueAtTime(1600+Math.random()*1400,t);
+        const pg=ctx.createGain();pg.gain.setValueAtTime(0.08+Math.random()*0.1,t);
+        pop.connect(hp);hp.connect(pg);pg.connect(ambientGain);
+        pop.start(t);
+      },320);
+      ambientIntervals.push(crackle);
     }else{
-      const bufSize=ambientCtx.sampleRate*2,buf=ambientCtx.createBuffer(1,bufSize,ambientCtx.sampleRate),out=buf.getChannelData(0);
-      let last=0;
-      for(let i=0;i<bufSize;i++){
-        const white=Math.random()*2-1;
-        if(ambientMode==='brown'){out[i]=(last+(0.02*white))/1.02;last=out[i];out[i]*=3.2;}
-        else{out[i]=white*0.55;}
-      }
-      const src=ambientCtx.createBufferSource();src.buffer=buf;src.loop=true;
-      const filter=ambientCtx.createBiquadFilter();
-      filter.type='lowpass';
-      filter.frequency.setValueAtTime(ambientMode==='rain'?1400:480,ambientCtx.currentTime);
-      src.connect(filter);filter.connect(gain);src.start();ambientNode=src;
+      // Layered rain: steady pink noise bed + gentle distant window droplet plinks
+      const src=ctx.createBufferSource();
+      src.buffer=makePinkNoiseBuffer(ctx,4);src.loop=true;
+      const filter=ctx.createBiquadFilter();
+      filter.type='lowpass';filter.frequency.setValueAtTime(1550,ctx.currentTime);
+      const hi=ctx.createBiquadFilter();
+      hi.type='highpass';hi.frequency.setValueAtTime(210,ctx.currentTime);
+      src.connect(hi);hi.connect(filter);filter.connect(gain);src.start();
+      ambientNode=src;ambientExtras.push(filter,hi);
+      const drops=setInterval(()=>{
+        if(ambientMode!=='rain'||!ambientCtx||!ambientGain)return;
+        if(Math.random()>0.55)return;
+        const t=ctx.currentTime;
+        const osc=ctx.createOscillator(),dg=ctx.createGain();
+        const f=900+Math.random()*950;
+        osc.type='sine';osc.frequency.setValueAtTime(f,t);
+        osc.frequency.exponentialRampToValueAtTime(f*0.52,t+0.075);
+        dg.gain.setValueAtTime(0.0001,t);
+        dg.gain.linearRampToValueAtTime(0.032+Math.random()*0.02,t+0.008);
+        dg.gain.exponentialRampToValueAtTime(0.0001,t+0.09);
+        osc.connect(dg);dg.connect(ambientGain);
+        osc.start(t);osc.stop(t+0.1);
+      },290);
+      ambientIntervals.push(drops);
     }
   }catch{}
 }
 document.querySelectorAll('[data-ambient]').forEach(btn=>btn.addEventListener('click',()=>startAmbientSound(btn.dataset.ambient)));
 $('ambientVolume')?.addEventListener('input',e=>{
   if(ambientGain&&ambientCtx){
-    ambientGain.gain.setValueAtTime((Number(e.target.value)/100)*0.22,ambientCtx.currentTime);
+    ambientGain.gain.setTargetAtTime((Number(e.target.value)/100)*0.28,ambientCtx.currentTime,0.06);
   }
 });
 
@@ -3452,17 +3757,29 @@ function renderFocusUI(){
   if($('focusDisplay'))$('focusDisplay').textContent=str;
   if($('focusMiniTime'))$('focusMiniTime').textContent=str;
   if($('topbarFocusLabel'))$('topbarFocusLabel').textContent=isRunning?str:'Focus';
-  if($('focusStartBtn'))$('focusStartBtn').textContent=isRunning?'Pause':(focusLeftSec<focusTotalSec&&focusLeftSec>0?'Resume':'Start');
+  const startLabel=isRunning?'Pause':(focusLeftSec<focusTotalSec&&focusLeftSec>0?'Resume':'Start');
+  if($('focusStartBtn'))$('focusStartBtn').textContent=startLabel;
+  if($('focusFsStartBtn'))$('focusFsStartBtn').textContent=startLabel;
+  const activeFsMode=focusKind==='focus'?'focus':(focusTotalSec>=15*60?'long':'short');
+  document.querySelectorAll('[data-fs-mode]').forEach(b=>b.classList.toggle('active',b.dataset.fsMode===activeFsMode));
   const modalOpen=$('focusModal')?.classList.contains('show');
   if($('focusMiniPill'))$('focusMiniPill').hidden=!(isRunning&&!modalOpen);
-  if($('focusLinkedLabel'))$('focusLinkedLabel').textContent=focusLinked?`Focusing on: ${focusLinked.title}`:'No task linked — tap ◷ on any task or exam';
+  const intentionText=($('focusIntentionInput')?.value||'').trim();
+  if($('focusLinkedLabel'))$('focusLinkedLabel').textContent=focusLinked?`Focusing on: ${focusLinked.title}`:(intentionText?intentionText:'No task linked — tap ◷ on any task or exam');
   if($('focusDoneBtn'))$('focusDoneBtn').hidden=!focusLinked;
   if($('focusStage'))$('focusStage').classList.toggle('is-running',isRunning);
   if($('focusModeCaption'))$('focusModeCaption').textContent=focusKind==='break'?'Soft break':'Focus session';
   const circ=603.19;
   const ratio=focusTotalSec>0?Math.max(0,Math.min(1,focusLeftSec/focusTotalSec)):1;
   if($('focusRingProgress'))$('focusRingProgress').setAttribute('stroke-dashoffset',String((circ*(1-ratio)).toFixed(2)));
+  if($('focusFsProgress'))$('focusFsProgress').style.width=`${((1-ratio)*100).toFixed(2)}%`;
   if($('focusSessionsCount'))$('focusSessionsCount').textContent=`${progress.todaySessions} today · ${progress.totalSessions} total · ${progress.streakDays}d streak`;
+  if($('focusTodayDots')){
+    const count=Math.max(0,progress.todaySessions||0);
+    const slots=Math.max(4,Math.min(12,count+(count<8?1:0)));
+    $('focusTodayDots').innerHTML=Array.from({length:slots},(_,i)=>`<span class="focus-today-dot${i<count?' is-filled':''}" aria-hidden="true"></span>`).join('')+(count>12?`<span class="focus-today-more">+${count-12}</span>`:'');
+  }
+  if($('focusTodayMins'))$('focusTodayMins').textContent=`${(progress.todaySessions||0)*25} min today`;
   if($('focusTabKeepsakes'))$('focusTabKeepsakes').textContent=`Keepsakes (${progress.unlockedCount}/${progress.totalRewards})`;
   if($('ambientVolLabel'))$('ambientVolLabel').textContent=`${Number($('ambientVolume')?.value??35)}%`;
 
@@ -3514,15 +3831,27 @@ function renderFocusUI(){
     });
   }
 }
+function applyCustomFocusMinutes(rawVal){
+  const mins=Math.max(1,Math.min(180,Math.round(Number(rawVal)||25)));
+  if(focusTimerId){clearInterval(focusTimerId);focusTimerId=null;}
+  focusTotalSec=mins*60;
+  focusLeftSec=focusTotalSec;
+  focusKind='focus';
+  if($('focusCustomMinutes'))$('focusCustomMinutes').value=String(mins);
+  document.querySelectorAll('[data-focus-min]').forEach(b=>b.classList.toggle('active',Number(b.dataset.focusMin)===mins&&b.dataset.focusKind===focusKind));
+  renderFocusUI();
+  toast(`Timer set to ${mins} minute${mins===1?'':'s'}.`);
+}
 function openFocusTimer(label='',type='',id='',mins=null){
   if(label&&type&&id){focusLinked={title:label,type,id};}
   else if(label){focusLinked={title:label,type:'sprint',id:'sprint'};}
-  if(Number(mins)>=5&&Number(mins)<=90){
+  if(Number(mins)>=1&&Number(mins)<=180){
     if(focusTimerId){clearInterval(focusTimerId);focusTimerId=null;}
     const m=Math.round(Number(mins));
     focusTotalSec=m*60;
     focusLeftSec=focusTotalSec;
     focusKind=(type==='break'||(!type&&m===5))?'break':'focus';
+    if($('focusCustomMinutes'))$('focusCustomMinutes').value=String(m);
     document.querySelectorAll('[data-focus-min]').forEach(b=>b.classList.toggle('active',Number(b.dataset.focusMin)===m&&(!b.dataset.focusKind||b.dataset.focusKind===focusKind)));
   }
   setFocusTab('timer');
@@ -3530,6 +3859,7 @@ function openFocusTimer(label='',type='',id='',mins=null){
   renderFocusUI();
 }
 function closeFocusTimer(){
+  setFocusFullscreen(false);
   $('focusModal')?.classList.remove('show');
   renderFocusUI();
 }
@@ -3538,6 +3868,7 @@ function focusAssessment(id){const a=data.assessments.find(x=>x.id===id);if(a)op
 function toggleFocusRun(){
   if(focusTimerId){clearInterval(focusTimerId);focusTimerId=null;renderFocusUI();return;}
   if(focusLeftSec<=0)focusLeftSec=focusTotalSec;
+  if($('focusModal')?.classList.contains('show')&&readAutoFullscreen())setFocusFullscreen(true);
   focusTimerId=setInterval(()=>{
     focusLeftSec--;
     if(focusLeftSec<=0){
@@ -3545,6 +3876,7 @@ function toggleFocusRun(){
       const countsAsSession=focusKind==='focus'&&focusTotalSec>=10*60;
       if(countsAsSession){
         const newly=bumpFocusSession();
+        try{window.DIARY75Challenge?.recordFocusCompletion?.(focusLinked?.title||$('focusIntentionInput')?.value||'',Math.round(focusTotalSec/60));}catch{}
         if(!newly.length){playGentleChime();toast('Focus session complete — take a soft break. ♡');}
       }else{
         playGentleChime();
@@ -3556,9 +3888,70 @@ function toggleFocusRun(){
   renderFocusUI();
 }
 $('focusStartBtn')?.addEventListener('click',toggleFocusRun);
+$('focusFsStartBtn')?.addEventListener('click',toggleFocusRun);
+$('focusFsResetBtn')?.addEventListener('click',()=>{if(focusTimerId){clearInterval(focusTimerId);focusTimerId=null;}focusLeftSec=focusTotalSec;renderFocusUI();});
+$('focusFsSettingsBtn')?.addEventListener('click',()=>setFocusFullscreen(false));
+document.querySelectorAll('[data-fs-mode]').forEach(btn=>btn.addEventListener('click',()=>{
+  if(focusTimerId){clearInterval(focusTimerId);focusTimerId=null;}
+  const mode=btn.dataset.fsMode;
+  if(mode==='short'){focusKind='break';focusTotalSec=5*60;}
+  else if(mode==='long'){focusKind='break';focusTotalSec=15*60;}
+  else{
+    focusKind='focus';
+    const customMins=Math.max(1,Math.min(180,Math.round(Number($('focusCustomMinutes')?.value)||25)));
+    focusTotalSec=customMins*60;
+  }
+  focusLeftSec=focusTotalSec;
+  const m=Math.round(focusTotalSec/60);
+  document.querySelectorAll('[data-focus-min]').forEach(b=>b.classList.toggle('active',Number(b.dataset.focusMin)===m&&b.dataset.focusKind===focusKind));
+  renderFocusUI();
+}));
+$('focusFullscreenBtn')?.addEventListener('click',()=>setFocusFullscreen(!focusFullscreen));
+$('focusTestChimeBtn')?.addEventListener('click',()=>{playRewardChime();spawnRewardParticles($('focusFeaturedCharm')&&!$('focusFeaturedCharm').hidden?$('focusFeaturedCharm'):$('focusStage'));});
+$('focusCustomMinus')?.addEventListener('click',()=>{
+  const cur=Number($('focusCustomMinutes')?.value)||Math.round(focusTotalSec/60);
+  const next=Math.max(1,cur-5);
+  if($('focusCustomMinutes'))$('focusCustomMinutes').value=String(next);
+  applyCustomFocusMinutes(next);
+});
+$('focusCustomPlus')?.addEventListener('click',()=>{
+  const cur=Number($('focusCustomMinutes')?.value)||Math.round(focusTotalSec/60);
+  const next=Math.min(180,cur+5);
+  if($('focusCustomMinutes'))$('focusCustomMinutes').value=String(next);
+  applyCustomFocusMinutes(next);
+});
+$('focusCustomApply')?.addEventListener('click',()=>applyCustomFocusMinutes($('focusCustomMinutes')?.value));
+$('focusCustomMinutes')?.addEventListener('keydown',e=>{
+  if(e.key==='Enter'){e.preventDefault();applyCustomFocusMinutes(e.target.value);}
+});
+function readAutoFullscreen(){
+  try{return localStorage.getItem('diary75_focus_autofs')!=='0';}catch{return true;}
+}
+if($('focusAutoFullscreen')){
+  $('focusAutoFullscreen').checked=readAutoFullscreen();
+  $('focusAutoFullscreen').addEventListener('change',e=>{
+    try{localStorage.setItem('diary75_focus_autofs',e.target.checked?'1':'0');}catch{}
+  });
+}
+$('focusIntentionInput')?.addEventListener('input',()=>renderFocusUI());
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'&&focusFullscreen&&$('focusModal')?.classList.contains('show')){
+    e.stopPropagation();
+    setFocusFullscreen(false);
+    return;
+  }
+  if(e.code==='Space'&&$('focusModal')?.classList.contains('show')){
+    const tag=(document.activeElement?.tagName||'').toLowerCase();
+    if(tag!=='input'&&tag!=='textarea'&&tag!=='select'&&!document.activeElement?.isContentEditable){
+      e.preventDefault();
+      toggleFocusRun();
+    }
+  }
+});
 $('focusExtendBtn')?.addEventListener('click',()=>{
-  focusTotalSec=Math.min(120*60,focusTotalSec+5*60);
-  focusLeftSec=Math.min(120*60,focusLeftSec+5*60);
+  focusTotalSec=Math.min(180*60,focusTotalSec+5*60);
+  focusLeftSec=Math.min(180*60,focusLeftSec+5*60);
+  if($('focusCustomMinutes'))$('focusCustomMinutes').value=String(Math.round(focusTotalSec/60));
   renderFocusUI();
   toast('Added 5 extra minutes.');
 });
@@ -3576,9 +3969,11 @@ $('ambientVolume')?.addEventListener('input',()=>{if($('ambientVolLabel'))$('amb
 document.querySelectorAll('[data-focus-tab]').forEach(btn=>btn.addEventListener('click',()=>{setFocusTab(btn.dataset.focusTab);renderFocusUI();}));
 document.querySelectorAll('[data-focus-min]').forEach(btn=>btn.addEventListener('click',()=>{
   if(focusTimerId){clearInterval(focusTimerId);focusTimerId=null;}
-  focusTotalSec=Number(btn.dataset.focusMin)*60;
+  const m=Number(btn.dataset.focusMin);
+  focusTotalSec=m*60;
   focusLeftSec=focusTotalSec;
   focusKind=btn.dataset.focusKind||'focus';
+  if($('focusCustomMinutes'))$('focusCustomMinutes').value=String(m);
   document.querySelectorAll('[data-focus-min]').forEach(b=>b.classList.toggle('active',b===btn));
   renderFocusUI();
 }));
@@ -4583,14 +4978,20 @@ function exportData(){
     intentions:readIntentions(),
     scratchpad:(()=>{try{return localStorage.getItem(SCRATCHPAD_KEY)||''}catch{return ''}})(),
     focus:readFocusStats(),
+    focusFeatured:readFeaturedKeepsake(),
+    challenge75:window.DIARY75Challenge?.exportState?.()||null,
     keepsake:readKeepsake(),
     stickers:readStickers(),
     wellness:readWellness(),
     timetable:readTimetable(),
+    studyDecks:readStudyDecks(),
     subjectNotes:readSubjectNotes(),
     visionBoard:readVisionBoard(),
     homeLayout:readHomeLayout(),
     reminders:readReminderPrefs(),
+    faith:window.DIARY75Companion?.exportState?.().faith||null,
+    alarms:window.DIARY75Companion?.exportState?.().alarms||[],
+    collage:window.DIARY75Companion?.exportState?.().collage||null,
     theme:localStorage.getItem('diary75_theme')||'pink',
     paper:readPaperPrefs()
   };
@@ -4610,26 +5011,31 @@ $('importFile')?.addEventListener('change',async e=>{
     const text=await f.text();
     const restored=DIARY75Core.parseBackupText(text);
     const parsed=JSON.parse(text);
+    const safeExtras=parsed?.extras&&typeof parsed.extras==='object'?DIARY75Core.cloneJson(parsed.extras,'backup extras'):null;
     if(await window.diaryConfirm('Restore this backup and replace the planner data in this browser? Export your current data first if you want to keep it.',{title:'Restore backup',confirmLabel:'Restore'})){
       data=restored;
-      const ex=parsed?.extras;
+      const ex=safeExtras;
       if(ex&&typeof ex==='object'){
         if(Array.isArray(ex.habits))saveHabits(ex.habits);
         if(ex.intentions&&typeof ex.intentions==='object')try{localStorage.setItem(INTENTIONS_KEY,JSON.stringify(ex.intentions))}catch{}
         if(typeof ex.scratchpad==='string')try{localStorage.setItem(SCRATCHPAD_KEY,ex.scratchpad);if(scratchpadEl)scratchpadEl.value=ex.scratchpad;}catch{}
         if(ex.focus&&typeof ex.focus==='object')try{localStorage.setItem(FOCUS_KEY,JSON.stringify(ex.focus))}catch{}
+        if(typeof ex.focusFeatured==='string')try{if(ex.focusFeatured)localStorage.setItem(FOCUS_FEATURED_KEY,ex.focusFeatured);else localStorage.removeItem(FOCUS_FEATURED_KEY);}catch{}
+        if(ex.challenge75&&typeof ex.challenge75==='object'&&window.DIARY75Challenge?.mergeRemoteState)window.DIARY75Challenge.mergeRemoteState(ex.challenge75);
         if(ex.keepsake&&typeof ex.keepsake==='object')try{localStorage.setItem(KEEPSAKE_KEY,JSON.stringify(ex.keepsake))}catch{}
         if(Array.isArray(ex.stickers))saveStickers(ex.stickers);
         if(ex.wellness&&typeof ex.wellness==='object')try{localStorage.setItem(WELLNESS_KEY,JSON.stringify(ex.wellness))}catch{}
         if(Array.isArray(ex.timetable))saveTimetable(ex.timetable,true);
+        if(Array.isArray(ex.studyDecks))saveStudyDecks(ex.studyDecks,true);
         if(ex.subjectNotes&&typeof ex.subjectNotes==='object')try{localStorage.setItem(SUBJECT_NOTES_KEY,JSON.stringify(ex.subjectNotes))}catch{}
         if(Array.isArray(ex.visionBoard))saveVisionBoard(ex.visionBoard,true);
         if(ex.homeLayout&&typeof ex.homeLayout==='object')saveHomeLayout(ex.homeLayout,true);
         if(ex.reminders&&typeof ex.reminders==='object')try{localStorage.setItem(REMINDERS_KEY,JSON.stringify(ex.reminders))}catch{}
+        if(window.DIARY75Companion?.mergeState)window.DIARY75Companion.mergeState({faith:ex.faith,alarms:ex.alarms,collage:ex.collage});
         if(typeof ex.theme==='string')applyTheme(ex.theme,true);
         if(ex.paper&&typeof ex.paper==='object')applyPaperPrefs(ex.paper);
       }
-      save();renderKeepsake();renderHomeStickers();renderFocusUI();applyHomeLayout();updateRemindersUI();toast('Full backup restored. ♡');
+      save();renderKeepsake();renderHomeStickers();renderFocusUI();renderStudyDecks();applyHomeLayout();updateRemindersUI();toast('Full backup restored. ♡');
     }
   }catch(err){toast(err.message||'That file is not a valid DIARY75 backup.')}
   e.target.value='';
@@ -4707,6 +5113,8 @@ window.DIARY75Extras={
     intentions:readIntentions(),
     scratchpad:(()=>{try{return localStorage.getItem(SCRATCHPAD_KEY)||''}catch{return ''}})(),
     focus:readFocusStats(),
+    focusFeatured:readFeaturedKeepsake(),
+    challenge75:window.DIARY75Challenge?.exportState?.()||null,
     keepsake:readKeepsake(),
     stickers:readStickers(),
     wellness:readWellness(),
@@ -4719,6 +5127,7 @@ window.DIARY75Extras={
     fridayMemory:window.DIARY75Friday?.getMemory?.()||[],
     fridayMemoryMeta:window.DIARY75Friday?.getMemoryMeta?.()||{},
     fridayThreads:window.DIARY75Friday?.getThreads?.()||[],
+    fridayActiveThread:window.DIARY75Friday?.getActiveThreadId?.()||'',
     fridayDeletedThreads:window.DIARY75Friday?.getDeletedThreads?.()||{},
     fridayVoicePrefs:window.DIARY75Friday?.getVoicePrefs?.()||{},
     faith:window.DIARY75Companion?.exportState?.().faith||null,
@@ -4817,8 +5226,13 @@ window.DIARY75Extras={
       try{localStorage.setItem(FOCUS_KEY,JSON.stringify(cur));}catch{}
       renderFocusUI();
     }
+    // Merge 75-Day Challenge state conflict-safely per day (never syncs private local photos)
+    if(remote.challenge75&&typeof remote.challenge75==='object'&&window.DIARY75Challenge?.mergeRemoteState){
+      window.DIARY75Challenge.mergeRemoteState(remote.challenge75);
+    }
     // Last-write-wins for scratchpad, keepsake, stickers, timetable, subjectNotes, visionBoard, homeLayout, theme, paper
     if(remoteTs>=localTs){
+      if(typeof remote.focusFeatured==='string'&&remote.focusFeatured)try{localStorage.setItem(FOCUS_FEATURED_KEY,remote.focusFeatured);renderFocusUI();}catch{}
       if(typeof remote.scratchpad==='string')try{localStorage.setItem(SCRATCHPAD_KEY,remote.scratchpad);if(scratchpadEl)scratchpadEl.value=remote.scratchpad;}catch{}
       if(remote.keepsake&&typeof remote.keepsake==='object')try{localStorage.setItem(KEEPSAKE_KEY,JSON.stringify(remote.keepsake));renderKeepsake();}catch{}
       if(Array.isArray(remote.stickers)){saveStickers(remote.stickers,true);renderHomeStickers();}
@@ -4869,9 +5283,9 @@ if('serviceWorker' in navigator && location.protocol!=='file:'){
   window.addEventListener('load',()=>{
     let reloadedForSw=false;
     navigator.serviceWorker.addEventListener('controllerchange',()=>{
-      if(reloadedForSw||sessionStorage.getItem('diary75_sw_v62'))return;
+      if(reloadedForSw||sessionStorage.getItem('diary75_sw_v74'))return;
       reloadedForSw=true;
-      try{sessionStorage.setItem('diary75_sw_v62','1');}catch{}
+      try{sessionStorage.setItem('diary75_sw_v74','1');}catch{}
       window.location.reload();
     });
     navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(reg=>{
@@ -4975,5 +5389,7 @@ syncOfflineBanner();
   </div>
 </div>
 <script src="./weekly-planner.js"></script>
+<script src="./challenge75.js"></script>
+<script src="./scrapbook.js"></script>
 </body>
 </html>

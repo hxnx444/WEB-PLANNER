@@ -203,6 +203,9 @@ let lastProactiveEvalAt = 0;
 let selfSheetOpen = false;
 let selfSheetTab = 'systems';
 let lastSelfNotice = '';
+let githubRepoStatus = null;
+let githubRepairHistory = [];
+let githubStatusBusy = false;
 
 function readTelemetryEvents() {
   if (!isSignedIn()) return [];
@@ -696,7 +699,16 @@ function readConsciousMind() {
       noticedPatterns: Array.isArray(raw.noticedPatterns) ? raw.noticedPatterns.filter(x => typeof x === 'string' && x.trim()).slice(0, 5) : [],
       interactionCount: Number(raw.interactionCount) || 0,
       lastTurnAt: Number(raw.lastTurnAt) || 0,
-      updatedAt: Number(raw.updatedAt) || Number(raw.lastTurnAt) || 0
+      updatedAt: Number(raw.updatedAt) || Number(raw.lastTurnAt) || 0,
+      lastRewardUnlocked: raw.lastRewardUnlocked && typeof raw.lastRewardUnlocked === 'object' && raw.lastRewardUnlocked.title
+        ? {
+            id: String(raw.lastRewardUnlocked.id || '').slice(0, 40),
+            title: String(raw.lastRewardUnlocked.title).slice(0, 60),
+            milestone: Number(raw.lastRewardUnlocked.milestone) || 0,
+            note: String(raw.lastRewardUnlocked.note || '').slice(0, 140),
+            unlockedAt: Number(raw.lastRewardUnlocked.unlockedAt) || 0
+          }
+        : null
     };
   } catch {
     return def;
@@ -984,10 +996,37 @@ function captureLiveAwareness() {
       return window.DIARY75Core?.computeFocusProgress ? window.DIARY75Core.computeFocusProgress(fStats, localToday()) : null;
     } catch { return null; }
   })();
+  const lr = mind.lastRewardUnlocked;
+  const lastUnlockedReward = lr && lr.title && (now - Number(lr.unlockedAt || 0) < 24 * 3600_000)
+    ? {
+        id: lr.id,
+        title: lr.title,
+        milestone: lr.milestone,
+        note: lr.note,
+        minutesAgo: Math.max(0, Math.round((now - Number(lr.unlockedAt || 0)) / 60000))
+      }
+    : null;
   return {
     activePage: activePage === 'friday' && lastNonFridayPage ? `friday (came from ${lastNonFridayPage})` : activePage,
     focusTimer: focusActive ? { remaining: focusLabel, target: focusLinked.replace(/^Focusing on:\s*/i, '').slice(0, 60) } : null,
     focusRewards: focusProg ? { unlockedCount: focusProg.unlockedCount, totalRewards: focusProg.totalRewards, streakDays: focusProg.streakDays, nextTitle: focusProg.next?.title || null } : null,
+    lastUnlockedReward,
+    challenge75: (() => {
+      try {
+        const s = window.DIARY75Challenge?.getSummary?.();
+        return s ? {
+          active: s.active,
+          strictRestart: s.strictRestart,
+          modeName: s.modeName,
+          currentDay: s.currentDay,
+          completedDays: s.completedDays,
+          todayDone: s.todayDone,
+          todayTotal: s.todayTotal,
+          todayPct: s.todayPct,
+          incompleteRules: s.incompleteRules,
+        } : null;
+      } catch { return null; }
+    })(),
     workoutTimer: workoutActive ? { remaining: workoutDisplay } : null,
     hoursSinceLastChat,
     recentEvents
@@ -3136,12 +3175,20 @@ function renderFridayContext() {
     }
   }
 
+  const focusProg = (() => {
+    try {
+      const fs = JSON.parse(localStorage.getItem('diary75_focus') || '{}');
+      return window.DIARY75Core?.computeFocusProgress ? window.DIARY75Core.computeFocusProgress(fs, today) : null;
+    } catch { return null; }
+  })();
   const lines = [
     ['Open today', dueToday.length],
     ['Overdue', overdue.length],
     ['Uni deadlines', upcomingUni.length],
     ['Active goals', activeGoals.length],
-    ['Workouts logged', (data.workouts || []).length]
+    ['Workouts logged', (data.workouts || []).length],
+    ...(focusProg ? [['Focus keepsakes', `${focusProg.unlockedCount}/${focusProg.totalRewards}`]] : []),
+    ...((() => { try { const c = window.DIARY75Challenge?.getSummary?.(); return c ? [[`${c.modeName}`, `Day ${c.currentDay}/75 (${c.todayDone}/${c.todayTotal})`]] : []; } catch { return []; } })())
   ];
   const sync = window.DIARY75Integrations?.getSyncState?.();
   const integrationNote = sync?.googleConnected
@@ -3154,7 +3201,9 @@ function renderFridayContext() {
     ? `<div class="friday-next-deadline">Busy day${overloaded.length > 1 ? 's' : ''}: <strong>${escapeText(overloaded.join(', '))}</strong></div>`
     : '') + (upcomingUni.length
     ? `<div class="friday-next-deadline">Next Uni: <em>${escapeText(upcomingUni[0].title)}</em> · ${escapeText(upcomingUni[0].date)}</div>`
-    : `<div class="friday-next-deadline">No upcoming Uni deadlines.</div>`) +
+    : `<div class="friday-next-deadline">No upcoming Uni deadlines.</div>`) + (focusProg?.next
+    ? `<div class="friday-next-deadline">Next charm: <em>${escapeText(focusProg.next.title)}</em> (${focusProg.next.remaining} left)</div>`
+    : '') +
     `<div class="friday-next-deadline">${escapeText(integrationNote)}</div>`;
   renderFridayMind();
 }
@@ -3334,6 +3383,98 @@ async function draftSelfPatch({ id = '', title = '', symptom = '', file = '' } =
     renderFridayMind();
   }
   return draft;
+}
+
+async function checkServerGithubConnection() {
+  if (isBackendOriginMissing()) {
+    githubRepoStatus = {
+      configured: false,
+      connected: false,
+      repo: 'hxnx444/WEB-PLANNER',
+      error: 'Worker origin is not configured for GitHub Pages. Set your Cloudflare Worker URL in Settings → Wake links & Worker origin.',
+    };
+    lastSelfNotice = githubRepoStatus.error;
+    renderFridayMind();
+    return githubRepoStatus;
+  }
+  if (!isSignedIn() || navigator.onLine === false || !window.DIARY75?.getIdToken) {
+    githubRepoStatus = {
+      configured: false,
+      connected: false,
+      repo: 'hxnx444/WEB-PLANNER',
+      error: 'Sign in and go online to verify server-side GitHub authorization.',
+    };
+    renderFridayMind();
+    return githubRepoStatus;
+  }
+  githubStatusBusy = true;
+  renderFridayMind();
+  const doGet = async (refresh, url) => {
+    const token = await window.DIARY75.getIdToken(refresh);
+    return fetchJsonWithTimeout(apiUrl(url), {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${token}` },
+    }, 12000);
+  };
+  try {
+    let status;
+    try {
+      status = await doGet(false, '/api/friday/github/status');
+    } catch (err) {
+      if (Number(err?.status) === 401) status = await doGet(true, '/api/friday/github/status');
+      else throw err;
+    }
+    githubRepoStatus = status && typeof status === 'object' ? status : { configured: false, connected: false, repo: 'hxnx444/WEB-PLANNER', error: 'Invalid status response.' };
+    try {
+      const rep = await doGet(false, '/api/friday/github/repairs');
+      githubRepairHistory = Array.isArray(rep?.repairs) ? rep.repairs : [];
+    } catch {}
+    lastSelfNotice = githubRepoStatus.connected
+      ? `GitHub verified: ${githubRepoStatus.repo}${githubRepoStatus.canRepairBranches ? ' (isolated branches enabled).' : ' (read-only).'}`
+      : (githubRepoStatus.error || githubRepoStatus.message || 'GitHub secret is not configured on the server.');
+  } catch (err) {
+    githubRepoStatus = {
+      configured: false,
+      connected: false,
+      repo: 'hxnx444/WEB-PLANNER',
+      error: err?.message || 'Could not reach server GitHub status endpoint.',
+    };
+    lastSelfNotice = githubRepoStatus.error;
+  } finally {
+    githubStatusBusy = false;
+    renderFridayMind();
+  }
+  return githubRepoStatus;
+}
+
+async function rollbackServerRepairBranch(repairId) {
+  if (!repairId || !isSignedIn() || !window.DIARY75?.getIdToken || isBackendOriginMissing()) return null;
+  const doPost = async (refresh) => {
+    const token = await window.DIARY75.getIdToken(refresh);
+    return fetchJsonWithTimeout(apiUrl('/api/friday/github/repairs/rollback'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ repairId }),
+    }, 12000);
+  };
+  try {
+    let res;
+    try { res = await doPost(false); }
+    catch (err) {
+      if (Number(err?.status) === 401) res = await doPost(true);
+      else throw err;
+    }
+    if (res?.repair) {
+      githubRepairHistory = githubRepairHistory.map(r => r && r.repairId === repairId ? res.repair : r);
+      lastSelfNotice = `Rolled back isolated branch ${res.repair.branchName}. Main branch untouched.`;
+      renderFridayMind();
+    }
+    return res;
+  } catch (err) {
+    lastSelfNotice = err?.message || 'Could not roll back repair branch.';
+    renderFridayMind();
+    return null;
+  }
 }
 
 async function runFridaySelfRepair({ silent = false, scope = 'all' } = {}) {
@@ -3539,7 +3680,56 @@ function renderSelfSheetMarkup(evalRes) {
     `;
   } else {
     const patches = readPatchDrafts();
+    const gh = githubRepoStatus;
+    const ghBadge = !gh
+      ? 'UNCHECKED'
+      : gh.connected
+        ? (gh.canRepairBranches ? 'CONNECTED' : 'READ ONLY')
+        : (gh.configured ? 'AUTH ERROR' : 'NOT CONFIGURED');
+    const ghBadgeClass = !gh
+      ? ''
+      : gh.connected
+        ? (gh.canRepairBranches ? 's-healthy' : 's-degraded')
+        : (gh.configured ? 's-unavailable' : 's-notconf');
+    const ghRepoName = gh?.repo || 'hxnx444/WEB-PLANNER';
+    const ghDetail = !gh
+      ? 'Verify server-side GITHUB_TOKEN secret (never stored in browser code or localStorage).'
+      : (gh.error || gh.message || (gh.connected ? 'Repository access verified.' : 'Server secret GITHUB_TOKEN not set.'));
+    const ghPermText = gh?.connected
+      ? `Permissions: pull=${gh.permissions?.pull ? 'yes' : 'no'}, push=${gh.permissions?.push ? 'yes' : 'no'}, main merge=locked, protected files=locked`
+      : 'Least privilege: fine-grained PAT for hxnx444/WEB-PLANNER only (Contents: Read & Write).';
     panelHtml = `
+      <div class="friday-self-subhead">GitHub repository (server secret only)</div>
+      <div class="friday-self-list">
+        <div class="friday-self-row">
+          <div class="friday-self-row-head">
+            <span class="friday-self-row-title">${escapeText(ghRepoName)}</span>
+            <span class="friday-self-state ${ghBadgeClass}">${escapeText(ghBadge)}</span>
+          </div>
+          <div class="friday-self-row-detail">${escapeText(ghDetail)}</div>
+          <div class="friday-self-row-detail">${escapeText(ghPermText)}</div>
+          <div class="friday-self-actions">
+            <button type="button" class="friday-self-mini-btn primary" data-self-action="check-github" ${githubStatusBusy ? 'disabled' : ''}>${githubStatusBusy ? 'Checking…' : 'Check connection'}</button>
+          </div>
+        </div>
+      </div>
+      ${githubRepairHistory.length ? `
+        <div class="friday-self-subhead">Isolated repair branches (${githubRepairHistory.length})</div>
+        <div class="friday-self-list">
+          ${githubRepairHistory.slice(0, 6).map(r => `
+            <div class="friday-self-row">
+              <div class="friday-self-row-head">
+                <span class="friday-self-row-title">${escapeText(r.branchName || r.repairId)}</span>
+                <span class="friday-self-state">${escapeText(r.mergeStatus || r.approvalStatus || 'unmerged')}</span>
+              </div>
+              <div class="friday-self-row-detail">${escapeText(r.summary || '')}${Array.isArray(r.filesAffected) && r.filesAffected.length ? ` · ${escapeText(r.filesAffected.join(', '))}` : ''}</div>
+              ${r.rollbackAvailable && r.mergeStatus !== 'rolled_back'
+                ? `<div class="friday-self-actions"><button type="button" class="friday-self-mini-btn" data-self-action="rollback-repair" data-repair-id="${escapeText(r.repairId)}">Rollback branch</button></div>`
+                : ''}
+            </div>
+          `).join('')}
+        </div>
+      ` : ''}
       <div class="friday-self-subhead">Improvement backlog (${backlog.length}) · Approval required</div>
       <div class="friday-self-list">
         ${backlog.length
@@ -3684,6 +3874,12 @@ function bindFridaySelfSheetEvents(target) {
       const pid = actBtn.getAttribute('data-patch-id');
       savePatchDrafts(readPatchDrafts().filter(p => p && p.id !== pid));
       renderFridayMind();
+    } else if (action === 'check-github') {
+      await checkServerGithubConnection();
+    } else if (action === 'rollback-repair') {
+      actBtn.disabled = true;
+      actBtn.textContent = 'Rolling back…';
+      await rollbackServerRepairBranch(actBtn.getAttribute('data-repair-id'));
     }
   });
   target.addEventListener('submit', async (ev) => {
@@ -3752,6 +3948,8 @@ function renderFridayMind() {
     </div>
     <div class="friday-mind-footer">
       <span class="friday-mind-live-indicator"><span class="friday-pulse-dot"></span> ${timerLine}</span>
+      ${live.challenge75?.active ? `<div class="taskmeta" style="margin-top:4px">${escapeText(live.challenge75.modeName)} · Day <strong>${live.challenge75.currentDay}/75</strong> · ${live.challenge75.todayDone}/${live.challenge75.todayTotal} done today${live.challenge75.incompleteRules?.length ? ` · Left: ${escapeText(live.challenge75.incompleteRules.slice(0, 2).join(', '))}` : ' · All checked!'}</div>` : ''}
+      ${live.lastUnlockedReward ? `<div class="taskmeta" style="margin-top:4px">New keepsake: <strong>${escapeText(live.lastUnlockedReward.title)}</strong> (${live.lastUnlockedReward.minutesAgo < 1 ? 'just now' : `${live.lastUnlockedReward.minutesAgo}m ago`})${live.focusRewards?.nextTitle ? ` · Next: ${escapeText(live.focusRewards.nextTitle)}` : ''}</div>` : ''}
       ${intentionToday ? `<div class="taskmeta" style="margin-top:4px">Daily intention: "${escapeText(intentionToday.slice(0, 50))}"</div>` : ''}
     </div>
     ${selfSheetHtml}
@@ -5492,11 +5690,21 @@ async function openCallMode() {
   updateCallCaptions('user', '');
   const callLiveCtx = captureLiveAwareness();
   const callHr = new Date().getHours();
+  const freshReward = callLiveCtx.lastUnlockedReward && callLiveCtx.lastUnlockedReward.minutesAgo <= 120
+    ? callLiveCtx.lastUnlockedReward
+    : null;
+  const activeC75 = callLiveCtx.challenge75?.active ? callLiveCtx.challenge75 : null;
   const callOpenLine = callLiveCtx.focusTimer
     ? `Live on comms—looks like you've got ${callLiveCtx.focusTimer.remaining} left on your focus timer. Talk to me.`
-    : (callHr >= 0 && callHr <= 4
-      ? "Still awake past midnight? Alright, comms are live—keep it sharp with me."
-      : "Hey darling, comms are live — talk to me.");
+    : freshReward
+      ? `Live on comms — and well done on unlocking the ${freshReward.title} keepsake.${callLiveCtx.focusRewards?.nextTitle ? ` Next charm up is ${callLiveCtx.focusRewards.nextTitle}.` : ''} Talk to me.`
+      : activeC75
+        ? (activeC75.todayDone >= activeC75.todayTotal
+          ? `Live on comms — you swept ${activeC75.modeName} Day ${activeC75.currentDay} today. Talk to me.`
+          : `Live on comms — Day ${activeC75.currentDay} of ${activeC75.modeName} is sitting at ${activeC75.todayDone}/${activeC75.todayTotal}. Talk to me.`)
+        : (callHr >= 0 && callHr <= 4
+          ? "Still awake past midnight? Alright, comms are live—keep it sharp with me."
+          : "Hey darling, comms are live — talk to me.");
   updateCallCaptions('assistant', callOpenLine);
   syncCallMuteUI();
   $f('fridayCallOrb')?.focus?.();
@@ -7483,6 +7691,7 @@ window.DIARY75Friday = {
   getMemoryMeta: () => readMemoryMeta(),
   setMemoryMeta: meta => saveMemoryMeta(meta),
   getThreads: () => readThreads(),
+  getActiveThreadId: () => getActiveThreadId(),
   setThreads: (list, silent = true) => { const s = saveThreads(list, silent); renderThreadsBar(); restoreHistory(); return s; },
   getDeletedThreads: () => readDeletedThreads(),
   setDeletedThreads: map => saveDeletedThreads(map),
@@ -8813,7 +9022,20 @@ $f('fridayForm')?.addEventListener('submit', async e => {
         threadSummary: (() => {
           const baseSum = getActiveThreadSummary();
           const olderInThread = history.length > MAX_PROMPT_HISTORY ? history.slice(0, history.length - MAX_PROMPT_HISTORY) : [];
-          return olderInThread.length ? buildRollingThreadSummary(baseSum, olderInThread) : baseSum;
+          let out = olderInThread.length ? buildRollingThreadSummary(baseSum, olderInThread) : baseSum;
+          const liveNow = captureLiveAwareness();
+          const lr = liveNow.lastUnlockedReward;
+          if (lr?.title) {
+            const note = `Inner radar: recently unlocked focus keepsake "${lr.title}" (${lr.milestone} session${lr.milestone === 1 ? '' : 's'}).`;
+            out = out ? `${out} ${note}`.slice(0, 900) : note;
+          }
+          const c75 = liveNow.challenge75;
+          if (c75?.active) {
+            const left = Array.isArray(c75.incompleteRules) && c75.incompleteRules.length ? `; remaining: ${c75.incompleteRules.slice(0, 3).join(', ')}` : '; all done today';
+            const cNote = `75 Challenge (active): ${c75.modeName} Day ${c75.currentDay}/75 (${c75.todayDone}/${c75.todayTotal} done${left}).`;
+            out = out ? `${out} ${cNote}`.slice(0, 900) : cNote;
+          }
+          return out;
         })(),
         today: tKey
       };
@@ -9760,8 +9982,41 @@ window.addEventListener('diary75:data-changed', renderProactiveNudge);
 window.addEventListener('diary75:auth-changed', renderProactiveNudge);
 window.addEventListener('diary75:focus-reward-unlocked', (e) => {
   const reward = e?.detail?.reward;
+  const progress = e?.detail?.progress;
   if (!reward?.title) return;
+  const nextLine = progress?.next
+    ? ` Only ${progress.next.remaining} more session${progress.next.remaining === 1 ? '' : 's'} until ${progress.next.title}.`
+    : ' You have collected all 8 keepsakes.';
+  const announceMsg = `Unlocked a new keepsake: **${reward.title}** (${reward.milestone} focus session${reward.milestone === 1 ? '' : 's'}).${nextLine}`;
+  const spokenMsg = `Well done — you just unlocked the ${reward.title} keepsake.${nextLine}`;
   if (typeof pushLiveEvent === 'function') pushLiveEvent(`Unlocked focus keepsake: ${reward.title}`);
+  if (isSignedIn()) {
+    const mind = readConsciousMind();
+    mind.lastRewardUnlocked = {
+      id: reward.id,
+      title: reward.title,
+      milestone: reward.milestone,
+      note: reward.note || '',
+      unlockedAt: Date.now()
+    };
+    mind.noticedPatterns = [
+      `Earned ${reward.title} keepsake (${progress?.totalSessions || reward.milestone} focus sessions)`,
+      ...(mind.noticedPatterns || []).filter(p => !p.includes(reward.title))
+    ].slice(0, 5);
+    saveConsciousMind(mind, false);
+    const t = nowTime();
+    bubble('FRIDAY', announceMsg, t);
+    const hist = readHistory();
+    hist.push({ role: 'assistant', text: announceMsg, time: t });
+    saveHistory(hist);
+  }
+  if (callModeActive) {
+    updateCallCaptions('assistant', spokenMsg);
+    recordCallTurn('assistant', spokenMsg);
+  }
+  if (callModeActive || talkLoopActive || isSpeakEnabled()) {
+    speakFridayReply(spokenMsg, callModeActive || talkLoopActive);
+  }
   if (typeof renderFridayContext === 'function') renderFridayContext();
 });
 setInterval(() => {

@@ -180,7 +180,7 @@ test("Reliability 5: Cloudflare Worker handles health, status, owner lock, SSE s
   globalThis.fetch = async (url, opts) => {
     const u = String(url);
     if (u.includes("identitytoolkit.googleapis.com")) {
-      return new Response(JSON.stringify({ users: [{ localId: "uid_test_1", email: "owner@example.com" }] }), { status: 200 });
+      return new Response(JSON.stringify({ users: [{ localId: "uid_test_1", email: "owner@example.com", emailVerified: true }] }), { status: 200 });
     }
     if (u.includes(":streamGenerateContent")) {
       lastGeminiBody = JSON.parse(opts.body);
