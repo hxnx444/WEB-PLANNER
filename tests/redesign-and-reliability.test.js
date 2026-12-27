@@ -84,7 +84,7 @@ test("mobile drawer exposes Workouts, Resources and Settings on small screens", 
 
 test("upcoming deadlines on Home exclude completed assessments and service worker cache is bumped", () => {
   assert.match(html, /data\.assessments\.filter\(a=>!a\.done\)/);
-  assert.match(sw, /diary75-shell-v61/);
+  assert.match(sw, /diary75-shell-v62/);
   assert.match(sw, /request\.mode === "navigate"/);
   assert.ok(sw.includes("./assets/pink-porsche.jpg"), "Service worker missing pink-porsche.jpg");
   for (const asset of ["./stationery.css", "./weekly-planner.js", "./firebase-client.js", "./friday-persona.js", "./friday-memory.js", "./friday-self-model.js", "./friday-storage.js", "./friday-toolkit.js", "./friday-client.js"]) {
@@ -1518,4 +1518,64 @@ test("Pass 39: Worker supports image/file attachments up to 12MB with inlineData
   assert.match(friday, /b64\.length > 1_100_000/);
   assert.match(friday, /totalAttB64 > 10_500_000/);
 });
+
+test("Pass 40: Redesigned Focus Sanctuary, collectible SVG keepsakes, accurate focus/break counting, and FRIDAY awareness", () => {
+  const core = require("../planner-core.js");
+  const friday = fs.readFileSync(path.join(root, "friday-client.js"), "utf8");
+  const persona = require("../friday-persona.js");
+  const wrk = fs.readFileSync(path.join(root, "worker/index.js"), "utf8");
+
+  // 1. Single-source-of-truth keepsake catalog & progress math
+  assert.equal(core.FOCUS_REWARDS.length, 8);
+  for (let i = 1; i < core.FOCUS_REWARDS.length; i++) {
+    assert.ok(core.FOCUS_REWARDS[i].milestone > core.FOCUS_REWARDS[i - 1].milestone);
+  }
+
+  const p0 = core.computeFocusProgress({}, "2026-12-27");
+  assert.equal(p0.todaySessions, 0);
+  assert.equal(p0.totalSessions, 0);
+  assert.equal(p0.streakDays, 0);
+  assert.equal(p0.unlockedCount, 0);
+  assert.equal(p0.next.id, "rosebud");
+  assert.equal(p0.next.remaining, 1);
+
+  const pMid = core.computeFocusProgress({ "2026-12-25": 2, "2026-12-26": 3, "2026-12-27": 1 }, "2026-12-27");
+  assert.equal(pMid.todaySessions, 1);
+  assert.equal(pMid.totalSessions, 6);
+  assert.equal(pMid.totalMinutes, 150);
+  assert.equal(pMid.streakDays, 3);
+  assert.equal(pMid.unlockedCount, 3); // rosebud (1), teacup (3), waxseal (5)
+  assert.equal(pMid.next.id, "bookmark");
+  assert.equal(pMid.next.remaining, 4);
+
+  const pYest = core.computeFocusProgress({ "2026-12-26": 2 }, "2026-12-27");
+  assert.equal(pYest.streakDays, 1);
+
+  const pAll = core.computeFocusProgress({ "2026-12-27": 62 }, "2026-12-27");
+  assert.equal(pAll.unlockedCount, 8);
+  assert.equal(pAll.next, null);
+
+  // 2. Upgraded Focus Sanctuary UI & focus-vs-break tracking
+  assert.match(html, /id="focusRingProgress"/);
+  assert.match(html, /id="focusTabKeepsakes"/);
+  assert.match(html, /id="focusKeepsakeGrid"/);
+  assert.match(html, /id="focusExtendBtn"/);
+  assert.match(html, /id="focusUnlockBanner"/);
+  assert.match(html, /function keepsakeSvg\(/);
+  assert.match(html, /focusKind==='focus'&&focusTotalSec>=10\*60/);
+  assert.match(html, /diary75:focus-reward-unlocked/);
+  assert.match(css, /\.focus-ring-progress/);
+  assert.match(css, /\.keepsake-card\.is-pinned/);
+  assert.match(css, /html\[data-theme="midnight"\] \.focus-ring-progress/);
+
+  // 3. FRIDAY awareness across client context, analytics, persona, and Worker prompt
+  assert.match(friday, /focusUnlockedRewards/);
+  assert.match(friday, /focusNextReward/);
+  assert.match(friday, /focusFeaturedReward/);
+  assert.match(friday, /focusStreakDays/);
+  assert.match(friday, /diary75:focus-reward-unlocked/);
+  assert.match(persona.FRIDAY_PERSONA_CORE, /focusUnlockedRewards/);
+  assert.match(wrk, /FOCUS KEEPSAKES AWARENESS/);
+});
+
 

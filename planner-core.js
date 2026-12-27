@@ -453,12 +453,67 @@
     return { threads, deletedThreads: mergedDel };
   }
 
+  const FOCUS_REWARDS = Object.freeze([
+    Object.freeze({ id: 'rosebud', title: 'Pressed Rosebud', milestone: 1, note: 'First quiet sprint completed.' }),
+    Object.freeze({ id: 'teacup', title: 'Porcelain Teacup', milestone: 3, note: 'Steeping steady study momentum.' }),
+    Object.freeze({ id: 'waxseal', title: 'Wax Letter Seal', milestone: 5, note: 'Five sessions sealed with focus.' }),
+    Object.freeze({ id: 'bookmark', title: 'Brass Bookmark', milestone: 10, note: 'Ten deep chapters saved.' }),
+    Object.freeze({ id: 'ribbon', title: 'Velvet Ribbon', milestone: 15, note: 'Consistent evening cadence.' }),
+    Object.freeze({ id: 'hourglass', title: 'Gilded Hourglass', milestone: 25, note: 'Keeper of quiet hours.' }),
+    Object.freeze({ id: 'crescent', title: 'Midnight Crescent', milestone: 40, note: 'Calm discipline after dusk.' }),
+    Object.freeze({ id: 'porschekey', title: 'Pink Porsche Key', milestone: 60, note: 'Signature DIARY75 keepsake.' }),
+  ]);
+
+  function computeFocusProgress(focusMap, todayStr = localDateString()) {
+    const map = focusMap && typeof focusMap === 'object' ? focusMap : {};
+    let totalSessions = 0;
+    const activeDates = new Set();
+    for (const [k, rawVal] of Object.entries(map)) {
+      if (!parseLocalDate(k)) continue;
+      const n = Math.max(0, Math.floor(Number(rawVal) || 0));
+      if (n > 0) {
+        totalSessions += n;
+        activeDates.add(k);
+      }
+    }
+    const todayKey = parseLocalDate(todayStr) ? todayStr : localDateString();
+    const todaySessions = Math.max(0, Math.floor(Number(map[todayKey]) || 0));
+    let streakDays = 0;
+    let cursor = activeDates.has(todayKey) ? todayKey : addLocalDays(todayKey, -1);
+    while (activeDates.has(cursor) && streakDays < 3660) {
+      streakDays += 1;
+      cursor = addLocalDays(cursor, -1);
+    }
+    const unlocked = FOCUS_REWARDS.filter(r => totalSessions >= r.milestone);
+    const next = FOCUS_REWARDS.find(r => totalSessions < r.milestone) || null;
+    const prevMilestone = unlocked.length ? unlocked[unlocked.length - 1].milestone : 0;
+    const nextProgressPct = next
+      ? Math.max(0, Math.min(100, Math.round(((totalSessions - prevMilestone) / Math.max(1, next.milestone - prevMilestone)) * 100)))
+      : 100;
+    return {
+      todaySessions,
+      totalSessions,
+      totalMinutes: totalSessions * 25,
+      streakDays,
+      unlockedCount: unlocked.length,
+      totalRewards: FOCUS_REWARDS.length,
+      unlocked: unlocked.map(r => ({ id: r.id, title: r.title, milestone: r.milestone, note: r.note })),
+      next: next ? { id: next.id, title: next.title, milestone: next.milestone, remaining: next.milestone - totalSessions, progressPct: nextProgressPct } : null,
+      allRewards: FOCUS_REWARDS.map(r => ({
+        ...r,
+        unlocked: totalSessions >= r.milestone,
+        remaining: Math.max(0, r.milestone - totalSessions),
+      })),
+    };
+  }
+
   const api = {
     COLLECTIONS, MAX_BACKUP_BYTES, blankData, localDateString, parseLocalDate,
     addLocalDays, startOfLocalWeek, cloneJson, validateBackup, parseBackupText,
     mergeByUpdatedAt, resolveCollectionSync, safeExternalUrl,
     DEFAULT_WORKER_ORIGIN, resolveApiOrigin, normalizeApiOrigin, isStaticPagesHost, isBackendOriginMissing, fridayApiUrl, fridayWsUrl,
-    normalizeFridayMessage, mergeFridayMessages, mergeFridayThreads
+    normalizeFridayMessage, mergeFridayMessages, mergeFridayThreads,
+    FOCUS_REWARDS, computeFocusProgress
   };
 
   root.DIARY75Core = api;

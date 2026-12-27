@@ -978,9 +978,16 @@ function captureLiveAwareness() {
     const age = mins < 1 ? 'just now' : mins < 60 ? `${mins}m ago` : `${Math.round(mins / 60)}h ago`;
     return `${ev.label} (${age})`;
   });
+  const focusProg = (() => {
+    try {
+      const fStats = JSON.parse(localStorage.getItem('diary75_focus') || '{}');
+      return window.DIARY75Core?.computeFocusProgress ? window.DIARY75Core.computeFocusProgress(fStats, localToday()) : null;
+    } catch { return null; }
+  })();
   return {
     activePage: activePage === 'friday' && lastNonFridayPage ? `friday (came from ${lastNonFridayPage})` : activePage,
     focusTimer: focusActive ? { remaining: focusLabel, target: focusLinked.replace(/^Focusing on:\s*/i, '').slice(0, 60) } : null,
+    focusRewards: focusProg ? { unlockedCount: focusProg.unlockedCount, totalRewards: focusProg.totalRewards, streakDays: focusProg.streakDays, nextTitle: focusProg.next?.title || null } : null,
     workoutTimer: workoutActive ? { remaining: workoutDisplay } : null,
     hoursSinceLastChat,
     recentEvents
@@ -1371,6 +1378,9 @@ function computeFridayAnalytics() {
   const topMood = Object.entries(moodCounts).sort((a, b) => b[1] - a[1])[0]?.[0] || null;
   const stalledGoals = (data.goals || []).filter(g => g.status !== 'Done' && g.status !== 'Paused' && Number(g.progress || 0) < 25).length;
 
+  const focusProgress = window.DIARY75Core?.computeFocusProgress
+    ? window.DIARY75Core.computeFocusProgress(focus, today)
+    : null;
   return {
     completion7d,
     completion30d,
@@ -1381,6 +1391,10 @@ function computeFridayAnalytics() {
     busiestDay: busiestDay ? { date: busiestDay, items: busiestCount } : null,
     focusSessions7d,
     focusMinutes7d: focusSessions7d * 25,
+    focusSessionsTotal: focusProgress?.totalSessions ?? focusSessions7d,
+    focusStreakDays: focusProgress?.streakDays ?? 0,
+    focusRewardsUnlocked: focusProgress ? focusProgress.unlocked.map(r => r.title) : [],
+    focusNextReward: focusProgress?.next ? { title: focusProgress.next.title, remaining: focusProgress.next.remaining } : null,
     workouts7d,
     habitsDoneToday,
     habitsTotal,
@@ -8270,6 +8284,19 @@ function buildCompactPlanner(data, tKey, snapshotMode = false) {
       habitsDoneToday: habits.filter(h => h?.days?.[tKey]).length,
       todayIntention: intentions[tKey] || null,
       focusSessionsToday: Number(focusStats[tKey]) || 0,
+      ...(window.DIARY75Core?.computeFocusProgress ? (() => {
+        const fp = window.DIARY75Core.computeFocusProgress(focusStats, tKey);
+        const featId = (() => { try { return localStorage.getItem('diary75_focus_featured') || ''; } catch { return ''; } })();
+        const feat = fp.unlocked.find(r => r.id === featId) || fp.unlocked[fp.unlocked.length - 1] || null;
+        return {
+          focusSessionsTotal: fp.totalSessions,
+          focusMinutesTotal: fp.totalMinutes,
+          focusStreakDays: fp.streakDays,
+          focusUnlockedRewards: fp.unlocked.map(r => `${r.title} (${r.milestone})`),
+          focusNextReward: fp.next ? { title: fp.next.title, milestone: fp.next.milestone, remaining: fp.next.remaining } : null,
+          focusFeaturedReward: feat ? feat.title : null,
+        };
+      })() : {}),
       faith: enrichedFaith,
       alarms: activeAlarms
     };
@@ -8325,6 +8352,19 @@ function buildCompactPlanner(data, tKey, snapshotMode = false) {
     habits: habits.slice(0, 15).map(h => ({ id: h.id, title: h.title, doneToday: Boolean(h.days?.[tKey]) })),
     todayIntention: intentions[tKey] || null,
     focusSessionsToday: Number(focusStats[tKey]) || 0,
+    ...(window.DIARY75Core?.computeFocusProgress ? (() => {
+      const fp = window.DIARY75Core.computeFocusProgress(focusStats, tKey);
+      const featId = (() => { try { return localStorage.getItem('diary75_focus_featured') || ''; } catch { return ''; } })();
+      const feat = fp.unlocked.find(r => r.id === featId) || fp.unlocked[fp.unlocked.length - 1] || null;
+      return {
+        focusSessionsTotal: fp.totalSessions,
+        focusMinutesTotal: fp.totalMinutes,
+        focusStreakDays: fp.streakDays,
+        focusUnlockedRewards: fp.unlocked.map(r => `${r.title} (${r.milestone})`),
+        focusNextReward: fp.next ? { title: fp.next.title, milestone: fp.next.milestone, remaining: fp.next.remaining } : null,
+        focusFeaturedReward: feat ? feat.title : null,
+      };
+    })() : {}),
     timetable: (extras.timetable || []).slice(0, 20).map(c => ({ day: c.day, time: c.time, subject: c.subject, notes: String(c.notes || '').slice(0, 40) })),
     studyDecks: (extras.studyDecks || []).slice(0, 8).map(d => ({
       title: String(d.title || '').slice(0, 48),
@@ -9718,6 +9758,12 @@ if (window.DIARY75Friday) {
 renderProactiveNudge();
 window.addEventListener('diary75:data-changed', renderProactiveNudge);
 window.addEventListener('diary75:auth-changed', renderProactiveNudge);
+window.addEventListener('diary75:focus-reward-unlocked', (e) => {
+  const reward = e?.detail?.reward;
+  if (!reward?.title) return;
+  if (typeof pushLiveEvent === 'function') pushLiveEvent(`Unlocked focus keepsake: ${reward.title}`);
+  if (typeof renderFridayContext === 'function') renderFridayContext();
+});
 setInterval(() => {
   renderProactiveNudge();
   checkProactivePrayerToast();
