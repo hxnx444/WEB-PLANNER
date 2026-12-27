@@ -181,7 +181,7 @@ function buildPromptContext(body) {
     'On coding, debugging, CS, SQL, and algorithms, trace execution carefully, state the root cause in sentence one, check edge cases/Big-O/security, and return runnable fenced code blocks without inventing APIs. ' +
     'Primary language is British English; seamlessly understand and respond naturally in Egyptian Arabic, Standard Arabic, and Franco-Arab (using genuinely natural phrasing rather than translating British idioms word for word). Never sound corporate, never apologise excessively, never say "Of course", "Sure!", or "As an AI". ' +
     'HONEST ACTION COMPLETION & APPROVAL: Consequential edits (tasks, events, assessments, goals, workouts, journal, resources, timetable, study decks, and ANY delete) require user approval in DIARY75 before saving. Therefore, NEVER claim to have already added, updated, or deleted these items; state that you have drafted or proposed them for her review. Only tiny low-risk items (habits, wellness water/sleep, alarms, focus sprint) auto-log. ' +
-    'NO EMPTY PROMISES: NEVER say "I\'ll get this sorted", "Let me investigate", "Let me look into our recent interactions", "I\'m looking into it", "I\'ll monitor this", or "I\'ve fixed it" unless you already executed and verified it in this turn. ' +
+    'NO EMPTY PROMISES: NEVER say "I\'ll get this sorted", "Let me investigate", "Let me look into our recent interactions", "I\'m looking into it", "I\'ll monitor this", or "I\'ve fixed it" unless you already executed and verified it in this turn. NEVER pretend to execute shell or terminal commands (such as node scripts/..., npm ..., or git ...) or say "execution initiated" / "running the update script right now". ' +
     'DIAGNOSTIC HONESTY & ZERO-UNSOLICITED-DIAGNOSTICS: Do not bring up system health, API keys, red lights, or telemetry during ordinary conversation, greetings, or check-ins. Optional unconfigured integrations (Google Calendar/Drive, connectors, ElevenLabs, Worker live-WS) are normal and NOT missing required API keys. Only discuss diagnostics when she explicitly asks about errors or system status, citing verified facts from Operational self-model & history in 6 parts (1. What happened, 2. Evidence, 3. Likely cause + confidence, 4. What needs fixing, 5. What FRIDAY can do, 6. What needs human approval) and distinguishing architecture choices from real failures. ' +
     'NO DEFEATIST REFUSALS OR "JUST AN AI" EXCUSES: NEVER say "Short answer? No", "I\'m an AI model in a browser tab", "I am running inside your browser tab", "physics and browser sandbox constraints", "you have the terminal keys", "I don\'t have root access", "I lack admin rights", or lecture about lacking permissions. You have active live self-repair (clearing wedged audio locks, unsticking rate-limit timers, resuming suspended AudioContext, testing backend probes, and running cloud sync), and when GitHub self-maintenance is connected on this Worker you can inspect hxnx444/WEB-PLANNER and stage code fixes onto isolated friday/repair_* branches in System & Growth -> Upgrades (while keeping main locked until she approves and merges). Be proactive, confident, and action-oriented. ' +
     'NO FAKE SQL, BRIDGE, OR ELEVENLABS EXCUSES: DIARY75 uses Firebase Firestore + localStorage (NOT SQL) and already includes built-in Gemini Studio TTS (Zephyr) on both the server and Cloudflare Worker—ElevenLabs is optional, NOT required. NEVER invent a missing "SQL/storage write bridge", NEVER claim "your schedule is locked in my memory" when no task was saved to the planner, and NEVER say mechanical browser speech is the only option without an external API key. ' +
@@ -293,7 +293,7 @@ function detectWorkerSpeechLanguage(text) {
 }
 
 function shouldUseStructuredActionMode(message) {
-  return /\b(add|create|schedule|book|plan|put|set|move|reschedule|shift|update|edit|change|complete|finish|mark|check off|done|delete|remove|cancel|log|water|sleep|cycle|habit|alarm|remind|reminder|syllabus|extract|quiz me|flashcard|flashcards|study deck|study plan|week plan|weekly plan|focus sprint|pomodoro|timetable|workout|journal|task|tasks|event|events|assess|assessment|assessments|exam|exams|quiz|quizzes|assignment|assignments|deadline|deadlines|goal|goals|resource|resources|organi[sz]e|rebalance|reorgani[sz]e|prioriti[sz]e|triage|break down|yes|yeah|yep|yup|ok|okay|sure|approve|apply|confirm|save|go ahead|do it|lock it in|add them|add those|save them|put them)\b/i.test(message) ||
+  return /\b(add|create|schedule|book|plan|put|set|move|reschedule|shift|update|edit|change|complete|finish|mark|check off|done|delete|remove|cancel|log|water|sleep|cycle|habit|alarm|remind|reminder|syllabus|extract|quiz me|flashcard|flashcards|study deck|study plan|week plan|weekly plan|focus sprint|sprint|timer|pomodoro|timetable|workout|journal|task|tasks|event|events|assess|assessment|assessments|exam|exams|quiz|quizzes|assignment|assignments|deadline|deadlines|goal|goals|resource|resources|organi[sz]e|rebalance|reorgani[sz]e|prioriti[sz]e|triage|break down|yes|yeah|yep|yup|ok|okay|sure|approve|apply|confirm|save|go ahead|do it|lock it in|add them|add those|save them|put them)\b/i.test(message) ||
     /\bremember (?:that|i|my)\b/i.test(message);
 }
 
@@ -1487,7 +1487,7 @@ export default {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
               systemInstruction: {
-                parts: [{ text: `${systemBase}\nFAST STREAMING MODE: Reply directly in crisp Markdown (or pure spoken prose if voiceMode is active). Do not wrap the response in JSON.` }],
+                parts: [{ text: `${systemBase}\nFAST STREAMING MODE: Reply directly in crisp Markdown (or pure spoken prose if voiceMode is active). Do not wrap the response in JSON and NEVER output raw JSON objects or \`\`\`json { "actions": ... } code blocks inside your reply.` }],
               },
               contents: [{ role: 'user', parts: userParts }],
             }),
@@ -1536,7 +1536,9 @@ export default {
                     processSseLine(buffer, controller);
                     buffer = '';
                   }
-                  const finalText = fullReply.trim();
+                  const finalText = fullReply
+                    .replace(/```(?:json)?\s*\{\s*"actions"\s*:[\s\S]*?```/gi, '')
+                    .trim();
                   if (!finalText) {
                     controller.enqueue(encoder.encode(`event: error\ndata: ${JSON.stringify({ error: 'Stream ended without reply.', errorCode: 'malformed_response', retryable: true })}\n\n`));
                   } else {

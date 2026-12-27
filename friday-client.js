@@ -2844,10 +2844,14 @@ function createStreamingBubbles(time = nowTime()) {
   let rafId = 0;
   let closed = false;
   const nearBottom = (el) => (el.scrollHeight - el.scrollTop - el.clientHeight) < 140;
+  const stripLeakedActionBlocks = (txt) => String(txt || '')
+    .replace(/```(?:json)?\s*\{\s*"actions"\s*:[\s\S]*?```/gi, '')
+    .replace(/```(?:json)?\s*\{\s*"actions"\s*:[\s\S]*$/i, '')
+    .trim();
   const flush = () => {
     rafId = 0;
     if (closed) return;
-    const html = renderFridayMarkdown(latestText);
+    const html = renderFridayMarkdown(stripLeakedActionBlocks(latestText));
     for (const p of pairs) {
       const stick = nearBottom(p.container);
       if (p.body) p.body.innerHTML = html;
@@ -2873,7 +2877,8 @@ function createStreamingBubbles(time = nowTime()) {
         } catch {}
         rafId = 0;
       }
-      const html = renderFridayMarkdown(finalText);
+      const cleanFinal = stripLeakedActionBlocks(finalText) || finalText;
+      const html = renderFridayMarkdown(cleanFinal);
       for (const p of pairs) {
         const stick = nearBottom(p.container);
         if (p.body) {
@@ -2881,7 +2886,7 @@ function createStreamingBubbles(time = nowTime()) {
           wireFridayCodeButtons(p.body);
         }
         p.el.querySelectorAll('.friday-msg-actions, .friday-sources').forEach(n => n.remove());
-        const actions = buildAssistantActionsEl(finalText);
+        const actions = buildAssistantActionsEl(cleanFinal);
         if (actions) p.el.append(actions);
         appendSearchSources(p.el, sources);
         if (stick) p.container.scrollTop = p.container.scrollHeight;
@@ -4248,6 +4253,35 @@ function hasDuplicate(data, collection, title, date) {
 async function handleLiveIntegrationQuery(message) {
   const lower = message.toLowerCase();
   const integ = window.DIARY75Integrations;
+
+  // Pasted terminal CLI commands (never pretend to execute shell commands inside chat)
+  if (/^\s*(?:node\s+scripts\/friday-patch-bridge\.mjs|npm\s+(?:run|test|install)|git\s+(?:push|commit|checkout|merge|pull))\b/i.test(message)) {
+    return {
+      reply: "I can't run terminal commands directly from chat (`node scripts/...` runs in your local project shell if applying a downloaded JSON patch locally). To have me stage code fixes directly on GitHub without using a terminal, open **Insights → System & Growth → Upgrades**, draft a patch, and click **Create repair branch** (which creates an isolated `friday/repair_*` branch while keeping `main` locked).",
+      actions: [],
+    };
+  }
+
+  // Real toggle for automatic spoken replies when asked in chat
+  const wantsAutoSpeakOff = /\b(turn\s+off|disable|stop|mute)\b[\s\S]{0,30}\b(auto[\s-]?speak|speaking\s+automatically|reading\s+replies|voice\s+replies|speak\s+mode)\b/i.test(lower);
+  const wantsAutoSpeakOn = !wantsAutoSpeakOff && (
+    /\b(speak|read)\b[\s\S]{0,30}\b(automatically|once\s+(?:u|you)\s+send|every\s+(?:reply|message)|replies\s+aloud|aloud)\b/i.test(lower) ||
+    /\b(turn\s+on|enable)\s+(?:auto[\s-]?speak|voice\s+replies|speak\s+mode)\b/i.test(lower)
+  );
+  if (wantsAutoSpeakOn || wantsAutoSpeakOff) {
+    if (!isSignedIn()) {
+      return { reply: 'Sign in first so I can save your automatic voice-reply preference.', actions: [] };
+    }
+    const enable = Boolean(wantsAutoSpeakOn);
+    saveVoicePrefs({ speakReplies: enable });
+    if (!enable) stopFridayVoice();
+    return {
+      reply: enable
+        ? "Done—automatic voice replies are now **ON**. I'll read my replies aloud right as they arrive (you can toggle **Speak** anytime under **••• → Voice**)."
+        : 'Automatic voice replies are now **OFF**.',
+      actions: [],
+    };
+  }
 
   // Google Calendar read / conflict check
   if (/\b(google\s+calendar|calendar\s+conflict|calendar\s+events|check\s+(?:my\s+)?calendar)\b/.test(lower)) {
@@ -9269,25 +9303,28 @@ $f('fridayForm')?.addEventListener('submit', async e => {
       }
     }
 
+    const cleanServerReply = String(result.reply || '')
+      .replace(/```(?:json)?\s*\{\s*"actions"\s*:[\s\S]*?```/gi, '')
+      .trim() || String(result.reply || '');
     const remembered = applyMemoryUpdates(result.memoryUpdates || []);
     applyMindUpdate(result.mindUpdate || null, true);
     const memNote = remembered.length ? `\n\n_Memory synced: ${remembered.join(' · ')}_` : '';
     const finalReply = (skippedInvalid
-      ? `${result.reply}\n\n(${skippedInvalid} malformed proposed action${skippedInvalid === 1 ? ' was' : 's'} skipped for safety.)`
-      : result.reply) + memNote + autoLogNote;
+      ? `${cleanServerReply}\n\n(${skippedInvalid} malformed proposed action${skippedInvalid === 1 ? ' was' : 's'} skipped for safety.)`
+      : cleanServerReply) + memNote + autoLogNote;
     if (liveStreamBubbles) {
       liveStreamBubbles.finalize(finalReply);
     } else {
       bubble('FRIDAY', finalReply, replyTime);
     }
     if (callModeActive) {
-      updateCallCaptions('assistant', result.reply);
-      recordCallTurn('assistant', result.reply);
+      updateCallCaptions('assistant', cleanServerReply);
+      recordCallTurn('assistant', cleanServerReply);
     }
-    lastStreamedFinalText = result.reply;
-    const handledBySentenceStream = sentenceTts ? sentenceTts.finish(result.reply) : false;
+    lastStreamedFinalText = cleanServerReply;
+    const handledBySentenceStream = sentenceTts ? sentenceTts.finish(cleanServerReply) : false;
     if (!handledBySentenceStream) {
-      speakFridayReply(result.reply, isVoiceTurn);
+      speakFridayReply(cleanServerReply, isVoiceTurn);
     }
     renderFollowUps(result.followUps || []);
     history.push({ role: 'assistant', text: finalReply, time: replyTime });

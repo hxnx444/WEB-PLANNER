@@ -606,3 +606,67 @@ test('Worker /repairs/rollback deletes friday/repair_* branches, handles missing
   const errText = await errRb.text();
   assert.doesNotMatch(errText, new RegExp(FAKE_GITHUB_TOKEN));
 });
+
+test('Worker self-patch drafting reads GitHub file context, prevents leaked action JSON or fake CLI claims, and client wires Create repair branch', async () => {
+  resetMocks();
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+  const workerSrc = fs.readFileSync(path.join(process.cwd(), 'worker', 'index.js'), 'utf8');
+  const clientSrc = fs.readFileSync(path.join(process.cwd(), 'friday-client.js'), 'utf8');
+  const personaSrc = fs.readFileSync(path.join(process.cwd(), 'friday-persona.js'), 'utf8');
+
+  assert.match(workerSrc, /Create repair branch|repair_\*|friday\/repair_\*/);
+  assert.match(workerSrc, /NEVER pretend to execute shell or terminal commands/);
+  assert.match(personaSrc, /isolated `friday\/repair_\*` GitHub branches/);
+
+  assert.match(clientSrc, /async function pushPatchToRepairBranch\(patchId\)/);
+  assert.match(clientSrc, /data-self-action="push-repair-branch"/);
+  assert.match(clientSrc, /saveVoicePrefs\(\{ speakReplies: enable \}\)/);
+  assert.match(clientSrc, /stripLeakedActionBlocks/);
+
+  // Self-patch draft should fetch target file from GitHub when GITHUB_TOKEN is configured
+  const origFetch = globalThis.fetch;
+  let sawGithubRead = false;
+  let sawGeminiExcerpt = false;
+  globalThis.fetch = async (url, init = {}) => {
+    const s = String(url);
+    if (s.includes('/contents/friday-client.js')) {
+      sawGithubRead = true;
+      return new Response(JSON.stringify({
+        type: 'file',
+        content: Buffer.from('function demoCheck() { return true; }', 'utf8').toString('base64'),
+      }), { status: 200 });
+    }
+    if (s.includes(':generateContent')) {
+      const bodyStr = String(init.body || '');
+      if (bodyStr.includes('function demoCheck() { return true; }')) sawGeminiExcerpt = true;
+      return new Response(JSON.stringify({
+        candidates: [{
+          content: {
+            parts: [{
+              text: JSON.stringify({
+                summary: 'Fix demoCheck',
+                rootCause: 'Sample issue',
+                edits: [{ file: 'friday-client.js', rationale: 'Sample', search: 'return true;', replace: 'return false;' }],
+              }),
+            }],
+          },
+        }],
+      }), { status: 200 });
+    }
+    return origFetch(url, init);
+  };
+  try {
+    const draftRes = await callWorker('/api/friday/self-patch/draft', {
+      method: 'POST',
+      token: makeFakeJwt({ sub: 'uid-draft-1' }),
+      body: { title: 'Fix demoCheck', symptom: 'demoCheck issue', file: 'friday-client.js' },
+    });
+    assert.equal(draftRes.status, 200);
+    assert.equal(sawGithubRead, true);
+    assert.equal(sawGeminiExcerpt, true);
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
