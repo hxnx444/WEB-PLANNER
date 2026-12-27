@@ -3477,6 +3477,53 @@ async function rollbackServerRepairBranch(repairId) {
   }
 }
 
+async function pushPatchToRepairBranch(patchId) {
+  const patch = readPatchDrafts().find(p => p && p.id === patchId);
+  if (!patch || !Array.isArray(patch.edits) || patch.edits.length === 0) {
+    lastSelfNotice = 'This patch draft has no edits to push to a repair branch.';
+    renderFridayMind();
+    return null;
+  }
+  if (!isSignedIn() || navigator.onLine === false || !window.DIARY75?.getIdToken || isBackendOriginMissing()) {
+    lastSelfNotice = 'Sign in and go online to create an isolated GitHub repair branch.';
+    renderFridayMind();
+    return null;
+  }
+  const doPost = async (refresh) => {
+    const token = await window.DIARY75.getIdToken(refresh);
+    return fetchJsonWithTimeout(apiUrl('/api/friday/github/repair-branch'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({
+        summary: patch.summary,
+        rootCause: patch.rootCause,
+        reportedProblem: patch.summary,
+        edits: patch.edits,
+      }),
+    }, 18000);
+  };
+  try {
+    let res;
+    try { res = await doPost(false); }
+    catch (err) {
+      if (Number(err?.status) === 401) res = await doPost(true);
+      else throw err;
+    }
+    if (res?.repair) {
+      const updated = readPatchDrafts().map(p => (p && p.id === patchId ? { ...p, pushedBranch: res.repair.branchName } : p));
+      savePatchDrafts(updated);
+      githubRepairHistory = [res.repair, ...githubRepairHistory.filter(r => r && r.repairId !== res.repair.repairId)];
+      lastSelfNotice = `Created isolated branch ${res.repair.branchName} on ${res.repair.repo || 'hxnx444/WEB-PLANNER'}. Main branch untouched.`;
+      renderFridayMind();
+    }
+    return res;
+  } catch (err) {
+    lastSelfNotice = err?.message || 'Could not create isolated repair branch.';
+    renderFridayMind();
+    return null;
+  }
+}
+
 async function runFridaySelfRepair({ silent = false, scope = 'all' } = {}) {
   const repaired = [];
   const verified = [];
@@ -3766,15 +3813,17 @@ function renderSelfSheetMarkup(evalRes) {
                 <span class="friday-self-state">${escapeText(`${(p.edits || []).length} edit${(p.edits || []).length === 1 ? '' : 's'}`)}</span>
               </div>
               <div class="friday-self-row-detail">${escapeText(p.rootCause || '')}</div>
+              ${p.pushedBranch ? `<div class="friday-self-row-detail">Isolated branch: ${escapeText(p.pushedBranch)} (main untouched)</div>` : ''}
               ${(p.edits || []).slice(0, 2).map(ed => `<pre class="friday-self-patch">${escapeText(ed.file)}: ${escapeText(ed.rationale || '')}</pre>`).join('')}
               <div class="friday-self-actions">
-                <button type="button" class="friday-self-mini-btn primary" data-self-action="download-patch" data-patch-id="${escapeText(p.id)}">Download JSON</button>
+                <button type="button" class="friday-self-mini-btn primary" data-self-action="push-repair-branch" data-patch-id="${escapeText(p.id)}" ${isSignedIn() && (p.edits || []).length ? '' : 'disabled'}>${p.pushedBranch ? 'Push new branch' : 'Create repair branch'}</button>
+                <button type="button" class="friday-self-mini-btn" data-self-action="download-patch" data-patch-id="${escapeText(p.id)}">Download JSON</button>
                 <button type="button" class="friday-self-mini-btn" data-self-action="copy-bridge" data-patch-id="${escapeText(p.id)}">Copy CLI cmd</button>
                 <button type="button" class="friday-self-mini-btn" data-self-action="dismiss-patch" data-patch-id="${escapeText(p.id)}">Dismiss</button>
               </div>
             </div>
           `).join('')
-          : '<div class="friday-self-row"><div class="friday-self-row-detail">No drafted code patches yet. Draft one above and apply locally with <code>node scripts/friday-patch-bridge.mjs apply &lt;file&gt;.json</code>.</div></div>'}
+          : '<div class="friday-self-row"><div class="friday-self-row-detail">No drafted code patches yet. Draft one above, then click Create repair branch to stage it on an isolated <code>friday/repair_*</code> branch.</div></div>'}
       </div>
       <div class="friday-self-subhead">Development history (${devHistory.length})</div>
       <div class="friday-self-list">
@@ -3876,6 +3925,10 @@ function bindFridaySelfSheetEvents(target) {
       renderFridayMind();
     } else if (action === 'check-github') {
       await checkServerGithubConnection();
+    } else if (action === 'push-repair-branch') {
+      actBtn.disabled = true;
+      actBtn.textContent = 'Pushing…';
+      await pushPatchToRepairBranch(actBtn.getAttribute('data-patch-id'));
     } else if (action === 'rollback-repair') {
       actBtn.disabled = true;
       actBtn.textContent = 'Rolling back…';

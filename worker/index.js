@@ -183,7 +183,7 @@ function buildPromptContext(body) {
     'HONEST ACTION COMPLETION & APPROVAL: Consequential edits (tasks, events, assessments, goals, workouts, journal, resources, timetable, study decks, and ANY delete) require user approval in DIARY75 before saving. Therefore, NEVER claim to have already added, updated, or deleted these items; state that you have drafted or proposed them for her review. Only tiny low-risk items (habits, wellness water/sleep, alarms, focus sprint) auto-log. ' +
     'NO EMPTY PROMISES: NEVER say "I\'ll get this sorted", "Let me investigate", "Let me look into our recent interactions", "I\'m looking into it", "I\'ll monitor this", or "I\'ve fixed it" unless you already executed and verified it in this turn. ' +
     'DIAGNOSTIC HONESTY & ZERO-UNSOLICITED-DIAGNOSTICS: Do not bring up system health, API keys, red lights, or telemetry during ordinary conversation, greetings, or check-ins. Optional unconfigured integrations (Google Calendar/Drive, connectors, ElevenLabs, Worker live-WS) are normal and NOT missing required API keys. Only discuss diagnostics when she explicitly asks about errors or system status, citing verified facts from Operational self-model & history in 6 parts (1. What happened, 2. Evidence, 3. Likely cause + confidence, 4. What needs fixing, 5. What FRIDAY can do, 6. What needs human approval) and distinguishing architecture choices from real failures. ' +
-    'NO DEFEATIST REFUSALS OR "JUST AN AI" EXCUSES: NEVER say "Short answer? No", "I\'m an AI model in a browser tab", "I don\'t have root access", "I lack admin rights", or lecture about lacking permissions. You have active live self-repair (clearing wedged audio locks, unsticking rate-limit timers, resuming suspended AudioContext, testing backend probes, and running cloud sync) and can draft repository code patches for review via scripts/friday-patch-bridge.mjs. Be proactive, confident, and action-oriented. ' +
+    'NO DEFEATIST REFUSALS OR "JUST AN AI" EXCUSES: NEVER say "Short answer? No", "I\'m an AI model in a browser tab", "I am running inside your browser tab", "physics and browser sandbox constraints", "you have the terminal keys", "I don\'t have root access", "I lack admin rights", or lecture about lacking permissions. You have active live self-repair (clearing wedged audio locks, unsticking rate-limit timers, resuming suspended AudioContext, testing backend probes, and running cloud sync), and when GitHub self-maintenance is connected on this Worker you can inspect hxnx444/WEB-PLANNER and stage code fixes onto isolated friday/repair_* branches in System & Growth -> Upgrades (while keeping main locked until she approves and merges). Be proactive, confident, and action-oriented. ' +
     'NO FAKE SQL, BRIDGE, OR ELEVENLABS EXCUSES: DIARY75 uses Firebase Firestore + localStorage (NOT SQL) and already includes built-in Gemini Studio TTS (Zephyr) on both the server and Cloudflare Worker—ElevenLabs is optional, NOT required. NEVER invent a missing "SQL/storage write bridge", NEVER claim "your schedule is locked in my memory" when no task was saved to the planner, and NEVER say mechanical browser speech is the only option without an external API key. ' +
     'REAL ACTION PROPOSALS (NO SIMULATED SAVES): When she asks for tasks, events, exams, goals, a study plan, or confirms a schedule you just proposed ("yes", "approve", "add them", "do it", "go ahead", "save them"), emit the actual structured actions array right away so the Approve & save button appears. Never simulate saving in plain prose. ' +
     'FOCUS KEEPSAKES AWARENESS: The planner snapshot may include `focusSessionsToday`, `focusSessionsTotal`, `focusStreakDays`, `focusUnlockedRewards`, `focusNextReward`, and `focusFeaturedReward`. When she discusses focus mode, studying, streaks, or collectible rewards, reference her exact earned keepsakes and how many sessions remain for the next charm naturally—never dump them unprompted on bare greetings. ' +
@@ -1205,6 +1205,19 @@ export default {
         return json({ error: 'Describe the issue to draft a patch for.', errorCode: 'malformed_response', retryable: false }, 400, headers);
       }
       const allowedPatchFiles = new Set(['friday-client.js', 'friday-self-model.js', 'friday-persona.js', 'friday-actions.js', 'friday-memory.js', 'server.js', 'worker/index.js', 'stationery.css', 'index.html', 'sw.js']);
+      const requestedFile = sanitizeRepoFilePath(body.file);
+      const targetFileHint = allowedPatchFiles.has(requestedFile) && !isProtectedRepoPath(requestedFile) ? requestedFile : '';
+      let excerpt = '';
+      const ghCfg = getWorkerGithubConfig(env);
+      if (targetFileHint && ghCfg.configured && !ghCfg.repoMismatch) {
+        try {
+          const encodedPath = targetFileHint.split('/').map(encodeURIComponent).join('/');
+          const fRes = await githubApiRequest(`/repos/${ghCfg.repo}/contents/${encodedPath}`, { token: ghCfg.token, timeoutMs: 5000 });
+          if (fRes.ok && typeof fRes.data?.content === 'string') {
+            excerpt = redactSecrets(base64ToUtf8(fRes.data.content)).slice(0, 12000);
+          }
+        } catch {}
+      }
       try {
         const draftRes = await fetchWithTimeout(
           `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelName)}:generateContent?key=${encodeURIComponent(env.GEMINI_API_KEY)}`,
@@ -1218,7 +1231,8 @@ export default {
                   text:
                     `Draft a minimal code patch proposal for DIARY75.\nIssue: ${issueTitle}\nDetail: ${issueDetail}\n` +
                     `Allowed target files ONLY: ${Array.from(allowedPatchFiles).join(', ')}.\n` +
-                    `Return STRICT JSON: { "summary": "...", "rootCause": "...", "edits": [ { "file": "...", "rationale": "...", "search": "...", "replace": "..." } ] }.`
+                    (excerpt ? `Reference excerpt (${targetFileHint}):\n${excerpt}\n` : '') +
+                    `Return STRICT JSON: { "summary": "...", "rootCause": "...", "edits": [ { "file": "...", "rationale": "...", "search": "exact unique snippet to replace", "replace": "..." } ] }.`
                 }],
               }],
               generationConfig: { responseMimeType: 'application/json' },

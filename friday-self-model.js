@@ -50,7 +50,7 @@
     scientificNote:
       'I use functional self-monitoring (real status checks, event logs, and verified history). I do not have genuine consciousness, feelings, or access to hidden internal reasoning.',
     autonomyBoundary:
-      'I can run live self-repair checks (unsticking audio/voice state, clearing transient cooldowns, activating cached updates, and drafting inspectable code patches) autonomously. Applying source code edits, security rules, deployments, external connections, or deleting user data always requires explicit human approval.',
+      'I can run live self-repair checks (unsticking audio/voice state, clearing transient cooldowns, activating cached updates, drafting inspectable code patches, and pushing them to isolated friday/repair_* branches) autonomously. Modifying main, security rules, production deployments, external connections, or deleting user data always requires explicit human approval.',
   });
 
   // Persistent baseline development history (separate from temporary runtime operational state)
@@ -1258,7 +1258,7 @@
       '### Remaining items requiring your approval or browser access',
       ...(remainingIssues.length
         ? remainingIssues.map(item => `- ${item}`)
-        : ['- All active runtime subsystems report healthy. For repo code changes, open **System & Growth -> Upgrades** to **Draft Code Patch** and apply via `scripts/friday-patch-bridge.mjs`.']),
+        : ['- All active runtime subsystems report healthy. For repo code changes, open **System & Growth -> Upgrades** to **Draft** a patch and stage it on an isolated `friday/repair_*` GitHub branch (main stays locked until you merge).']),
     ];
     return lines.join('\n');
   }
