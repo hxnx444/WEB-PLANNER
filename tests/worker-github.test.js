@@ -670,3 +670,17 @@ test('Worker self-patch drafting reads GitHub file context, prevents leaked acti
   }
 });
 
+test('Client wires live GitHub inspection and repair context into FRIDAY chat and persona forbids connector excuses', async () => {
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+  const clientSrc = fs.readFileSync(path.join(process.cwd(), 'friday-client.js'), 'utf8');
+  const personaSrc = fs.readFileSync(path.join(process.cwd(), 'friday-persona.js'), 'utf8');
+
+  assert.match(clientSrc, /async function fetchWorkerGithubJson\(/);
+  assert.match(clientSrc, /function shouldAttachGithubContextForChat\(/);
+  assert.match(clientSrc, /async function gatherGithubContextForChat\(/);
+  assert.match(clientSrc, /const githubCtx = await gatherGithubContextForChat\(message\)/);
+  assert.match(clientSrc, /liveAwareness:\s*githubCtx\.summary\s*\?\s*\{\s*\.\.\.baseLive,\s*github:\s*githubCtx\.summary\s*\}\s*:\s*baseLive/);
+  assert.match(clientSrc, /relevantPastContext:\s*githubCtx\.snippets\.length\s*\?\s*\[\.\.\.githubCtx\.snippets,\s*\.\.\.baseRecall\]\.slice\(0,\s*8\)\s*:\s*baseRecall/);
+  assert.match(personaSrc, /My repository sync connector isn\\'t wired directly into this chat stream/);
+});

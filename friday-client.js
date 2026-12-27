@@ -4365,7 +4365,122 @@ async function handleLiveIntegrationQuery(message) {
     }
   }
 
+  // Live GitHub self-maintenance queries inside chat (uses Worker /api/friday/github/*)
+  if (isSignedIn() && navigator.onLine !== false && !isBackendOriginMissing()) {
+    if (/^\s*(?:check|verify|test)\s+(?:the\s+|my\s+)?github(?:\s+connection|\s+status|\s+repo)?\s*[?!.]*$/i.test(lower)) {
+      const gh = await checkServerGithubConnection();
+      if (gh?.connected) {
+        return {
+          reply: `GitHub verified on **${gh.repo}** (\`${gh.defaultBranch || 'main'}\` · pull=${gh.permissions?.pull ? 'yes' : 'no'}, push=${gh.permissions?.push ? 'yes' : 'no'}). ${githubRepairHistory.length ? `Active isolated repair branches: **${githubRepairHistory.length}** (${githubRepairHistory.slice(0, 3).map(r => `\`${r.branchName}\``).join(', ')}).` : 'No pending `friday/repair_*` branches right now.'}`,
+          actions: [],
+        };
+      }
+      return { reply: `GitHub check returned: ${gh?.error || gh?.message || 'not connected'}.`, actions: [] };
+    }
+    if (/^\s*(?:list|show)\s+(?:the\s+)?(?:github\s+)?repair[\s_-]?branches\s*[?!.]*$/i.test(lower)) {
+      const rep = await fetchWorkerGithubJson('/api/friday/github/repairs');
+      if (rep?.ok) {
+        const list = Array.isArray(rep.repairs) ? rep.repairs : [];
+        if (!list.length) {
+          return { reply: `Checked **${rep.repo || 'hxnx444/WEB-PLANNER'}** — there are currently **0** open \`friday/repair_*\` branches.`, actions: [] };
+        }
+        const lines = [`Found **${list.length}** isolated repair branch${list.length === 1 ? '' : 'es'} on **${rep.repo || 'hxnx444/WEB-PLANNER'}**:`];
+        list.slice(0, 6).forEach(r => lines.push(`• \`${r.branchName}\` — ${r.summary || 'Repair branch'}${r.filesAffected?.length ? ` (${r.filesAffected.join(', ')})` : ''}`));
+        return { reply: lines.join('\n'), actions: [] };
+      }
+    }
+    if (/^\s*(?:list|show)\s+(?:the\s+)?(?:repo|repository|github)\s+(?:files|tree)\s*[?!.]*$/i.test(lower)) {
+      const tree = await fetchWorkerGithubJson('/api/friday/github/tree');
+      if (tree?.ok && Array.isArray(tree.files)) {
+        const patchable = tree.files.filter(f => f.patchable).map(f => `\`${f.path}\``);
+        const total = tree.files.length;
+        return {
+          reply: `Connected to **${tree.repo}** (\`${tree.branch || 'main'}\` · **${total}** tracked files).\n\nPatchable files: ${patchable.join(', ') || 'none listed'}. Protected Firebase/workflow files remain locked.`,
+          actions: [],
+        };
+      }
+    }
+  }
+
   return null;
+}
+
+async function fetchWorkerGithubJson(apiPath, timeoutMs = 6000) {
+  if (!isSignedIn() || navigator.onLine === false || !window.DIARY75?.getIdToken || isBackendOriginMissing()) return null;
+  const doGet = async (refresh) => {
+    const token = await window.DIARY75.getIdToken(refresh);
+    return fetchJsonWithTimeout(apiUrl(apiPath), {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${token}` },
+    }, timeoutMs);
+  };
+  try {
+    try { return await doGet(false); }
+    catch (err) {
+      if (Number(err?.status) === 401) return await doGet(true);
+      return null;
+    }
+  } catch {
+    return null;
+  }
+}
+
+function shouldAttachGithubContextForChat(message) {
+  return /\b(github|repo|repository|pushed|commit|commits|branch|branches|repair[\s_-]?branch|audit|codebase|diff|latest\s+changes|what\s+did\s+(?:i|we)\s+update|worker\/index\.js|friday-[a-z-]+\.js|planner-core\.js|server\.js|index\.html|sw\.js|stationery\.css)\b/i.test(String(message || ''));
+}
+
+async function gatherGithubContextForChat(message) {
+  if (!shouldAttachGithubContextForChat(message)) return { summary: null, snippets: [] };
+  if (!isSignedIn() || navigator.onLine === false || isBackendOriginMissing()) return { summary: null, snippets: [] };
+
+  const [statusRes, repairsRes, treeRes] = await Promise.all([
+    fetchWorkerGithubJson('/api/friday/github/status', 5000),
+    fetchWorkerGithubJson('/api/friday/github/repairs', 5000),
+    fetchWorkerGithubJson('/api/friday/github/tree', 5000),
+  ]);
+  if (!statusRes?.connected && !treeRes?.ok && !repairsRes?.ok) {
+    return { summary: null, snippets: [] };
+  }
+
+  const repairs = Array.isArray(repairsRes?.repairs) ? repairsRes.repairs : [];
+  const files = Array.isArray(treeRes?.files) ? treeRes.files : [];
+  const snippets = [];
+  snippets.push(
+    `[GitHub hxnx444/WEB-PLANNER live]: connected=${Boolean(statusRes?.connected)}, defaultBranch=${statusRes?.defaultBranch || treeRes?.branch || 'main'}, canRepairBranches=${Boolean(statusRes?.canRepairBranches)}, files=${files.length}, repairs=${repairs.length}`.slice(0, 275)
+  );
+  if (files.length) {
+    const keyFiles = files.filter(f => f.patchable).map(f => f.path).slice(0, 12).join(', ');
+    if (keyFiles) snippets.push(`[GitHub patchable files]: ${keyFiles}`.slice(0, 275));
+  }
+  if (repairs.length) {
+    const repText = repairs.slice(0, 3).map(r => `${r.branchName} (${r.headSha || 'HEAD'}): ${r.summary || ''}`).join(' | ');
+    snippets.push(`[GitHub repair branches]: ${repText}`.slice(0, 275));
+  }
+
+  const knownFiles = ['worker/index.js', 'friday-client.js', 'friday-persona.js', 'friday-self-model.js', 'planner-core.js', 'index.html', 'sw.js', 'server.js', 'stationery.css'];
+  const lower = String(message || '').toLowerCase();
+  const mentioned = knownFiles.filter(f => lower.includes(f.toLowerCase())).slice(0, 2);
+  if (mentioned.length) {
+    const fileResults = await Promise.all(mentioned.map(p => fetchWorkerGithubJson(`/api/friday/github/file?path=${encodeURIComponent(p)}`, 5000)));
+    fileResults.forEach((fRes, idx) => {
+      if (fRes?.ok && typeof fRes.content === 'string') {
+        snippets.push(`[GitHub ${mentioned[idx]} head sha=${String(fRes.sha || '').slice(0, 8)}]: ${fRes.content.slice(0, 210).replace(/\s+/g, ' ')}`.slice(0, 275));
+      }
+    });
+  }
+
+  return {
+    summary: {
+      repo: 'hxnx444/WEB-PLANNER',
+      connected: Boolean(statusRes?.connected),
+      canRepairBranches: Boolean(statusRes?.canRepairBranches),
+      defaultBranch: String(statusRes?.defaultBranch || treeRes?.branch || 'main'),
+      filesCount: files.length,
+      repairsCount: repairs.length,
+      recentRepairs: repairs.slice(0, 2).map(r => ({ branch: r.branchName, summary: String(r.summary || '').slice(0, 60) })),
+    },
+    snippets: snippets.slice(0, 5),
+  };
 }
 
 function localFridayReply(message, history = []) {
@@ -9087,6 +9202,9 @@ $f('fridayForm')?.addEventListener('submit', async e => {
       // Zero-cost recall: use local 96-dim semantic vector in-browser without per-turn /api/friday/embed requests
       const queryVector = null;
       maybeCaptureStudyWeakSpotFromMessage(message);
+      const githubCtx = await gatherGithubContextForChat(message);
+      const baseLive = captureLiveAwareness();
+      const baseRecall = findRelevantPastContext(message, activeId, queryVector);
       const reqPayload = {
         message,
         planner,
@@ -9095,11 +9213,11 @@ $f('fridayForm')?.addEventListener('submit', async e => {
         memoryMeta: readMemoryMeta(),
         mindState: readConsciousMind(),
         selfModel: smApi?.summarizeSelfModelForPrompt?.(evaluateSelfModelNow(false)?.model) || '',
-        liveAwareness: captureLiveAwareness(),
+        liveAwareness: githubCtx.summary ? { ...baseLive, github: githubCtx.summary } : baseLive,
         behaviorProfile: summarizeBehaviorForPrompt(),
         openLoops: getOpenLoops(),
         crossThreadContext: buildCrossThreadContext(activeId),
-        relevantPastContext: findRelevantPastContext(message, activeId, queryVector),
+        relevantPastContext: githubCtx.snippets.length ? [...githubCtx.snippets, ...baseRecall].slice(0, 8) : baseRecall,
         analytics: computeFridayAnalytics(),
         connectors: isSignedIn() ? readConnectors().filter(c => c.enabled).map(c => ({ id: c.id, name: c.name, method: c.method, triggerHint: c.triggerHint })) : [],
         decisionMode: readDecisionMode(),
