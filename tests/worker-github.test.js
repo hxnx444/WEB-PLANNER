@@ -269,6 +269,31 @@ test('Worker /api/friday/status and /api/friday/github/status handle missing, mi
   assert.equal(okStatusJson.canRepairBranches, true);
   assert.equal(okStatusJson.canMergeMain, false);
   assert.equal(okStatusJson.protectedFilesLocked, true);
+
+  // Fine-grained PAT scoped only to hxnx444/WEB-PLANNER (returns 403 on /user, 200 on /repos) must still connect
+  githubResponder = async (url) => {
+    if (url === 'https://api.github.com/user') {
+      return new Response(JSON.stringify({ message: 'Resource not accessible by personal access token' }), { status: 403 });
+    }
+    if (url === 'https://api.github.com/repos/hxnx444/WEB-PLANNER') {
+      return new Response(JSON.stringify({
+        default_branch: 'main',
+        private: false,
+        owner: { login: 'hxnx444' },
+        permissions: { pull: true, push: true, admin: false },
+      }), { status: 200 });
+    }
+    return new Response('{}', { status: 404 });
+  };
+  const fgPatStatus = await callWorker('/api/friday/github/status', {
+    token: makeFakeJwt({ sub: 'uid-fg-pat-status' }),
+  });
+  assert.equal(fgPatStatus.status, 200);
+  const fgPatJson = await fgPatStatus.json();
+  assert.equal(fgPatJson.connected, true);
+  assert.equal(fgPatJson.canInspect, true);
+  assert.equal(fgPatJson.canRepairBranches, true);
+  assert.equal(fgPatJson.account, 'hxnx444');
 });
 
 test('Worker /tree and /file inspect repo safely, protect sensitive files, and redact tokens', async () => {

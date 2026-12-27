@@ -696,28 +696,12 @@ export default {
           }, 200, headers);
         }
         try {
-          const userRes = await githubApiRequest('/user', { token: cfg.token });
-          if (!userRes.ok) {
-            return json({
-              configured: true,
-              connected: false,
-              repo: cfg.repo,
-              authMode: 'worker_secret',
-              canInspect: false,
-              canRepairBranches: false,
-              canMergeMain: false,
-              permissions: { pull: false, push: false, admin: false },
-              protectedFilesLocked: true,
-              error: mapGithubAuthFailure(userRes.status, cfg.repo),
-            }, 200, headers);
-          }
           const repoRes = await githubApiRequest(`/repos/${cfg.repo}`, { token: cfg.token });
           if (!repoRes.ok) {
             return json({
               configured: true,
               connected: false,
               repo: cfg.repo,
-              account: String(userRes.data?.login || '').slice(0, 60),
               authMode: 'worker_secret',
               canInspect: false,
               canRepairBranches: false,
@@ -727,8 +711,19 @@ export default {
               error: mapGithubAuthFailure(repoRes.status, cfg.repo),
             }, 200, headers);
           }
+          let account = String(repoRes.data?.owner?.login || '').slice(0, 60);
+          try {
+            const userRes = await githubApiRequest('/user', { token: cfg.token });
+            if (userRes.ok && userRes.data?.login) {
+              account = String(userRes.data.login).slice(0, 60);
+            }
+          } catch {}
           const perms = repoRes.data?.permissions || {};
-          const canPull = Boolean(perms.pull);
+          let canPull = Boolean(perms.pull);
+          if (perms.pull === undefined) {
+            const refProbe = await githubApiRequest(`/repos/${cfg.repo}/git/matching-refs/heads/friday/repair_`, { token: cfg.token });
+            if (refProbe.ok) canPull = true;
+          }
           const canPush = Boolean(perms.push);
           return json({
             configured: true,
@@ -736,7 +731,7 @@ export default {
             repo: cfg.repo,
             defaultBranch: String(repoRes.data?.default_branch || 'main'),
             private: Boolean(repoRes.data?.private),
-            account: String(userRes.data?.login || '').slice(0, 60),
+            account,
             authMode: 'worker_secret',
             canInspect: canPull,
             canRepairBranches: canPush,
@@ -770,7 +765,8 @@ export default {
           const repoRes = await githubApiRequest(`/repos/${cfg.repo}`, { token: cfg.token });
           if (!repoRes.ok) return json({ error: mapGithubAuthFailure(repoRes.status, cfg.repo) }, repoRes.status, headers);
           const branch = String(reqUrl.searchParams.get('ref') || repoRes.data?.default_branch || 'main').replace(/[^A-Za-z0-9._\-/]/g, '');
-          const treeRes = await githubApiRequest(`/repos/${cfg.repo}/git/trees/${encodeURIComponent(branch)}?recursive=1`, { token: cfg.token });
+          const encodedBranch = branch.split('/').filter(Boolean).map(encodeURIComponent).join('/') || 'main';
+          const treeRes = await githubApiRequest(`/repos/${cfg.repo}/git/trees/${encodedBranch}?recursive=1`, { token: cfg.token });
           if (!treeRes.ok) return json({ error: mapGithubAuthFailure(treeRes.status, cfg.repo) }, treeRes.status, headers);
           const files = (Array.isArray(treeRes.data?.tree) ? treeRes.data.tree : [])
             .filter((n) => n && n.type === 'blob' && n.path && !/(?:^|\/)(?:node_modules|\.git)\//i.test(n.path))

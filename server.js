@@ -3298,28 +3298,12 @@ app.get('/api/friday/github/status', async (req, res) => {
     });
   }
   try {
-    const userRes = await githubApiRequest('/user', { token: cfg.token });
-    if (!userRes.ok) {
-      return res.json({
-        configured: true,
-        connected: false,
-        repo: cfg.repo,
-        authMode: 'server_env',
-        canInspect: false,
-        canRepairBranches: false,
-        canMergeMain: false,
-        permissions: { pull: false, push: false, admin: false },
-        protectedFilesLocked: true,
-        error: mapGithubAuthFailure(userRes.status, cfg.repo),
-      });
-    }
     const repoRes = await githubApiRequest(`/repos/${cfg.repo}`, { token: cfg.token });
     if (!repoRes.ok) {
       return res.json({
         configured: true,
         connected: false,
         repo: cfg.repo,
-        account: String(userRes.data?.login || '').slice(0, 60),
         authMode: 'server_env',
         canInspect: false,
         canRepairBranches: false,
@@ -3329,8 +3313,19 @@ app.get('/api/friday/github/status', async (req, res) => {
         error: mapGithubAuthFailure(repoRes.status, cfg.repo),
       });
     }
+    let account = String(repoRes.data?.owner?.login || '').slice(0, 60);
+    try {
+      const userRes = await githubApiRequest('/user', { token: cfg.token });
+      if (userRes.ok && userRes.data?.login) {
+        account = String(userRes.data.login).slice(0, 60);
+      }
+    } catch {}
     const perms = repoRes.data?.permissions || {};
-    const canPull = Boolean(perms.pull);
+    let canPull = Boolean(perms.pull);
+    if (perms.pull === undefined) {
+      const refProbe = await githubApiRequest(`/repos/${cfg.repo}/git/matching-refs/heads/friday/repair_`, { token: cfg.token });
+      if (refProbe.ok) canPull = true;
+    }
     const canPush = Boolean(perms.push);
     return res.json({
       configured: true,
@@ -3338,7 +3333,7 @@ app.get('/api/friday/github/status', async (req, res) => {
       repo: cfg.repo,
       defaultBranch: String(repoRes.data?.default_branch || 'main'),
       private: Boolean(repoRes.data?.private),
-      account: String(userRes.data?.login || '').slice(0, 60),
+      account,
       authMode: 'server_env',
       canInspect: canPull,
       canRepairBranches: canPush,
