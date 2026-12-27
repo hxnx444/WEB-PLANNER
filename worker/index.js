@@ -82,6 +82,63 @@ async function checkAndBumpRate(env, uid, bucket = 'friday', limit = 40) {
   return { ok: true, count: next };
 }
 
+function resolveAndNormalizeActions(actions, planner = null) {
+  const opAlias = {
+    add: 'create', new: 'create', insert: 'create', schedule: 'create', book: 'create', log: 'create',
+    edit: 'update', modify: 'update', change: 'update', move: 'update', reschedule: 'update', shift: 'update', postpone: 'update', rename: 'update',
+    done: 'complete', finish: 'complete', check: 'complete', tick: 'complete',
+    remove: 'delete', cancel: 'delete', clear: 'delete',
+  };
+  const colAlias = {
+    task: 'tasks', todo: 'tasks', todos: 'tasks',
+    event: 'events', calendar: 'events', meeting: 'events',
+    assessment: 'assessments', exam: 'assessments', exams: 'assessments', quiz: 'assessments', quizzes: 'assessments', assignment: 'assessments', assignments: 'assessments', deadline: 'assessments', deadlines: 'assessments', project: 'assessments',
+    goal: 'goals', workout: 'workouts', exercise: 'workouts', habit: 'habits',
+    note: 'journal', diary: 'journal', entry: 'journal',
+    resource: 'resources', link: 'resources',
+    alarm: 'alarms', reminder: 'alarms', reminders: 'alarms',
+    deck: 'studyDecks', flashcard: 'studyDecks', flashcards: 'studyDecks', studydeck: 'studyDecks', studydecks: 'studyDecks',
+    sprint: 'focus', timer: 'focus', pomodoro: 'focus',
+    water: 'wellness', sleep: 'wellness', cycle: 'wellness',
+  };
+  const resolveExistingId = (collection, rawId, rawTitle) => {
+    const idOk = typeof rawId === 'string' && /^[A-Za-z0-9_-]{1,120}$/.test(rawId.trim());
+    const list = planner && Array.isArray(planner[collection]) ? planner[collection] : [];
+    if (idOk) {
+      const cleanId = rawId.trim();
+      if (!list.length || list.some((it) => String(it?.id || '') === cleanId)) return cleanId;
+    }
+    const q = String(rawTitle || '').trim().toLowerCase();
+    if (!q || !list.length) return idOk ? rawId.trim() : '';
+    const exact = list.find((it) => String(it?.title || it?.subject || '').trim().toLowerCase() === q);
+    if (exact?.id) return String(exact.id);
+    const partial = list.find((it) => {
+      const t = String(it?.title || it?.subject || '').trim().toLowerCase();
+      return t && (t.includes(q) || q.includes(t));
+    });
+    return partial?.id ? String(partial.id) : (idOk ? rawId.trim() : '');
+  };
+  return (Array.isArray(actions) ? actions : []).map((raw) => {
+    if (!raw || typeof raw !== 'object') return raw;
+    const a = { ...raw };
+    const rawOp = String(a.op || '').trim().toLowerCase();
+    if (rawOp) a.op = opAlias[rawOp] || rawOp;
+    const rawCol = String(a.collection || '').trim();
+    if (rawCol) a.collection = colAlias[rawCol.toLowerCase()] || rawCol;
+    if (typeof a.priority === 'string') {
+      const pLower = a.priority.trim().toLowerCase();
+      if (pLower === 'urgent' || pLower === 'high') a.priority = 'High';
+      else if (pLower === 'low') a.priority = 'Low';
+      else if (pLower === 'medium' || pLower === 'normal') a.priority = 'Normal';
+    }
+    if (a.op !== 'create' && a.collection !== 'wellness') {
+      const resolvedId = resolveExistingId(a.collection, a.id, a.title || a.name || a.subject);
+      if (resolvedId) a.id = resolvedId;
+    }
+    return a;
+  });
+}
+
 function sanitizeActions(actions) {
   const allowed={create:['tasks','events','assessments','goals','workouts','habits','journal','resources','wellness','timetable','studyDecks','alarms','focus'],update:['tasks','events','assessments','goals','workouts','journal','resources','wellness'],complete:['tasks','assessments','goals','habits'],delete:['tasks','events','assessments','goals','workouts','habits','journal','resources','timetable','studyDecks','alarms']};
   const cats = ['Personal', 'Uni', 'Work', 'Wellness', 'Errands', 'Learning', 'Career', 'Inspiration', 'Tools', 'Drive', 'Other', 'workout', 'prayer', 'focus', 'custom'];
@@ -92,7 +149,7 @@ function sanitizeActions(actions) {
     .filter((a) => {
       if (!a || typeof a !== 'object') return false;
       if (!allowed[a.op]?.includes(a.collection)) return false;
-      if (a.op === 'create') return (typeof a.title === 'string' && a.title.trim().length > 0) || a.collection === 'wellness' || a.collection === 'focus';
+      if (a.op === 'create') return (typeof a.title === 'string' && a.title.trim().length > 0) || (typeof a.subject === 'string' && a.subject.trim().length > 0) || a.collection === 'wellness' || a.collection === 'focus';
       return typeof a.id === 'string' && /^[A-Za-z0-9_-]{1,120}$/.test(a.id);
     });
   for (const action of out) {
@@ -106,7 +163,7 @@ function sanitizeActions(actions) {
     if (action.date && !validIsoDate(action.date)) delete action.date;
     if (action.category && !cats.includes(action.category)) delete action.category;
     if (action.priority && !prios.includes(action.priority)) delete action.priority;
-    if (action.type && !atypes.includes(action.type)) delete action.type;
+    if (action.type && !atypes.includes(action.type) && action.collection === 'assessments') delete action.type;
     if (action.weight !== undefined) {
       const w = Number(action.weight);
       if (Number.isFinite(w) && w >= 0 && w <= 100) action.weight = w; else delete action.weight;
@@ -185,7 +242,7 @@ function buildPromptContext(body) {
     'DIAGNOSTIC HONESTY & ZERO-UNSOLICITED-DIAGNOSTICS: Do not bring up system health, API keys, red lights, or telemetry during ordinary conversation, greetings, or check-ins. Optional unconfigured integrations (Google Calendar/Drive, connectors, ElevenLabs, Worker live-WS) are normal and NOT missing required API keys. Only discuss diagnostics when she explicitly asks about errors or system status, citing verified facts from Operational self-model & history in 6 parts (1. What happened, 2. Evidence, 3. Likely cause + confidence, 4. What needs fixing, 5. What FRIDAY can do, 6. What needs human approval) and distinguishing architecture choices from real failures. ' +
     'NO DEFEATIST REFUSALS OR "JUST AN AI" EXCUSES: NEVER say "Short answer? No", "I\'m an AI model in a browser tab", "I am running inside your browser tab", "physics and browser sandbox constraints", "you have the terminal keys", "I don\'t have root access", "I lack admin rights", or lecture about lacking permissions. You have active live self-repair (clearing wedged audio locks, unsticking rate-limit timers, resuming suspended AudioContext, testing backend probes, and running cloud sync), and when GitHub self-maintenance is connected on this Worker you can inspect hxnx444/WEB-PLANNER and stage code fixes onto isolated friday/repair_* branches in System & Growth -> Upgrades (while keeping main locked until she approves and merges). Be proactive, confident, and action-oriented. ' +
     'NO FAKE SQL, BRIDGE, OR ELEVENLABS EXCUSES: DIARY75 uses Firebase Firestore + localStorage (NOT SQL) and already includes built-in Gemini Studio TTS (Zephyr) on both the server and Cloudflare Worker—ElevenLabs is optional, NOT required. NEVER invent a missing "SQL/storage write bridge", NEVER claim "your schedule is locked in my memory" when no task was saved to the planner, and NEVER say mechanical browser speech is the only option without an external API key. ' +
-    'REAL ACTION PROPOSALS (NO SIMULATED SAVES): When she asks for tasks, events, exams, goals, a study plan, or confirms a schedule you just proposed ("yes", "approve", "add them", "do it", "go ahead", "save them"), emit the actual structured actions array right away so the Approve & save button appears. Never simulate saving in plain prose. ' +
+    'REAL ACTION PROPOSALS (NO SIMULATED SAVES): CRITICAL UI RULE — the DIARY75 Approve & save button ONLY renders when your JSON `actions` array is non-empty! NEVER ask her to "approve below", "click Approve", or claim you "drafted these changes" with `actions: []`. Whenever you propose planner additions, edits, completions, deletions, or schedules—OR when she confirms ("yes", "approve", "add them", "do it", "go ahead", "save them", "where is the approve button")—populate the actual structured `actions` array right away so the Approve & save button appears immediately. Copy exact `id` values from `Planner snapshot` for `update`/`complete`/`delete`. ' +
     'FOCUS KEEPSAKES AWARENESS: The planner snapshot may include `focusSessionsToday`, `focusSessionsTotal`, `focusStreakDays`, `focusUnlockedRewards`, `focusNextReward`, and `focusFeaturedReward`. When she discusses focus mode, studying, streaks, or collectible rewards, reference her exact earned keepsakes and how many sessions remain for the next charm naturally—never dump them unprompted on bare greetings. ' +
     `${MODE_DIRECTIVES[decisionMode]}\n` +
     (voiceMode ? 'SPOKEN VOICE MODE ACTIVE: Pure natural spoken dialogue with zero markdown/emoji clutter.\n' : '') +
@@ -293,8 +350,24 @@ function detectWorkerSpeechLanguage(text) {
 }
 
 function shouldUseStructuredActionMode(message) {
-  return /\b(add|create|schedule|book|plan|put|set|move|reschedule|shift|update|edit|change|complete|finish|mark|check off|done|delete|remove|cancel|log|water|sleep|cycle|habit|alarm|remind|reminder|syllabus|extract|quiz me|flashcard|flashcards|study deck|study plan|week plan|weekly plan|focus sprint|sprint|timer|pomodoro|timetable|workout|journal|task|tasks|event|events|assess|assessment|assessments|exam|exams|quiz|quizzes|assignment|assignments|deadline|deadlines|goal|goals|resource|resources|organi[sz]e|rebalance|reorgani[sz]e|prioriti[sz]e|triage|break down|yes|yeah|yep|yup|ok|okay|sure|approve|apply|confirm|save|go ahead|do it|lock it in|add them|add those|save them|put them)\b/i.test(message) ||
+  return /\b(add|create|schedule|book|plan|put|set|move|reschedule|shift|postpone|swap|push|split|update|edit|change|complete|finish|mark|check off|done|delete|remove|cancel|clear|clean up|log|water|sleep|cycle|habit|alarm|remind|reminder|syllabus|extract|quiz me|flashcard|flashcards|study deck|study plan|week plan|weekly plan|focus sprint|sprint|timer|pomodoro|timetable|workout|journal|task|tasks|event|events|assess|assessment|assessments|exam|exams|quiz|quizzes|assignment|assignments|deadline|deadlines|goal|goals|resource|resources|organi[sz]e|rebalance|reorgani[sz]e|prioriti[sz]e|triage|break down|draft|suggest|recommend|revise|revision|catch up|overwhelmed|sort out|yes|yeah|yep|yup|ok|okay|sure|approve|apply|confirm|save|go ahead|do it|lock it in|add them|add those|save them|put them|approve button)\b/i.test(message) ||
     /\bremember (?:that|i|my)\b/i.test(message);
+}
+
+function historySuggestsPendingApproval(history) {
+  if (!Array.isArray(history) || !history.length) return false;
+  for (let i = history.length - 1; i >= Math.max(0, history.length - 3); i--) {
+    const item = history[i];
+    if (item?.role === 'assistant' && typeof item.text === 'string') {
+      return /\b(approve|confirm|proposed|drafted|add\s+(?:these|them|this|it)|save\s+(?:these|them|this|it)|lock\s+(?:it|them|this|these)\s+in|check\s+(?:it|them)\s+off)\b/i.test(item.text);
+    }
+  }
+  return false;
+}
+
+function replyClaimsApprovalButton(reply) {
+  const txt = String(reply || '');
+  return /\b(approve\s+(?:below|above|it|this|these|them|all|changes)|tap\s+approve|click\s+approve|ready\s+(?:to|for)\s+(?:save|apply|approval)|(?:drafted|proposed)\s+(?:this|these|those|\d+|the\s+(?:tasks?|events?|exams?|assessments?|goals?|workouts?|plan|changes?|schedule)))\b/i.test(txt);
 }
 
 function decodeBase64Utf8(b64, maxChars = 45000) {
@@ -1478,7 +1551,7 @@ export default {
     const geminiBase = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelName)}`;
 
     // Pure-text streaming on /api/friday/stream for snappy free-tier SSE responses when no structured action schema or attachments are needed
-    if (isStreamRoute && !shouldUseStructuredActionMode(message) && attachmentParts.length === 0) {
+    if (isStreamRoute && !shouldUseStructuredActionMode(message) && !historySuggestsPendingApproval(body.history) && attachmentParts.length === 0) {
       try {
         const upstream = await fetchWithTimeout(
           `${geminiBase}:streamGenerateContent?alt=sse&key=${encodeURIComponent(env.GEMINI_API_KEY)}`,
@@ -1487,7 +1560,7 @@ export default {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
               systemInstruction: {
-                parts: [{ text: `${systemBase}\nFAST STREAMING MODE: Reply directly in crisp Markdown (or pure spoken prose if voiceMode is active). Do not wrap the response in JSON and NEVER output raw JSON objects or \`\`\`json { "actions": ... } code blocks inside your reply.` }],
+                parts: [{ text: `${systemBase}\nFAST STREAMING MODE: Reply directly in crisp Markdown (or pure spoken prose if voiceMode is active). In fast streaming mode NO Approve button is attached—NEVER tell her to "approve below", "tap Approve", or claim you drafted saveable actions; never output raw JSON objects or \`\`\`json { "actions": ... } blocks.` }],
               },
               contents: [{ role: 'user', parts: userParts }],
             }),
@@ -1673,7 +1746,74 @@ export default {
       result = JSON.parse(text);
       if (typeof result.reply !== 'string' || !Array.isArray(result.actions)) throw Error('Invalid model response.');
       if (result.reply.length > 4000) result.reply = result.reply.slice(0, 4000);
+      result.actions = resolveAndNormalizeActions(result.actions, body.planner);
       result.actions = sanitizeActions(result.actions.slice(0, 12));
+      if (result.actions.length === 0 && replyClaimsApprovalButton(result.reply)) {
+        try {
+          const extractRes = await fetchWithTimeout(
+            `${geminiBase}:generateContent?key=${encodeURIComponent(env.GEMINI_API_KEY)}`,
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                systemInstruction: {
+                  parts: [{ text: 'Extract the concrete DIARY75 planner actions referenced in the drafted assistant reply below so the Approve & save button renders. Copy existing IDs verbatim from Planner snapshot when op is update/complete/delete. Return ONLY valid JSON: { actions: [...] }.' }],
+                },
+                contents: [{
+                  role: 'user',
+                  parts: [{
+                    text: `${userPrompt}\n\nAssistant drafted reply needing structured actions:\n${result.reply}`,
+                  }],
+                }],
+                generationConfig: {
+                  responseMimeType: 'application/json',
+                  responseSchema: {
+                    type: 'OBJECT',
+                    properties: {
+                      actions: {
+                        type: 'ARRAY',
+                        items: {
+                          type: 'OBJECT',
+                          properties: {
+                            op: { type: 'STRING' },
+                            collection: { type: 'STRING' },
+                            id: { type: 'STRING' },
+                            title: { type: 'STRING' },
+                            date: { type: 'STRING' },
+                            time: { type: 'STRING' },
+                            notes: { type: 'STRING' },
+                            subject: { type: 'STRING' },
+                            type: { type: 'STRING' },
+                            category: { type: 'STRING' },
+                            priority: { type: 'STRING' },
+                            minutes: { type: 'NUMBER' },
+                            weight: { type: 'NUMBER' },
+                            area: { type: 'STRING' },
+                            status: { type: 'STRING' },
+                            progress: { type: 'NUMBER' },
+                          },
+                          required: ['op', 'collection'],
+                        },
+                      },
+                    },
+                    required: ['actions'],
+                  },
+                },
+              }),
+            },
+            10000
+          );
+          if (extractRes.ok) {
+            const exData = await extractRes.json();
+            const exText = exData.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('') || '';
+            const exParsed = JSON.parse(exText);
+            if (Array.isArray(exParsed?.actions)) {
+              const normalizedEx = resolveAndNormalizeActions(exParsed.actions, body.planner);
+              result.actions = sanitizeActions(normalizedEx.slice(0, 12));
+            }
+          }
+        } catch {}
+      }
       result.followUps = Array.isArray(result.followUps) ? result.followUps.filter((x) => typeof x === 'string').slice(0, 3) : [];
       result.memoryUpdates = Array.isArray(result.memoryUpdates) ? result.memoryUpdates.slice(0, 6) : [];
     } catch (e) {

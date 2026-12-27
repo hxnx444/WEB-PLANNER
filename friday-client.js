@@ -4033,8 +4033,8 @@ function syncProposalControls() {
 
 function isProposalConfirmationMessage(rawText) {
   const clean = String(rawText || '').trim().toLowerCase().replace(/[!.,?]+$/g, '').replace(/^(?:hey\s+)?friday[,:\s]+/i, '').trim();
-  if (!clean || clean.length > 64) return false;
-  return /^(?:yes|yeah|yep|yup|ya|ys|sure|ok|okay|k|bet|approve|approved|apply|confirm|confirmed|save|save them|save all|save it|add them|add all|add those|add it|do it|go ahead|lock it in|put them in|looks good|sounds good|perfect|proceed|please do|yes please|yep please|yeah do it|approve all|approve them|approve changes|apply changes|apply all)(?:\s+(?:please|plz|friday|now|all|them|those|it|thanks|thx|tysm))?$/i.test(clean);
+  if (!clean || clean.length > 72) return false;
+  return /^(?:yes|yeah|yep|yup|ya|ys|sure|ok|okay|k|bet|approve|approved|apply|confirm|confirmed|save|save them|save all|save it|add them|add all|add those|add it|do it|go ahead|lock it in|put them in|looks good|sounds good|perfect|proceed|please do|yes please|yep please|yeah do it|yes approve|ok approve|okay approve|approve it|approve them|approve all|approve those|approve changes|apply changes|apply all)(?:\s+(?:please|plz|friday|now|all|them|those|it|tasks|events|changes|thanks|thx|tysm))?$/i.test(clean);
 }
 
 function isProposalDismissMessage(rawText) {
@@ -4043,8 +4043,190 @@ function isProposalDismissMessage(rawText) {
   return /^(?:no|nope|nah|cancel|skip|skip them|dismiss|never mind|nevermind|don't add|dont add|forget it|not now|drop it|no thanks)$/i.test(clean);
 }
 
+function isProposalLocateQuery(rawText) {
+  const clean = String(rawText || '').trim().toLowerCase();
+  if (!clean || clean.length > 140) return false;
+  return /\b(?:where(?:'s|\s+is|\s+are)?|can'?t\s+find|cannot\s+find|don'?t\s+see|no|missing|show(?:\s+me)?)\s+(?:the\s+)?approve(?:\s+(?:button|actions?|changes?|card|box))?\b/i.test(clean) ||
+    /\bapprove\s+(?:button|actions?)\s+(?:is\s+not|isn'?t|missing|not\s+showing|where)\b/i.test(clean);
+}
+
+function replySuggestsPendingApproval(replyText) {
+  const txt = String(replyText || '');
+  if (!txt || /^\[(?:Connection issue|System|Offline)/i.test(txt)) return false;
+  if (/friday\/repair_|System\s*(?:&amp;|&)\s*Growth|Create repair branch/i.test(txt)) return false;
+  return /\b(?:approve\s+(?:below|above|it|this|these|them|all|changes)|tap\s+approve|click\s+approve|hit\s+approve|ready\s+(?:to|for)\s+(?:save|apply|approval)|(?:drafted|proposed)\s+(?:this|these|those|\d+|the\s+(?:tasks?|events?|exams?|assessments?|goals?|workouts?|plan|changes?|schedule))|(?:want|would you like|shall)\s+me\s+(?:to\s+)?(?:add|save|schedule|lock\s+(?:it|them|this|these)\s+in|check\s+(?:it|them)\s+off|move|delete))\b/i.test(txt);
+}
+
+function extractEmbeddedActionBlocks(replyText) {
+  const extracted = [];
+  const str = String(replyText || '');
+  const re = /```(?:json)?\s*(\{\s*"actions"\s*:[\s\S]*?\})\s*```/gi;
+  let match;
+  while ((match = re.exec(str)) !== null) {
+    try {
+      const parsed = JSON.parse(match[1]);
+      if (Array.isArray(parsed?.actions)) extracted.push(...parsed.actions);
+    } catch {}
+  }
+  return extracted;
+}
+
+function normalizeClientAction(raw, plannerData = null) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return raw;
+  const opAlias = {
+    add: 'create', new: 'create', insert: 'create', schedule: 'create', book: 'create', log: 'create',
+    edit: 'update', modify: 'update', change: 'update', move: 'update', reschedule: 'update', shift: 'update', postpone: 'update', rename: 'update',
+    done: 'complete', finish: 'complete', check: 'complete', tick: 'complete',
+    remove: 'delete', cancel: 'delete', clear: 'delete',
+  };
+  const colAlias = {
+    task: 'tasks', todo: 'tasks', todos: 'tasks',
+    event: 'events', calendar: 'events', meeting: 'events',
+    assessment: 'assessments', exam: 'assessments', exams: 'assessments', quiz: 'assessments', quizzes: 'assessments', assignment: 'assessments', assignments: 'assessments', deadline: 'assessments', deadlines: 'assessments', project: 'assessments',
+    goal: 'goals', workout: 'workouts', exercise: 'workouts', habit: 'habits',
+    note: 'journal', diary: 'journal', entry: 'journal',
+    resource: 'resources', link: 'resources',
+    alarm: 'alarms', reminder: 'alarms', reminders: 'alarms',
+    deck: 'studyDecks', flashcard: 'studyDecks', flashcards: 'studyDecks', studydeck: 'studyDecks', studydecks: 'studyDecks',
+    sprint: 'focus', timer: 'focus', pomodoro: 'focus',
+    water: 'wellness', sleep: 'wellness', cycle: 'wellness',
+  };
+  const a = { ...raw };
+  const rawOp = String(a.op || '').trim().toLowerCase();
+  if (rawOp) a.op = opAlias[rawOp] || rawOp;
+  const rawCol = String(a.collection || '').trim();
+  if (rawCol) a.collection = colAlias[rawCol.toLowerCase()] || rawCol;
+  if (typeof a.priority === 'string') {
+    const pl = a.priority.trim().toLowerCase();
+    if (pl === 'urgent' || pl === 'high') a.priority = 'High';
+    else if (pl === 'low') a.priority = 'Low';
+    else if (pl === 'medium' || pl === 'normal') a.priority = 'Normal';
+  }
+  if (a.op !== 'create' && a.collection !== 'wellness') {
+    const data = plannerData || window.DIARY75?.getData?.() || {};
+    let items = Array.isArray(data[a.collection]) ? data[a.collection] : [];
+    if (!items.length && a.collection === 'habits' && window.DIARY75?.readHabits) {
+      items = window.DIARY75.readHabits() || [];
+    } else if (!items.length && a.collection === 'alarms') {
+      items = window.DIARY75Companion?.exportState?.()?.alarms || [];
+    }
+    const curId = typeof a.id === 'string' ? a.id.trim() : '';
+    const idExists = curId && (!items.length || items.some(it => String(it?.id || '') === curId));
+    if (!idExists && items.length) {
+      const q = String(a.title || a.name || a.subject || curId || '').trim().toLowerCase();
+      if (q) {
+        const hit = items.find(it => String(it?.title || it?.subject || '').trim().toLowerCase() === q)
+          || items.find(it => {
+            const t = String(it?.title || it?.subject || '').trim().toLowerCase();
+            return t && (t.includes(q) || q.includes(t));
+          });
+        if (hit?.id) a.id = String(hit.id);
+      }
+    }
+  }
+  return a;
+}
+
 function removeInlineProposalBars() {
   document.querySelectorAll('.friday-inline-approval').forEach(el => el.remove());
+}
+
+async function stageApprovalActionsFromDraft(draftReplyText, triggerBtn) {
+  if (!isSignedIn() || navigator.onLine === false || !window.DIARY75?.getIdToken || isBackendOriginMissing()) {
+    window.toast?.('Sign in online to prepare structured planner actions.');
+    return;
+  }
+  if (triggerBtn) {
+    triggerBtn.disabled = true;
+    triggerBtn.textContent = 'Preparing…';
+  }
+  try {
+    const data = window.DIARY75.getData();
+    const tKey = localToday();
+    const planner = buildCompactPlanner(data, tKey, false);
+    const activeId = getActiveThreadId();
+    const history = readHistory();
+    let token;
+    try { token = await window.DIARY75.getIdToken(false); }
+    catch { token = await window.DIARY75.getIdToken(true); }
+    const res = await fetchJsonWithTimeout(apiUrl('/api/friday'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({
+        message: `Convert the concrete planner changes proposed in your last reply into structured DIARY75 actions so the Approve & save button appears right away:\n${String(draftReplyText || '').slice(0, 1400)}`,
+        planner,
+        memory: readMemory(),
+        memoryMeta: readMemoryMeta(),
+        mindState: readConsciousMind(),
+        history: optimizeHistoryForPrompt(history.slice(-8)),
+        decisionMode: readDecisionMode(),
+        localHour: new Date().getHours(),
+        voiceMode: false,
+        today: tKey,
+        crossThreadContext: buildCrossThreadContext(activeId),
+      }),
+    }, 22000);
+    const rawList = Array.isArray(res?.actions) ? res.actions : [];
+    const staged = [];
+    for (const raw of rawList) {
+      try {
+        staged.push(window.DIARY75FridayActions.validatePlannerAction(normalizeClientAction(raw, data)));
+      } catch {}
+    }
+    if (staged.length) {
+      pending = staged;
+      renderProposal(staged);
+      $f('fridayProposal')?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
+      window.toast?.(`Staged ${staged.length} change${staged.length === 1 ? '' : 's'} for your approval.`);
+    } else {
+      window.toast?.('No concrete planner items were found to stage yet—tell FRIDAY the specific item or date to add.');
+      if (triggerBtn) {
+        triggerBtn.disabled = false;
+        triggerBtn.textContent = 'Prepare Approve button';
+      }
+    }
+  } catch (err) {
+    window.toast?.(err?.message || 'Could not prepare approval buttons right now.');
+    if (triggerBtn) {
+      triggerBtn.disabled = false;
+      triggerBtn.textContent = 'Prepare Approve button';
+    }
+  }
+}
+
+function renderFallbackApprovalExtractorBar(replyText) {
+  removeInlineProposalBars();
+  const targets = [$f('fridayMessages'), $f('fridayQuickMessages')].filter(Boolean);
+  for (const box of targets) {
+    const msgs = box.querySelectorAll('.friday-msg-assistant');
+    const host = msgs.length ? msgs[msgs.length - 1] : null;
+    if (!host) continue;
+    const bar = document.createElement('div');
+    bar.className = 'friday-inline-approval';
+    const info = document.createElement('div');
+    info.className = 'friday-inline-approval-info';
+    const title = document.createElement('strong');
+    title.textContent = 'Approve & save changes';
+    const sub = document.createElement('span');
+    sub.textContent = 'Load the checklist for these proposed changes so you can approve with one tap.';
+    info.append(title, sub);
+    const btns = document.createElement('div');
+    btns.className = 'friday-inline-approval-btns';
+    const prepBtn = document.createElement('button');
+    prepBtn.type = 'button';
+    prepBtn.className = 'btn small primary friday-inline-approve-btn';
+    prepBtn.textContent = 'Prepare Approve button';
+    prepBtn.addEventListener('click', () => stageApprovalActionsFromDraft(replyText, prepBtn));
+    const dismissBtn = document.createElement('button');
+    dismissBtn.type = 'button';
+    dismissBtn.className = 'btn small ghost friday-inline-skip-btn';
+    dismissBtn.textContent = 'Dismiss';
+    dismissBtn.addEventListener('click', () => removeInlineProposalBars());
+    btns.append(prepBtn, dismissBtn);
+    bar.append(info, btns);
+    host.append(bar);
+    box.scrollTop = box.scrollHeight;
+  }
 }
 
 function renderInlineProposalBar(actions) {
@@ -4112,9 +4294,8 @@ function renderInlineProposalBar(actions) {
     btns.append(approveBtn, reviewBtn, skipBtn);
     bar.append(info, btns);
     host.append(bar);
-    if (box.scrollHeight - box.scrollTop - box.clientHeight < 280) {
-      box.scrollTop = box.scrollHeight;
-    }
+    box.scrollTop = box.scrollHeight;
+    try { bar.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch {}
   }
 }
 
@@ -8455,7 +8636,7 @@ function isCasualChatMessage(message, attached) {
   if (attached && attached.length) return false;
   const trimmed = String(message || '').trim();
   if (!trimmed || trimmed.length > 90) return false;
-  return !/\b(task|tasks|event|events|uni|exam|quiz|assignment|deadline|syllabus|goal|goals|workout|habit|habits|resource|resources|calendar|drive|schedule|reschedule|move|delete|remove|complete|add|create|organi[sz]e|rebalance|prioriti[sz]e|overdue|tomorrow|today|week|monday|tuesday|wednesday|thursday|friday|saturday|sunday|break down|deck|flashcard|study|timetable|lecture|class|water|sleep|cycle|wellness|journal|diary|mood|alarm|remind|prayer|fajr|dhuhr|asr|maghrib|isha|quran|azkar|streak|bokra|naharda)\b|امتحان|مذاكرة|مهام|جدول|صلاة/i.test(trimmed);
+  return !/\b(task|tasks|event|events|uni|exam|quiz|assignment|deadline|syllabus|goal|goals|workout|habit|habits|resource|resources|calendar|drive|schedule|reschedule|move|delete|remove|complete|add|create|organi[sz]e|rebalance|prioriti[sz]e|overdue|tomorrow|today|week|monday|tuesday|wednesday|thursday|friday|saturday|sunday|break down|deck|flashcard|study|timetable|lecture|class|water|sleep|cycle|wellness|journal|diary|mood|alarm|remind|prayer|fajr|dhuhr|asr|maghrib|isha|quran|azkar|streak|bokra|naharda|yes|yeah|yep|yup|ok|okay|sure|approve|apply|confirm|save|go ahead|do it|lock it|draft|suggest|review|focus|sprint|revise|catch up|fix|push|swap|split)\b|امتحان|مذاكرة|مهام|جدول|صلاة/i.test(trimmed);
 }
 
 function isTechnicalChatMessage(message, attached) {
@@ -9065,12 +9246,28 @@ $f('fridayForm')?.addEventListener('submit', async e => {
   }
   pendingAttachments = [];
   renderAttachmentChip();
-  // If staged proposals exist and she types "yes" / "approve" / "do it" / "no" / "cancel", execute them directly instead of wiping them!
+  // If staged proposals exist and she types "yes" / "approve" / "do it" / "no" / "cancel" / "where is the approve button", handle directly instead of wiping them!
   if (pending?.length && !attached.length) {
+    if (isProposalLocateQuery(rawMessage)) {
+      renderProposal(pending);
+      $f('fridayProposal')?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
+      const locReply = `Right here — tap **Approve & save** (${pending.length} change${pending.length === 1 ? '' : 's'}) right under my previous message or in the **Proposed planner changes** box just above the input bar.`;
+      const tLoc = nowTime();
+      bubble('FRIDAY', locReply, tLoc);
+      renderInlineProposalBar(pending);
+      history.push({ role: 'assistant', text: locReply, time: tLoc });
+      saveHistory(history);
+      isSending = false;
+      if (button) { button.disabled = false; button.textContent = 'Send'; button.classList.remove('is-stopping'); }
+      if (qbutton) { qbutton.disabled = false; qbutton.textContent = 'Send'; qbutton.classList.remove('is-stopping'); }
+      return;
+    }
     if (isProposalConfirmationMessage(rawMessage)) {
       const checks = [...document.querySelectorAll('.proposal-check')];
-      const selected = checks.length
-        ? pending.filter((_, i) => checks[i]?.checked)
+      const qChecks = [...document.querySelectorAll('.quick-proposal-check')];
+      const activeChecks = checks.length ? checks : qChecks;
+      const selected = activeChecks.length
+        ? pending.filter((_, i) => activeChecks[i]?.checked)
         : pending;
       const toApply = selected.length ? selected : pending;
       isSending = false;
@@ -9356,9 +9553,15 @@ $f('fridayForm')?.addEventListener('submit', async e => {
     const replyTime = nowTime();
     const validActions = [];
     let skippedInvalid = 0;
-    for (const raw of (result.actions || [])) {
-      try { validActions.push(window.DIARY75FridayActions.validatePlannerAction(raw)); }
-      catch { skippedInvalid++; }
+    const rawActionsList = (Array.isArray(result.actions) && result.actions.length)
+      ? result.actions
+      : extractEmbeddedActionBlocks(result.reply);
+    const currentPlannerData = window.DIARY75?.getData?.() || {};
+    for (const raw of rawActionsList) {
+      try {
+        const normalized = normalizeClientAction(raw, currentPlannerData);
+        validActions.push(window.DIARY75FridayActions.validatePlannerAction(normalized));
+      } catch { skippedInvalid++; }
     }
     const isTinyAutoLogAction = a => {
       if (!a || a.op === 'delete') return false;
@@ -9450,6 +9653,9 @@ $f('fridayForm')?.addEventListener('submit', async e => {
     window.DIARY75Sync?.pushExtrasNow?.();
     pending = approvalActions.length ? approvalActions : null;
     renderProposal(approvalActions);
+    if (!approvalActions.length && !autoLogNote && replySuggestsPendingApproval(cleanServerReply)) {
+      renderFallbackApprovalExtractorBar(cleanServerReply);
+    }
   } catch (error) {
     typingEl?.remove?.();
     if (activeSentenceTts === sentenceTts) activeSentenceTts = null;

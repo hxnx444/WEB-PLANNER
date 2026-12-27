@@ -989,6 +989,20 @@ button{cursor:pointer;min-height:44px}
               <p>What's on your mind today?</p>
             </div>
           </div>
+          <div id="fridayProposal" hidden class="proposal-box">
+            <div class="cardhead" style="margin-bottom:6px">
+              <strong>Proposed planner changes</strong>
+              <div class="proposal-head-actions">
+                <span class="meta-text" id="fridayProposalHint">Uncheck any to skip</span>
+                <button class="proposal-mini-btn" id="fridayToggleAll" type="button" hidden>None</button>
+              </div>
+            </div>
+            <div id="fridayProposalText" class="proposal-list"></div>
+            <div class="toolbar" style="margin-top:12px">
+              <button class="btn primary" id="fridayApply" type="button">Approve changes</button>
+              <button class="btn soft" id="fridayCancel" type="button">Cancel</button>
+            </div>
+          </div>
           <div id="fridaySmartSuggestions" class="friday-smart-suggestions" role="group" aria-label="Smart suggestions right now"></div>
           <div id="fridayQuickNoteBar" class="friday-quick-note-bar" hidden></div>
           <div id="fridayAttachmentChip" class="friday-attachment-chip" hidden></div>
@@ -1017,20 +1031,6 @@ button{cursor:pointer;min-height:44px}
               </div>
             </div>
           </form>
-          <div id="fridayProposal" hidden class="proposal-box">
-            <div class="cardhead" style="margin-bottom:6px">
-              <strong>Proposed planner changes</strong>
-              <div class="proposal-head-actions">
-                <span class="meta-text" id="fridayProposalHint">Uncheck any to skip</span>
-                <button class="proposal-mini-btn" id="fridayToggleAll" type="button" hidden>None</button>
-              </div>
-            </div>
-            <div id="fridayProposalText" class="proposal-list"></div>
-            <div class="toolbar" style="margin-top:12px">
-              <button class="btn primary" id="fridayApply" type="button">Approve changes</button>
-              <button class="btn soft" id="fridayCancel" type="button">Cancel</button>
-            </div>
-          </div>
         </article>
 
         <aside class="friday-side" id="fridaySidePanel" hidden>

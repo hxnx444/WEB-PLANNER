@@ -684,3 +684,87 @@ test('Client wires live GitHub inspection and repair context into FRIDAY chat an
   assert.match(clientSrc, /relevantPastContext:\s*githubCtx\.snippets\.length\s*\?\s*\[\.\.\.githubCtx\.snippets,\s*\.\.\.baseRecall\]\.slice\(0,\s*8\)\s*:\s*baseRecall/);
   assert.match(personaSrc, /My repository sync connector isn\\'t wired directly into this chat stream/);
 });
+
+test('Approve action buttons always render: Worker normalizes aliases/IDs, recovers empty-actions drafts, and UI places proposal box above composer', async () => {
+  resetMocks();
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+  const htmlSrc = fs.readFileSync(path.join(process.cwd(), 'index.html'), 'utf8');
+  const clientSrc = fs.readFileSync(path.join(process.cwd(), 'friday-client.js'), 'utf8');
+
+  // 1. #fridayProposal sits above #fridayForm so the Approve checklist isn't hidden below the input bar
+  const posProposal = htmlSrc.indexOf('id="fridayProposal"');
+  const posForm = htmlSrc.indexOf('id="fridayForm"');
+  assert.ok(posProposal > 0 && posForm > posProposal, 'Expected #fridayProposal to appear before #fridayForm');
+
+  // 2. Client wires normalizeClientAction, locate query handling, and prose-draft fallback Prepare Approve bar
+  assert.match(clientSrc, /function normalizeClientAction\(/);
+  assert.match(clientSrc, /function isProposalLocateQuery\(/);
+  assert.match(clientSrc, /function replySuggestsPendingApproval\(/);
+  assert.match(clientSrc, /function renderFallbackApprovalExtractorBar\(/);
+
+  // 3. Worker recovers structured actions when model replies "approve below" with actions: [], and resolves missing IDs by title
+  const origFetch = globalThis.fetch;
+  let geminiCalls = 0;
+  globalThis.fetch = async (url, init) => {
+    const s = String(url);
+    if (s.includes(':generateContent')) {
+      geminiCalls += 1;
+      if (geminiCalls === 1) {
+        return new Response(JSON.stringify({
+          candidates: [{
+            content: {
+              parts: [{
+                text: JSON.stringify({
+                  reply: 'I drafted "Stats Chapter 4" for tomorrow and marked "OS Slides" complete. Tap Approve below to save!',
+                  actions: [],
+                  followUps: ['Approve changes'],
+                  memoryUpdates: [],
+                }),
+              }],
+            },
+          }],
+        }), { status: 200 });
+      }
+      return new Response(JSON.stringify({
+        candidates: [{
+          content: {
+            parts: [{
+              text: JSON.stringify({
+                actions: [
+                  { op: 'add', collection: 'task', title: 'Stats Chapter 4', date: '2026-12-28', priority: 'urgent' },
+                  { op: 'done', collection: 'task', title: 'OS Slides' },
+                ],
+              }),
+            }],
+          },
+        }],
+      }), { status: 200 });
+    }
+    return origFetch(url, init);
+  };
+  try {
+    const res = await callWorker('/api/friday', {
+      method: 'POST',
+      token: makeFakeJwt({ sub: 'uid-approve-recover' }),
+      body: {
+        message: 'draft stats chapter 4 and mark os slides done',
+        planner: { tasks: [{ id: 'task_os_99', title: 'OS Slides', done: false }] },
+      },
+    });
+    assert.equal(res.status, 200);
+    const body = await res.json();
+    assert.equal(geminiCalls, 2);
+    assert.equal(body.actions.length, 2);
+    assert.deepEqual(
+      { op: body.actions[0].op, collection: body.actions[0].collection, priority: body.actions[0].priority },
+      { op: 'create', collection: 'tasks', priority: 'High' }
+    );
+    assert.deepEqual(
+      { op: body.actions[1].op, collection: body.actions[1].collection, id: body.actions[1].id },
+      { op: 'complete', collection: 'tasks', id: 'task_os_99' }
+    );
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
