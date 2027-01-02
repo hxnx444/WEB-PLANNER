@@ -255,3 +255,11 @@ test("weekly planner renders seven days, a summary, and all entry types", () => 
     /originalRenderHome[\s\S]*?originalRenderHome\(\)[\s\S]*?window\.renderWeek\(\)/,
   );
 });
+
+test("Firebase Auth handles auth/permission-denied-on-the-service without unhandled storage-event rejections", () => {
+  assert.match(client, /auth\/permission-denied-on-the-service/);
+  assert.match(client, /isStsPermissionDeniedError/);
+  assert.match(client, /addEventListener\('unhandledrejection'/);
+  assert.match(client, /stsRefreshBlocked/);
+});
+

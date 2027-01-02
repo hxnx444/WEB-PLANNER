@@ -73,6 +73,91 @@
   let activePhotoUrl = '';
   let restartPending = false;
   let initialized = false;
+  let radialView = false;
+
+  function renderRadialMandalaHtml() {
+    const rules = getActiveRules();
+    const numDays = 31;
+    const numRings = Math.max(1, rules.length);
+    const cx = 250;
+    const cy = 228;
+    const minR = 54;
+    const maxR = 176;
+    const stepR = (maxR - minR) / numRings;
+    const labelX = 24;
+    const labelW = cx - labelX;
+    const rad = Math.PI / 180;
+    const todayKey = todayStr();
+
+    let rows = '';
+    let sectors = '';
+    let labels = '';
+
+    for (let rIdx = 0; rIdx < numRings; rIdx++) {
+      // Outermost ring aligns with row 0 (top), moving down to innermost ring.
+      const rule = rules[rIdx];
+      const rOuter = maxR - rIdx * stepR;
+      const rInner = rOuter - stepR;
+      const yTop = cy - rOuter;
+      const rowH = stepR;
+      const shortName = String(rule.label || '').length > 26
+        ? `${String(rule.label).slice(0, 25)}…`
+        : String(rule.label || '');
+
+      rows += `<g class="radial-habit-label-row">
+        <rect x="${labelX}" y="${yTop.toFixed(2)}" width="${labelW}" height="${rowH.toFixed(2)}" fill="var(--card, #FFF8FB)" stroke="var(--line, rgba(225,29,72,0.28))" stroke-width="1"/>
+        <text x="${(labelX + 10).toFixed(1)}" y="${(yTop + rowH / 2).toFixed(2)}" dominant-baseline="central" font-size="${numRings > 6 ? 10.5 : 11.5}" font-weight="600" fill="var(--ink, #2D121D)">${esc(shortName)}</text>
+      </g>`;
+
+      for (let d = 1; d <= numDays; d++) {
+        const ds = addDays(state.startDate, d - 1);
+        const log = state.logs[ds];
+        const done = log ? isRuleComplete(rule, log) : false;
+        const isToday = ds === todayKey;
+        const startAngle = -90 + ((d - 1) * 270) / numDays;
+        const endAngle = -90 + (d * 270) / numDays;
+
+        const x1 = cx + rOuter * Math.cos(startAngle * rad);
+        const y1 = cy + rOuter * Math.sin(startAngle * rad);
+        const x2 = cx + rOuter * Math.cos(endAngle * rad);
+        const y2 = cy + rOuter * Math.sin(endAngle * rad);
+        const x3 = cx + rInner * Math.cos(endAngle * rad);
+        const y3 = cy + rInner * Math.sin(endAngle * rad);
+        const x4 = cx + rInner * Math.cos(startAngle * rad);
+        const y4 = cy + rInner * Math.sin(startAngle * rad);
+
+        const pathData = `M ${x1.toFixed(2)} ${y1.toFixed(2)} A ${rOuter.toFixed(2)} ${rOuter.toFixed(2)} 0 0 1 ${x2.toFixed(2)} ${y2.toFixed(2)} L ${x3.toFixed(2)} ${y3.toFixed(2)} A ${rInner.toFixed(2)} ${rInner.toFixed(2)} 0 0 0 ${x4.toFixed(2)} ${y4.toFixed(2)} Z`;
+
+        sectors += `<path d="${pathData}" class="radial-sector c75-mandala-cell${done ? ' is-done' : ''}${isToday ? ' is-today' : ''}" data-c75-mandala-day="${ds}" data-c75-rule-id="${esc(rule.id)}" role="button" tabindex="0" aria-label="Day ${d} ${esc(rule.label)} ${done ? 'completed' : 'open'}"><title>Day ${d} (${fmtShortDate(ds)}) · ${esc(rule.label)}: ${done ? 'Done' : 'Open'}</title></path>`;
+      }
+    }
+
+    for (let d = 1; d <= numDays; d++) {
+      const ds = addDays(state.startDate, d - 1);
+      const isToday = ds === todayKey;
+      const angle = -90 + ((d - 0.5) * 270) / numDays;
+      const lx = cx + (maxR + 15) * Math.cos(angle * rad);
+      const ly = cy + (maxR + 15) * Math.sin(angle * rad);
+      labels += `<text x="${lx.toFixed(2)}" y="${ly.toFixed(2)}" text-anchor="middle" dominant-baseline="central" class="radial-day-num${isToday ? ' is-today' : ''}">${String(d).padStart(2, '0')}</text>`;
+    }
+
+    const petals = Array.from({ length: 6 }, (_, i) => {
+      const rot = i * 60;
+      return `<ellipse cx="0" cy="-16" rx="7.5" ry="15" transform="rotate(${rot})" fill="var(--rose, #E11D48)"/>`;
+    }).join('');
+
+    return `<div class="c75-mandala-wrap radial-tracker-stage">
+      <div class="radial-motto">“Our habits shape who we are.”</div>
+      <svg viewBox="0 0 468 446" class="radial-tracker-svg" role="group" aria-label="31-day radial challenge tracker">
+        <circle cx="${cx}" cy="${cy}" r="${(minR - 2).toFixed(2)}" fill="var(--blush, #FFF0F6)" stroke="var(--line, rgba(225,29,72,0.22))" stroke-width="1"/>
+        <g transform="translate(${cx}, ${cy})"><g class="radial-blossom-spin">${petals}<circle cx="0" cy="0" r="5" fill="var(--blush, #FFF0F6)"/></g></g>
+        <g class="radial-rows-layer">${rows}</g>
+        <g class="radial-sectors-layer">${sectors}</g>
+        <g class="radial-days-layer">${labels}</g>
+      </svg>
+      <div class="taskmeta" style="text-align:center;margin-top:6px">Days 01–31 · Click any arc segment to stamp complete</div>
+    </div>`;
+  }
 
   function todayStr() {
     const d = new Date();
@@ -690,10 +775,16 @@
         <div class="c75-side-col">
           <div class="card c75-board-card">
             <div class="c75-card-head">
-              <h3>75-Day Stamp Board</h3>
-              <span class="c75-sub">Started ${fmtShortDate(state.startDate)}</span>
+              <div>
+                <h3>75-Day Stamp Board</h3>
+                <span class="c75-sub">Started ${fmtShortDate(state.startDate)}</span>
+              </div>
+              <div class="toolbar">
+                <button type="button" class="btn small ${!radialView ? 'primary' : 'soft'}" id="c75GridModeBtn">Grid</button>
+                <button type="button" class="btn small ${radialView ? 'primary' : 'soft'}" id="c75MandalaModeBtn">Mandala ❀</button>
+              </div>
             </div>
-            <div class="c75-stamp-grid">${gridHtml}</div>
+            ${radialView ? renderRadialMandalaHtml() : `<div class="c75-stamp-grid">${gridHtml}</div>`}
             <div class="c75-milestones">${milestonesHtml}</div>
           </div>
         </div>
@@ -822,6 +913,47 @@
       });
     });
 
+    document.getElementById('c75GridModeBtn')?.addEventListener('click', () => {
+      radialView = false;
+      renderAll();
+    });
+    document.getElementById('c75MandalaModeBtn')?.addEventListener('click', () => {
+      radialView = true;
+      renderAll();
+    });
+
+    root.querySelectorAll('[data-c75-mandala-day]').forEach(cell => {
+      const toggleMandalaCell = () => {
+        const ds = cell.dataset.c75MandalaDay;
+        const ruleId = cell.dataset.c75RuleId;
+        if (!ds || !ruleId) return;
+        if (!state.logs[ds]) state.logs[ds] = { checks: {}, waterMl: 0, pages: 0, note: '', hasPhoto: false };
+        const log = state.logs[ds];
+        const rules = getActiveRules();
+        const rule = rules.find(r => r.id === ruleId);
+        if (!rule) return;
+        const wasDone = isRuleComplete(rule, log);
+        if (rule.kind === 'water') {
+          log.waterMl = wasDone ? 0 : (state.waterTargetMl || 3000);
+          log.checks[ruleId] = !wasDone;
+        } else if (rule.kind === 'read') {
+          log.pages = wasDone ? 0 : (state.pagesTarget || 10);
+          log.checks[ruleId] = !wasDone;
+        } else {
+          log.checks[ruleId] = !wasDone;
+        }
+        saveState();
+        renderAll();
+      };
+      cell.addEventListener('click', toggleMandalaCell);
+      cell.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          toggleMandalaCell();
+        }
+      });
+    });
+
     document.getElementById('c75JumpToday')?.addEventListener('click', () => {
       selectedDate = todayStr();
       renderAll();
@@ -896,6 +1028,17 @@
     exportState,
     mergeRemoteState,
     getSummary,
+    getDayStates: () => {
+      if (!state) state = loadState();
+      const map = {};
+      const start = state.startDate || todayStr();
+      for (let i = 0; i < 75; i++) {
+        const ds = addDays(start, i);
+        const st = computeDayStats(ds);
+        map[ds] = { done: st.done, total: st.total, pct: st.pct, complete: st.complete };
+      }
+      return map;
+    },
   };
 
   if (typeof document !== 'undefined') {

@@ -11,8 +11,10 @@ test("Phase 11-1: Midnight dark blue sparkly theme and app-wide animations respe
   const html = read("index.html");
   const css = read("stationery.css");
 
-  assert.match(html, /data-theme-btn="midnight"/);
-  assert.match(html, /\['pink','lavender','matcha','midnight'\]/);
+  assert.match(html, /data-theme="midnight"/);
+  assert.match(html, /class="pink-hour-world"/);
+  assert.match(html, /hello hana/);
+  assert.match(html, /data-orb-state="idle"/);
   assert.match(css, /html\[data-theme="midnight"\]/);
   assert.match(css, /@keyframes midnightStarTwinkle/);
   assert.match(css, /@keyframes gentleLiftIn/);

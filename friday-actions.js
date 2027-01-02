@@ -2,7 +2,7 @@
 const ALLOWED={
  create:['tasks','events','assessments','goals','workouts','habits','journal','resources','wellness','timetable','studyDecks','alarms','focus'],
  update:['tasks','events','assessments','goals','workouts','journal','resources','wellness'],
- complete:['tasks','assessments','goals','habits'],
+ complete:['tasks','assessments','goals','habits','yearRing'],
  delete:['tasks','events','assessments','goals','workouts','habits','journal','resources','timetable','studyDecks','alarms']
 };
 const cleanText=(v,max=240)=>typeof v==='string'?v.trim().slice(0,max):'';
@@ -118,6 +118,18 @@ function validatePlannerAction(action){
    out.cards=cards;
   }
  } else {
+  if(collection==='yearRing'){
+   const title=cleanText(action.title||action.name||action.area,160);
+   const rawId=cleanText(action.id||action.areaId||title,120);
+   if(!rawId&&!title)throw Error('Pearl Ring action needs an area id or name.');
+   out.id=/^[A-Za-z0-9_-]{1,120}$/.test(rawId)?rawId:(cleanText(rawId.toLowerCase().replace(/[^a-z0-9_-]+/g,'-'),120)||'area');
+   if(title)out.title=title;
+   if(cleanText(action.areaId,60))out.areaId=cleanText(action.areaId,60);
+   const d=cleanText(action.date,10);
+   if(d&&!validDate(d))throw Error('The proposed Pearl Ring date is invalid.');
+   if(d)out.date=d;
+   return out;
+  }
   const id=cleanText(action.id,120);if(!/^[A-Za-z0-9_-]{1,120}$/.test(id))throw Error('Invalid planner item ID.');out.id=id;
   if(op==='update'){
    out.title=cleanText(action.title||action.name,160);
@@ -169,7 +181,7 @@ function applyPlannerActions(data,actions){
  const todayIso=new Date().toISOString().slice(0,10);
  for(const raw of actions){
   const a=validatePlannerAction(raw);
-  if(['habits','wellness','timetable','studyDecks','alarms'].includes(a.collection))continue;
+  if(['habits','wellness','timetable','studyDecks','alarms','yearRing'].includes(a.collection))continue;
   const list=next[a.collection];
   if(!Array.isArray(list))throw Error(`Collection ${a.collection} is unavailable.`);
   if(a.op==='create'){
@@ -310,6 +322,38 @@ function applyExtraActions(extrasState,actions,todayStr){
  return {state,changes};
 }
 
-root.DIARY75FridayActions={validatePlannerAction,applyPlannerActions,applyHabitActions,applyExtraActions};
+function applyYearRingActions(yearRingState,actions,todayStr){
+ const state={
+  updatedAt:Number(yearRingState?.updatedAt)||0,
+  areas:JSON.parse(JSON.stringify(Array.isArray(yearRingState?.areas)?yearRingState.areas:[])),
+  ticks:JSON.parse(JSON.stringify(Array.isArray(yearRingState?.ticks)?yearRingState.ticks:[]))
+ };
+ const changes=[];
+ let newestIndex=-1;
+ for(const raw of actions){
+  const a=validatePlannerAction(raw);
+  if(a.collection!=='yearRing'||a.op!=='complete')continue;
+  const dKey=a.date||todayStr;
+  const needle=cleanText(a.areaId||a.title||a.id,120).toLowerCase();
+  const area=state.areas.find(ar=>String(ar.id||'').toLowerCase()===String(a.id||'').toLowerCase())
+   || state.areas.find(ar=>String(ar.id||'').toLowerCase()===String(a.areaId||'').toLowerCase())
+   || state.areas.find(ar=>{
+    const nm=String(ar.name||'').toLowerCase();
+    const dg=String(ar.dailyGoal||'').toLowerCase();
+    return needle&&((nm&&(nm===needle||nm.includes(needle)||needle.includes(nm)))||(dg&&(dg.includes(needle)||needle.includes(dg))));
+   });
+  if(!area)throw Error(`Could not find Pearl Ring area matching "${a.title||a.id}".`);
+  const already=state.ticks.some(t=>t.date===dKey&&t.areaId===area.id);
+  if(!already){
+   state.ticks.push({id:`friday_yr_${Date.now().toString(36)}_${Math.random().toString(36).slice(2,6)}`,areaId:area.id,date:dKey,at:Date.now()});
+   newestIndex=Math.min(364,state.ticks.length-1);
+   state.updatedAt=Date.now();
+   changes.push({op:'completed',collection:'yearRing',id:area.id,title:`${area.name} pearl (${dKey})`});
+  }
+ }
+ return {state,changes,newestIndex};
+}
+
+root.DIARY75FridayActions={validatePlannerAction,applyPlannerActions,applyHabitActions,applyExtraActions,applyYearRingActions};
 if(typeof module!=='undefined'&&module.exports)module.exports=root.DIARY75FridayActions;
 })(typeof globalThis!=='undefined'?globalThis:window);

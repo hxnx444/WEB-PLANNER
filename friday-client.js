@@ -1,5 +1,5 @@
 const $f = id => document.getElementById(id);
-let pending = null, undoSnapshot = null, undoHabitsSnapshot = null, undoExtrasSnapshot = null, lastUndoLabel = '', lastMentioned = null, builtInAiReady = false;
+let pending = null, undoSnapshot = null, undoHabitsSnapshot = null, undoExtrasSnapshot = null, undoYearRingSnapshot = null, lastUndoLabel = '', lastMentioned = null, builtInAiReady = false;
 const isSignedIn = () => Boolean(window.DIARY75?.getUid?.());
 const historyKey = () => `diary75_friday_history_${window.DIARY75?.getUid?.() || 'signed-out'}`;
 const threadsKey = () => `diary75_friday_threads_${window.DIARY75?.getUid?.() || 'signed-out'}`;
@@ -1006,11 +1006,40 @@ function captureLiveAwareness() {
         minutesAgo: Math.max(0, Math.round((now - Number(lr.unlockedAt || 0)) / 60000))
       }
     : null;
+  const energyContext = (() => {
+    try {
+      const tKey = localToday();
+      const wellnessAll = JSON.parse(localStorage.getItem('diary75_wellness') || '{}');
+      const wToday = (wellnessAll && wellnessAll[tKey]) || {};
+      const intentionsAll = JSON.parse(localStorage.getItem('diary75_intentions') || '{}');
+      const mToday = (intentionsAll && intentionsAll[tKey]) || {};
+      const pData = window.DIARY75?.getData?.() || {};
+      const addDays = window.DIARY75Core?.addLocalDays || (d => d);
+      const in3d = addDays(tKey, 3);
+      const openTasksToday = (Array.isArray(pData.tasks) ? pData.tasks : []).filter(t => t && !t.done && t.date === tKey).length;
+      const examsSoon = (Array.isArray(pData.assessments) ? pData.assessments : []).filter(a => a && !a.done && a.date >= tKey && a.date <= in3d).length;
+      const sleep = String(wToday.sleep || '');
+      const water = Math.max(0, Math.min(8, Number(wToday.water) || 0));
+      const cycle = String(wToday.cycle || '');
+      const mood = String(mToday.mood || '');
+      const isLowEnergy = Boolean(
+        sleep === '<6h' ||
+        cycle === 'Luteal' ||
+        cycle === 'Menstrual' ||
+        mood === 'Low' ||
+        openTasksToday >= 6
+      );
+      return { sleep, water, cycle, mood, openTasksToday, examsSoon, isLowEnergy };
+    } catch {
+      return null;
+    }
+  })();
   return {
     activePage: activePage === 'friday' && lastNonFridayPage ? `friday (came from ${lastNonFridayPage})` : activePage,
     focusTimer: focusActive ? { remaining: focusLabel, target: focusLinked.replace(/^Focusing on:\s*/i, '').slice(0, 60) } : null,
     focusRewards: focusProg ? { unlockedCount: focusProg.unlockedCount, totalRewards: focusProg.totalRewards, streakDays: focusProg.streakDays, nextTitle: focusProg.next?.title || null } : null,
     lastUnlockedReward,
+    energyContext,
     challenge75: (() => {
       try {
         const s = window.DIARY75Challenge?.getSummary?.();
@@ -1283,23 +1312,132 @@ function renderMemoryList() {
   }
   const meta = readMemoryMeta();
   const infer = window.DIARY75FridayMemory?.inferLayer;
-  box.innerHTML = mem.map((fact, idx) => {
-    const layer = meta[fact.toLowerCase()]?.layer || (infer ? infer(fact) : '');
-    const tag = layer ? `<small style="opacity:.68;font-size:10px;letter-spacing:.04em;margin-right:4px">[${escapeText(layer.replace('_', ' '))}]</small>` : '';
-    return `<div class="memory-chip">
-    <span>${tag}${escapeText(fact)}</span>
-    <button type="button" class="memory-del" data-mem-idx="${idx}" aria-label="Forget memory">×</button>
-  </div>`;
-  }).join('');
+  const BUCKETS = [
+    { key: 'about', label: 'About you', match: (l) => l === 'PERSONAL' },
+    { key: 'uni', label: 'Uni & goals', match: (l) => l === 'DOMAIN' || l === 'LONG_TERM' },
+    { key: 'focus', label: 'Current focus', match: (l) => l === 'WORKING' },
+    { key: 'recent', label: 'Recent', match: (l) => l === 'EPISODIC' },
+  ];
+  const entries = mem.map((fact, idx) => {
+    const k = fact.toLowerCase();
+    const m = meta[k] || {};
+    const layer = m.layer || (infer ? infer(fact) : 'LONG_TERM');
+    return {
+      idx,
+      fact,
+      layer,
+      pinned: Boolean(m.pinned),
+      updatedAt: Number(m.updatedAt || 0),
+    };
+  });
+
+  const groupsHtml = BUCKETS.map((bucket) => {
+    const items = entries
+      .filter((e) => bucket.match(e.layer))
+      .sort((a, b) => (Number(b.pinned) - Number(a.pinned)) || (b.updatedAt - a.updatedAt));
+    if (!items.length) return '';
+    return `<div class="memory-group-block" data-mem-group="${bucket.key}">
+      <div class="memory-group-head">
+        <span>${escapeText(bucket.label)}</span>
+        <span class="memory-group-count">${items.length}</span>
+      </div>
+      <div class="memory-group-list">
+        ${items.map((item) => `<div class="memory-chip-v2${item.pinned ? ' is-pinned' : ''}" data-mem-row="${item.idx}">
+          <span class="memory-chip-text" dir="auto">${escapeText(item.fact)}</span>
+          <div class="memory-chip-actions">
+            <button type="button" class="memory-act-btn${item.pinned ? ' is-active' : ''}" data-mem-pin="${item.idx}" title="${item.pinned ? 'Unpin memory' : 'Pin memory'}" aria-label="${item.pinned ? 'Unpin' : 'Pin'} memory" aria-pressed="${item.pinned ? 'true' : 'false'}">📌</button>
+            <button type="button" class="memory-act-btn" data-mem-edit="${item.idx}" title="Edit memory" aria-label="Edit memory">✎</button>
+            <button type="button" class="memory-act-btn memory-del" data-mem-idx="${item.idx}" title="Forget memory" aria-label="Forget memory">×</button>
+          </div>
+        </div>`).join('')}
+      </div>
+    </div>`;
+  }).filter(Boolean).join('');
+
+  box.innerHTML = `<div class="memory-groups-wrap">${groupsHtml}</div>`;
+
+  box.querySelectorAll('[data-mem-pin]').forEach(btn => btn.addEventListener('click', () => {
+    const idx = Number(btn.dataset.memPin);
+    const current = readMemory();
+    const target = current[idx];
+    if (!target) return;
+    const nextMeta = readMemoryMeta();
+    const k = target.toLowerCase();
+    const prev = nextMeta[k] || {};
+    nextMeta[k] = {
+      ...prev,
+      layer: prev.layer || (infer ? infer(target) : 'LONG_TERM'),
+      updatedAt: Number(prev.updatedAt || Date.now()),
+      deletedAt: 0,
+      pinned: !prev.pinned,
+    };
+    saveMemoryMeta(nextMeta);
+    renderMemoryList();
+    window.dispatchEvent(new CustomEvent('diary75:extras-changed'));
+    window.DIARY75Sync?.pushExtrasNow?.();
+  }));
+
+  box.querySelectorAll('[data-mem-edit]').forEach(btn => btn.addEventListener('click', () => {
+    const idx = Number(btn.dataset.memEdit);
+    const row = box.querySelector(`[data-mem-row="${idx}"]`);
+    const textEl = row?.querySelector('.memory-chip-text');
+    const current = readMemory();
+    const orig = current[idx];
+    if (!orig || !textEl || textEl.querySelector('input')) return;
+    const inp = document.createElement('input');
+    inp.type = 'text';
+    inp.className = 'ph-inline-edit';
+    inp.value = orig;
+    inp.maxLength = 220;
+    inp.setAttribute('aria-label', 'Edit remembered fact');
+    textEl.textContent = '';
+    textEl.appendChild(inp);
+    inp.focus();
+    inp.select();
+    let closed = false;
+    const finish = (commit) => {
+      if (closed) return;
+      closed = true;
+      const val = inp.value.trim().slice(0, 220);
+      if (commit && val && val !== orig) {
+        const nextMeta = readMemoryMeta();
+        const oldKey = orig.toLowerCase();
+        const newKey = val.toLowerCase();
+        const oldMeta = nextMeta[oldKey] || {};
+        if (oldKey !== newKey) {
+          nextMeta[oldKey] = { ...oldMeta, updatedAt: Number(oldMeta.updatedAt || 0), deletedAt: Date.now() };
+        }
+        nextMeta[newKey] = {
+          layer: oldMeta.layer || (infer ? infer(val) : 'LONG_TERM'),
+          updatedAt: Date.now(),
+          deletedAt: 0,
+          explicit: true,
+          ...(oldMeta.pinned ? { pinned: true } : {}),
+        };
+        saveMemoryMeta(nextMeta);
+        const nextList = current.map((f, i) => (i === idx ? val : f));
+        saveMemory(nextList);
+        window.DIARY75Sync?.pushExtrasNow?.();
+      } else {
+        renderMemoryList();
+      }
+    };
+    inp.addEventListener('keydown', e => {
+      if (e.key === 'Enter') { e.preventDefault(); finish(true); }
+      else if (e.key === 'Escape') { e.preventDefault(); finish(false); }
+    });
+    inp.addEventListener('blur', () => finish(true), { once: true });
+  }));
+
   box.querySelectorAll('[data-mem-idx]').forEach(btn => btn.addEventListener('click', () => {
     const idx = Number(btn.dataset.memIdx);
     const current = readMemory();
     const removed = current[idx];
     if (removed) {
-      const meta = readMemoryMeta();
+      const nextMeta = readMemoryMeta();
       const k = removed.toLowerCase();
-      meta[k] = { updatedAt: Number(meta[k]?.updatedAt || 0), deletedAt: Date.now() };
-      saveMemoryMeta(meta);
+      nextMeta[k] = { updatedAt: Number(nextMeta[k]?.updatedAt || 0), deletedAt: Date.now() };
+      saveMemoryMeta(nextMeta);
     }
     const next = current.filter((_, i) => i !== idx);
     saveMemory(next);
@@ -2740,7 +2878,33 @@ function buildAssistantActionsEl(text) {
       });
       toneWrap.append(tBtn);
     }
-    actions.append(copyBtn, jBtn, retryBtn, toneWrap);
+    const taskBtn = document.createElement('button');
+    taskBtn.type = 'button';
+    taskBtn.className = 'friday-mini-act';
+    taskBtn.textContent = '＋ Task';
+    taskBtn.title = 'Turn this reply into a task for today';
+    taskBtn.addEventListener('click', () => {
+      const firstLine = String(text || '')
+        .replace(/[`*_#>-]+/g, ' ')
+        .split('\n')
+        .map(s => s.trim())
+        .find(Boolean) || 'Follow up with FRIDAY';
+      const title = firstLine.length > 90 ? firstLine.slice(0, 87).trim() + '…' : firstLine;
+      if (typeof window.DIARY75?.getData === 'function' && typeof window.addPinkHourRitual === 'function') {
+        const inp = document.getElementById('phRitualInput');
+        if (inp) {
+          inp.value = title;
+          window.addPinkHourRitual();
+          taskBtn.textContent = 'Added ✓';
+          taskBtn.disabled = true;
+          return;
+        }
+      }
+      navigator.clipboard?.writeText(title).catch(() => {});
+      taskBtn.textContent = 'Copied ✓';
+      taskBtn.disabled = true;
+    });
+    actions.append(copyBtn, taskBtn, jBtn, retryBtn, toneWrap);
   }
   const st = window.DIARY75Storage;
   if (st?.detectCasualDeadlineChips) {
@@ -3055,12 +3219,52 @@ function restoreHistory() {
     const loops = getOpenLoops();
     const live = captureLiveAwareness();
     const epLoop = loops.find(l => l.kind === 'episodic')?.text;
-    const epHint = epLoop ? ` Last time we were looking at ${epLoop.replace(/^\d{4}-\d{2}-\d{2}\s+/, '').slice(0, 80)}.` : '';
+    const deadlineLoop = loops.find(l => l.kind === 'deadline' && l.urgent)?.text;
+    const epHint = epLoop ? ` Last time we touched on ${epLoop.replace(/^\d{4}-\d{2}-\d{2}\s+/, '').slice(0, 72)}.` : '';
+    const deadlineHint = deadlineLoop ? ` Heads-up: ${deadlineLoop}.` : '';
+    const hr = new Date().getHours();
+    const greet = hr < 12 ? 'Good morning, Hana' : hr < 17 ? 'Good afternoon, Hana' : hr < 22 ? 'Good evening, Hana' : 'Late-night check-in, Hana';
     const gapHint = live.hoursSinceLastChat !== null && live.hoursSinceLastChat >= 12
       ? ' Lovely to have you back.'
       : '';
-    const opening = `Hello.${gapHint}${epHint || " What's on your mind today? Drop a thought, ask a question, or share a file whenever you're ready."}`;
-    bubble('FRIDAY', opening, '');
+    const energyHint = live.energyContext?.isLowEnergy
+      ? " Looks like a softer-energy day — we can keep things light."
+      : '';
+    const opening = `${greet}.${gapHint}${deadlineHint || epHint || energyHint || " What's on your mind today?"}`;
+    const welcomeEl = bubble('FRIDAY', opening, '');
+    if (welcomeEl) {
+      welcomeEl.classList.add('friday-welcome-card');
+      const starters = live.energyContext?.isLowEnergy
+        ? [
+            ['20m gentle reset', 'Give me one calm 20-minute reset I can start right now.'],
+            ['Lighten today', 'Look at today and help me trim anything non-essential so I can protect my rest.'],
+            ['Uni deadlines', 'Check my upcoming uni deadlines and tell me what matters most next.'],
+            ['Just talk', 'Hey FRIDAY, I just want to chat for a minute.'],
+          ]
+        : [
+            ['Plan my day', 'Help me make a realistic, gentle plan for today based on what is open.'],
+            ['20m gentle reset', 'Give me one calm 20-minute reset I can start right now.'],
+            ['Uni deadlines', 'Check my upcoming uni deadlines and tell me what matters most next.'],
+            ['Just talk', 'Hey FRIDAY, I just want to chat for a minute.'],
+          ];
+      const chipRow = document.createElement('div');
+      chipRow.className = 'friday-starter-row';
+      for (const [label, prompt] of starters) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'friday-starter-chip';
+        b.textContent = label;
+        b.addEventListener('click', () => {
+          const inp = $f('fridayPrompt');
+          if (!inp || isSending) return;
+          inp.value = prompt;
+          inp.focus();
+          $f('fridayForm')?.requestSubmit?.();
+        });
+        chipRow.append(b);
+      }
+      welcomeEl.append(chipRow);
+    }
   } else {
     for (const item of history) bubble(item.role === 'user' ? 'YOU' : 'FRIDAY', item.text, item.time || '');
   }
@@ -4090,6 +4294,7 @@ function normalizeClientAction(raw, plannerData = null) {
     deck: 'studyDecks', flashcard: 'studyDecks', flashcards: 'studyDecks', studydeck: 'studyDecks', studydecks: 'studyDecks',
     sprint: 'focus', timer: 'focus', pomodoro: 'focus',
     water: 'wellness', sleep: 'wellness', cycle: 'wellness',
+    pearl: 'yearRing', pearls: 'yearRing', yearring: 'yearRing', ring: 'yearRing', '6goals': 'yearRing',
   };
   const a = { ...raw };
   const rawOp = String(a.op || '').trim().toLowerCase();
@@ -4101,6 +4306,23 @@ function normalizeClientAction(raw, plannerData = null) {
     if (pl === 'urgent' || pl === 'high') a.priority = 'High';
     else if (pl === 'low') a.priority = 'Low';
     else if (pl === 'medium' || pl === 'normal') a.priority = 'Normal';
+  }
+  if (a.collection === 'yearRing' && a.op === 'complete') {
+    const yr = typeof window.readYearRing === 'function' ? window.readYearRing() : { areas: [] };
+    const areas = Array.isArray(yr?.areas) ? yr.areas : [];
+    const curId = String(a.id || a.areaId || '').trim().toLowerCase();
+    const q = String(a.title || a.name || a.area || curId || '').trim().toLowerCase();
+    const hit = areas.find(ar => String(ar.id || '').toLowerCase() === curId)
+      || (q ? areas.find(ar => {
+        const nm = String(ar.name || '').toLowerCase();
+        const dg = String(ar.dailyGoal || '').toLowerCase();
+        return nm === q || nm.includes(q) || q.includes(nm) || dg.includes(q);
+      }) : null);
+    if (hit) {
+      a.id = String(hit.id);
+      if (!a.title) a.title = String(hit.name || hit.id);
+    }
+    return a;
   }
   if (a.op !== 'create' && a.collection !== 'wellness') {
     const data = plannerData || window.DIARY75?.getData?.() || {};
@@ -4299,6 +4521,100 @@ function renderInlineProposalBar(actions) {
   }
 }
 
+function analyzeProposalConflicts(actions) {
+  const perIndex = new Map();
+  const warnings = [];
+  const pData = window.DIARY75?.getData?.() || {};
+  const timetable = (() => { try { const v = JSON.parse(localStorage.getItem('diary75_timetable') || '[]'); return Array.isArray(v) ? v : []; } catch { return []; } })();
+  const parseMins = (hhmm) => {
+    const m = String(hhmm || '').match(/^(\d{1,2}):(\d{2})$/);
+    return m ? Number(m[1]) * 60 + Number(m[2]) : null;
+  };
+  const existingTasks = Array.isArray(pData.tasks) ? pData.tasks : [];
+  const existingEvents = Array.isArray(pData.events) ? pData.events : [];
+  const existingAssess = Array.isArray(pData.assessments) ? pData.assessments : [];
+  const dayNamesShort = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const proposedAddsByDate = {};
+  const seenKeys = new Map();
+
+  const flag = (idx, text) => {
+    if (!perIndex.has(idx)) perIndex.set(idx, []);
+    const list = perIndex.get(idx);
+    if (!list.includes(text)) list.push(text);
+  };
+
+  actions.forEach((a, idx) => {
+    if (!a || typeof a !== 'object') return;
+    const op = String(a.op || 'add').toLowerCase();
+    if (op === 'delete') return;
+    const date = String(a.date || '').trim();
+    const normTitle = String(a.title || '').trim().toLowerCase();
+    if (date && (op === 'add' || op === 'create')) {
+      proposedAddsByDate[date] = (proposedAddsByDate[date] || 0) + 1;
+    }
+    if (date && normTitle && (op === 'add' || op === 'create')) {
+      const dupKey = `${String(a.collection || 'tasks').toLowerCase()}|${date}|${normTitle}`;
+      if (seenKeys.has(dupKey)) {
+        flag(idx, `Duplicate proposal on ${date}`);
+        warnings.push(`Duplicate item "${a.title}" proposed for ${date}.`);
+      } else {
+        seenKeys.set(dupKey, idx);
+      }
+      const inPlanner = [...existingTasks, ...existingEvents, ...existingAssess].some(
+        x => x && x.date === date && String(x.title || '').trim().toLowerCase() === normTitle
+      );
+      if (inPlanner) {
+        flag(idx, `Already exists on ${date}`);
+        warnings.push(`"${a.title}" already exists on ${date}.`);
+      }
+    }
+    const mins = parseMins(a.time);
+    if (date && mins !== null) {
+      const clashItem = [...existingTasks, ...existingEvents].find(x => {
+        if (!x || x.date !== date || x.done || x.id === a.id) return false;
+        const xm = parseMins(x.time);
+        return xm !== null && Math.abs(xm - mins) < 45;
+      });
+      if (clashItem) {
+        flag(idx, `Clashes with ${clashItem.time} "${clashItem.title}"`);
+        warnings.push(`${a.time} on ${date} overlaps with "${clashItem.title}" (${clashItem.time}).`);
+      }
+      const dt = Date.parse(`${date}T12:00:00Z`);
+      if (Number.isFinite(dt)) {
+        const dow = dayNamesShort[new Date(dt).getUTCDay()];
+        const ttClash = timetable.find(c => c && c.day === dow && parseMins(c.time) !== null && Math.abs(parseMins(c.time) - mins) < 50);
+        if (ttClash) {
+          flag(idx, `Overlaps ${dow} class (${ttClash.subject || ttClash.time})`);
+          warnings.push(`${a.time} overlaps with your ${dow} ${ttClash.subject || 'class'} at ${ttClash.time}.`);
+        }
+      }
+      actions.forEach((other, j) => {
+        if (j <= idx || !other || String(other.op || 'add').toLowerCase() === 'delete') return;
+        if (other.date === date && parseMins(other.time) !== null && Math.abs(parseMins(other.time) - mins) < 45) {
+          flag(idx, `Clashes with "${other.title || 'item'}" (${other.time})`);
+          flag(j, `Clashes with "${a.title || 'item'}" (${a.time})`);
+          warnings.push(`"${a.title || 'Item'}" and "${other.title || 'item'}" overlap around ${a.time} on ${date}.`);
+        }
+      });
+    }
+  });
+
+  Object.entries(proposedAddsByDate).forEach(([date, addCount]) => {
+    const existingOpen = existingTasks.filter(t => t && t.date === date && !t.done).length + existingEvents.filter(e => e && e.date === date).length;
+    const total = existingOpen + addCount;
+    const hasExam = existingAssess.some(as => as && !as.done && as.date === date);
+    if (total >= 6 || (hasExam && total >= 4)) {
+      const note = hasExam ? `Heavy day (${total} items + exam)` : `Heavy day (${total} items)`;
+      warnings.push(`${date} looks overloaded (${total} items${hasExam ? ' alongside an assessment' : ''}).`);
+      actions.forEach((a, idx) => {
+        if (a && a.date === date && String(a.op || 'add').toLowerCase() !== 'delete') flag(idx, note);
+      });
+    }
+  });
+
+  return { perIndex, warnings: [...new Set(warnings)].slice(0, 4) };
+}
+
 function renderProposal(actions) {
   const card = $f('fridayProposal');
   const textEl = $f('fridayProposalText');
@@ -4307,7 +4623,8 @@ function renderProposal(actions) {
   const qcard = $f('fridayQuickProposal');
   const qlist = $f('fridayQuickProposalList');
   const qapply = $f('fridayQuickApply');
-  if (!actions || !actions.length) {
+  const safeActions = Array.isArray(actions) ? actions.filter(a => a && typeof a === 'object') : [];
+  if (!safeActions.length) {
     removeInlineProposalBars();
     if (card) card.hidden = true;
     if (textEl) textEl.innerHTML = '';
@@ -4317,12 +4634,18 @@ function renderProposal(actions) {
     if (qlist) qlist.innerHTML = '';
     return;
   }
-  const hasDelete = actions.some(a => a.op === 'delete');
-  const markup = actions.map((a, idx) => {
-    const label = a.op.toUpperCase();
-    const detail = [
-      a.collection,
-      a.title || a.id,
+  const hasDelete = safeActions.some(a => a.op === 'delete');
+  const conflicts = analyzeProposalConflicts(safeActions);
+  const conflictBanner = conflicts.warnings.length
+    ? `<div class="proposal-conflict-banner"><strong>Heads-up before approving:</strong>${conflicts.warnings.map(w => `<span>· ${escapeText(w)}</span>`).join('')}</div>`
+    : '';
+  const markup = conflictBanner + safeActions.map((a, idx) => {
+    const op = String(a.op || 'add').toLowerCase();
+    const opLabel = op.toUpperCase();
+    const opCls = op === 'delete' ? 'is-del' : op === 'update' ? 'is-upd' : 'is-add';
+    const title = a.title || a.id || a.collection || 'Change';
+    const metaParts = [
+      a.collection || '',
       a.date || '',
       a.time || '',
       a.weight !== undefined ? `${a.weight}% wt` : '',
@@ -4332,10 +4655,19 @@ function renderProposal(actions) {
       a.progress !== undefined ? `${a.progress}%` : '',
       a.priority && a.priority !== 'Normal' ? a.priority : '',
       a.subject || ''
-    ].filter(Boolean).join(' · ');
-    return `<label class="proposal-row${a.op === 'delete' ? ' is-destructive' : ''}">
+    ].filter(Boolean);
+    const rowNotes = conflicts.perIndex.get(idx) || [];
+    const hasRowConflict = rowNotes.length > 0;
+    return `<label class="proposal-row proposal-card-v2${op === 'delete' ? ' is-destructive' : ''}${hasRowConflict ? ' has-conflict' : ''}">
       <input type="checkbox" class="check proposal-check" data-proposal-index="${idx}" checked>
-      <span><strong>${escapeText(label)}</strong> · ${escapeText(detail)}</span>
+      <div class="proposal-card-body">
+        <div class="proposal-card-top">
+          <span class="proposal-op-pill ${opCls}">${escapeText(opLabel)}</span>
+          <strong class="proposal-card-title">${escapeText(title)}</strong>
+        </div>
+        <div class="proposal-card-meta">${metaParts.map(m => `<span class="proposal-meta-chip">${escapeText(m)}</span>`).join('')}</div>
+        ${hasRowConflict ? `<span class="proposal-conflict-pill">⚠ ${escapeText(rowNotes[0])}</span>` : ''}
+      </div>
     </label>`;
   }).join('') + (hasDelete ? `<div class="proposal-warning">Includes deletion(s). Uncheck any item you want to keep.</div>` : '');
   if (textEl && card) {
@@ -4344,19 +4676,20 @@ function renderProposal(actions) {
     textEl.querySelectorAll('.proposal-check').forEach(cb => cb.addEventListener('change', syncProposalControls));
   }
   if (qlist && qcard) {
-    qlist.innerHTML = actions.map((a, idx) => {
-      const label = a.op.toUpperCase();
+    qlist.innerHTML = conflictBanner + safeActions.map((a, idx) => {
+      const label = String(a.op || 'add').toUpperCase();
       const detail = [a.collection, a.title || a.id, a.date || '', a.minutes ? `${a.minutes}m` : ''].filter(Boolean).join(' · ');
-      return `<label class="proposal-row${a.op === 'delete' ? ' is-destructive' : ''}">
+      const rowNotes = conflicts.perIndex.get(idx) || [];
+      return `<label class="proposal-row${a.op === 'delete' ? ' is-destructive' : ''}${rowNotes.length ? ' has-conflict' : ''}">
         <input type="checkbox" class="check quick-proposal-check" data-proposal-index="${idx}" checked>
-        <span><strong>${escapeText(label)}</strong> · ${escapeText(detail)}</span>
+        <span><strong>${escapeText(label)}</strong> · ${escapeText(detail)}${rowNotes.length ? ` <em style="color:#B45309">(⚠ ${escapeText(rowNotes[0])})</em>` : ''}</span>
       </label>`;
     }).join('');
     qcard.hidden = false;
-    if (qapply) qapply.textContent = `Approve (${actions.length})`;
+    if (qapply) qapply.textContent = `Approve (${safeActions.length})`;
   }
   syncProposalControls();
-  renderInlineProposalBar(actions);
+  renderInlineProposalBar(safeActions);
 }
 
 $f('fridayToggleAll')?.addEventListener('click', () => {
@@ -4685,6 +5018,12 @@ function localFridayReply(message, history = []) {
   const mode = readDecisionMode();
   const actions = [];
 
+  // Editorial chapter quick navigation commands
+  const deskRes = window.DIARY75Desktop?.executeCommand?.(message);
+  if (deskRes) {
+    return { reply: deskRes.reply, actions: [] };
+  }
+
   // 0. Casual human greetings & emotional check-ins (Phase 5: natural, composed British persona with zero unsolicited stats)
   if (/^(?:hi|hey|hello|heyy+|hii+|good\s*(?:morning|afternoon|evening)|how\s+are\s+you|how\s+r\s+u|what'?s\s+up|wyd|how\s+are\s+things)(?:\s+(?:friday|there|darling|babe))?\b[!?. ]*$/i.test(lower)) {
     if (/how\s+(are\s+you|r\s+u|are\s+things)/i.test(lower)) {
@@ -4736,6 +5075,103 @@ function localFridayReply(message, history = []) {
     };
   }
 
+  // 0a-1. Quick hydration logging
+  const waterLogMatch = message.match(/^\s*(?:please\s+)?(?:log|add|had|drank)?\s*(?:(\d+)\s*)?(?:cups?|glasses?)?\s*(?:of\s+)?water\b.*$/i);
+  if (waterLogMatch && /\b(log|add|had|drank|cup|cups|glass|glasses|water)\b/i.test(lower) && !/\bhow\s+much|status|target\b/i.test(lower)) {
+    const well = window.DIARY75Extras?.exportExtras?.()?.wellness?.[today] || {};
+    const curWater = Number(well.water) || 0;
+    const delta = waterLogMatch[1] ? Math.max(1, Math.min(8, Number(waterLogMatch[1]))) : 1;
+    const nextWater = Math.min(8, curWater + delta);
+    return {
+      reply: `Logged **${nextWater}/8 cups** of water for today${nextWater >= 8 ? ' — full hydration goal hit ♡' : '.'}`,
+      actions: [{ op: 'create', collection: 'wellness', date: today, water: nextWater }]
+    };
+  }
+
+  // 0a-2. 2027 Pearl Ring status & instant completion
+  if (/\b(2027\s+(?:pearl\s+)?ring|pearl\s+ring|pearls|6\s+areas|life\s+areas)\b/i.test(lower) && typeof window.readYearRing === 'function') {
+    const yr = window.readYearRing();
+    const areas = Array.isArray(yr?.areas) ? yr.areas : [];
+    const todayIds = new Set((yr?.ticks || []).filter(t => t.date === today).map(t => t.areaId));
+    const wantsTick = /\b(tick|light|complete|mark|check\s*off)\b/i.test(lower);
+    if (wantsTick) {
+      const cleaned = lower.replace(/\b(please|tick|light|complete|mark|check|off|my|the|pearl|ring|area|goal|for|today|done|2027)\b/g, ' ').replace(/\s+/g, ' ').trim();
+      const hit = cleaned
+        ? areas.find(a => {
+            const nm = String(a.name || '').toLowerCase();
+            const dg = String(a.dailyGoal || '').toLowerCase();
+            return a.id.toLowerCase() === cleaned || nm.includes(cleaned) || cleaned.includes(nm) || dg.includes(cleaned);
+          })
+        : areas.find(a => !todayIds.has(a.id));
+      if (hit && !todayIds.has(hit.id)) {
+        return {
+          reply: `Lighting your **${hit.name}** pearl for today (${todayIds.size + 1}/6 done today).`,
+          actions: [{ op: 'complete', collection: 'yearRing', id: hit.id, title: hit.name, date: today }]
+        };
+      }
+      if (hit && todayIds.has(hit.id)) {
+        return { reply: `Your **${hit.name}** pearl is already lit for today (${todayIds.size}/6 done).`, actions: [] };
+      }
+    }
+    const openAreas = areas.filter(a => !todayIds.has(a.id));
+    const doneAreas = areas.filter(a => todayIds.has(a.id));
+    if (!openAreas.length && areas.length) {
+      return { reply: `All **6 / 6 pearls** are lit today (${(yr.ticks || []).length} / 365 total)! Enjoy the glow, Hana.`, actions: [] };
+    }
+    const lines = [
+      `**2027 Pearl Ring:** **${(yr.ticks || []).length} / 365** pearls lit (**${todayIds.size} / 6** today).`,
+      doneAreas.length ? `• Lit today: ${doneAreas.map(a => a.name).join(', ')}` : '',
+      openAreas.length ? `• Still waiting: **${openAreas.map(a => `${a.name} (${a.dailyGoal})`).join(' · ')}**.` : '',
+      openAreas[0] ? `Want the quickest win? Start with **${openAreas[0].name}** — or tell me _"light ${openAreas[0].name} pearl"_ and I'll dot it for you.` : ''
+    ].filter(Boolean);
+    return { reply: lines.join('\n'), actions: [] };
+  }
+
+  // 0a-3. Time-blocked "Next 2 hours" tactical sprint
+  if (/\b(next\s*(?:2|two)\s*(?:h|hr|hrs|hours?)|time[- ]?block)\b/i.test(lower)) {
+    const nowDt = new Date();
+    const fmtClock = (minsOffset) => {
+      const d = new Date(nowDt.getTime() + minsOffset * 60000);
+      return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    };
+    const todayOpen = data.tasks.filter(t => !t.done && t.date === today)
+      .sort((a, b) => (a.priority === 'High' ? 0 : 1) - (b.priority === 'High' ? 0 : 1));
+    const overdue = data.tasks.filter(t => !t.done && t.date && t.date < today);
+    const soonUni = data.assessments.filter(a => !a.done && a.date >= today)
+      .sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')))[0];
+    const primary = todayOpen[0]?.title || (soonUni ? `Prep: ${soonUni.title}` : (overdue[0]?.title || 'High-leverage chapter milestone'));
+    const secondary = todayOpen[1]?.title || (overdue[0] && overdue[0].title !== primary ? overdue[0].title : 'Quick inbox / tidy + water check');
+    const nxtPrayer = window.DIARY75Companion?.getNextPrayer?.();
+    const lines = [
+      `**Your Next 2 Hours (${fmtClock(0)} – ${fmtClock(120)}):**`,
+      `• **${fmtClock(0)} – ${fmtClock(45)} (Deep Block):** ${primary}`,
+      `• **${fmtClock(45)} – ${fmtClock(55)} (Reset):** Step away, stretch & drink water`,
+      `• **${fmtClock(55)} – ${fmtClock(100)} (Second Sprint):** ${secondary}`,
+      `• **${fmtClock(100)} – ${fmtClock(120)} (Wrap & Pearl):** Tick one open Pearl Ring area + jot what's next.`
+    ];
+    if (nxtPrayer?.name && nxtPrayer?.time) {
+      lines.push(`_Prayer head's-up: ${nxtPrayer.name} is at ${nxtPrayer.time}._`);
+    }
+    return { reply: lines.join('\n'), actions: [] };
+  }
+
+  // 0a-4. Project DIARY75, Project AURA, Coding & Work chapter digest
+  if (/\b(aura|diary75|project\s+status|projects\s+progress|coding\s+queue|work\s+tasks)\b/i.test(lower)) {
+    const chap = window.DIARY75Desktop?.getChapterContextSummary?.();
+    if (chap) {
+      const lines = ["Here's where your active tracks stand right now:"];
+      for (const p of (chap.projects || [])) {
+        lines.push(`• **${p.title}** (${p.progress}%)${p.nextMilestone ? ` — next milestone: _${p.nextMilestone}_` : ''}`);
+      }
+      lines.push(`• **Coding & AI queue:** ${chap.codingOpen} open task${chap.codingOpen === 1 ? '' : 's'} · **Work folder:** ${chap.workOpen} open.`);
+      const auraProj = (chap.projects || []).find(p => /\baura\b/i.test(p.title)) || chap.projects?.[0];
+      if (auraProj?.nextMilestone) {
+        lines.push(`My verdict: lock in 40 focused minutes on **${auraProj.nextMilestone}** for **${auraProj.title}** before touching minor admin.`);
+      }
+      return { reply: lines.join('\n'), actions: [] };
+    }
+  }
+
   // 0a. What haven't I finished this week?
   if (/\b(haven'?t\s+(?:i\s+)?finished|unfinished|still\s+open|left\s+to\s+do|remaining)\b/.test(lower) && /\b(week|today|tasks?)\b/.test(lower)) {
     const ws = startWeek(today);
@@ -4754,12 +5190,14 @@ function localFridayReply(message, history = []) {
   }
 
   // 0b. What should I focus on today?
-  if (/\b(what\s+should\s+i\s+focus\s+on|focus\s+today|top\s+priorit(?:y|ies))\b/.test(lower)) {
+  if (/\b(what\s+should\s+i\s+focus\s+on|focus\s+today|top\s+priorit(?:y|ies)|game\s+plan)\b/.test(lower)) {
     const todayOpen = data.tasks.filter(t => !t.done && t.date === today)
       .sort((a, b) => (a.priority === 'High' ? 0 : 1) - (b.priority === 'High' ? 0 : 1));
     const overdue = data.tasks.filter(t => !t.done && t.date && t.date < today);
     const soonUni = data.assessments.filter(a => !a.done && a.date >= today && a.date <= addDays(today, 5))
       .sort((a, b) => a.date.localeCompare(b.date));
+    const yr = typeof window.readYearRing === 'function' ? window.readYearRing() : null;
+    const yrToday = yr ? (yr.ticks || []).filter(t => t.date === today).length : null;
     const lines = [
       mode === 'direct'
         ? "My verdict for today—do these in order and ignore the noise:"
@@ -4769,6 +5207,7 @@ function localFridayReply(message, history = []) {
     ];
     if (soonUni.length) lines.push(`1. **${soonUni[0].title}** (due ${soonUni[0].date}) — knocking even 25 minutes off this will pay you back most.`);
     if (todayOpen.length) lines.push(`${soonUni.length ? '2' : '1'}. From today's list: **${todayOpen.slice(0, 3).map(t => `${t.title}${t.priority === 'High' ? ' [High]' : ''}`).join(', ')}**.`);
+    if (yrToday !== null && yrToday < 6) lines.push(`• **2027 Pearl Ring:** ${yrToday}/6 pearls lit today — pick 1 light win to keep the ring warm.`);
     if (overdue.length) lines.push(`• Also, real talk: ${overdue.length} overdue task${overdue.length === 1 ? ' is' : 's are'} lingering behind you—say *"tidy overdue tasks"* and we'll pull them into today or cut what's stale.`);
     if (!soonUni.length && !todayOpen.length && !overdue.length) {
       return { reply: "Today's page is completely clear! Honestly, don't invent busywork just to feel productive—enjoy the space.", actions: [] };
@@ -5300,6 +5739,9 @@ function setSpeakingState(speaking) {
   if (wave) wave.hidden = !speaking;
   const bar = document.querySelector('.friday-voice-bar');
   if (bar) bar.classList.toggle('is-speaking', Boolean(speaking));
+  if (typeof window.__setFridayOrbState === 'function') {
+    window.__setFridayOrbState(speaking ? 'speaking' : (isSending ? 'thinking' : (talkLoopActive || liveCallMode ? 'listening' : 'idle')));
+  }
 }
 
 function syncVoiceSpeedUI() {
@@ -6222,6 +6664,14 @@ function syncVoiceControlsUI() {
       wakeStatus.hidden = true;
       wakeStatus.textContent = '';
     }
+  }
+  const liveOrbState = isFridaySpeaking
+    ? 'speaking'
+    : (isSending
+      ? 'thinking'
+      : ((talkLoopActive || liveCallMode || Boolean(callMediaRecorder)) ? 'listening' : 'idle'));
+  if (typeof window.__setFridayOrbState === 'function') {
+    window.__setFridayOrbState(liveOrbState);
   }
   if (callModeActive && !liveCallMode && !callMediaRecorder) {
     if (isFridaySpeaking) updateCallState('speaking', 'FRIDAY is speaking · tap orb to interrupt');
@@ -7152,6 +7602,185 @@ async function speakFridayReply(text, forceSpeak = false, triggerBtn = null, ski
     fallbackReason = 'no_internet';
   }
   speakBrowserFallback(clean, finish, fallbackReason);
+}
+
+const INTRO_STUDIO_CLIP_KEYS = {
+  act1: 'friday_intro_studio_clip_v1',
+  act3: 'friday_intro_studio_clip_act3_v1'
+};
+let introPreviewAudio = null;
+let introPreviewSource = null;
+let introAnalyzerRaf = 0;
+let introClipEndedCb = null;
+
+function notifyIntroClipEnded() {
+  const cb = introClipEndedCb;
+  introClipEndedCb = null;
+  try { cb?.(); } catch {}
+}
+
+function isIntroClipPlaying() {
+  if (introPreviewSource) return true;
+  if (introPreviewAudio && !introPreviewAudio.paused && !introPreviewAudio.ended) return true;
+  return false;
+}
+
+function stopIntroStudioClip() {
+  if (introAnalyzerRaf) { cancelAnimationFrame(introAnalyzerRaf); introAnalyzerRaf = 0; }
+  if (introPreviewSource) {
+    try { introPreviewSource.onended = null; introPreviewSource.stop(); introPreviewSource.disconnect(); } catch {}
+    introPreviewSource = null;
+  }
+  if (introPreviewAudio) {
+    try { introPreviewAudio.pause(); introPreviewAudio.currentTime = 0; } catch {}
+    introPreviewAudio = null;
+  }
+  introClipEndedCb = null;
+  try { window.__setCinemaVoiceBands?.(null); } catch {}
+  setSpeakingState(false);
+}
+
+function startIntroLiveVisualizer(analyser) {
+  if (introAnalyzerRaf) cancelAnimationFrame(introAnalyzerRaf);
+  const bins = new Uint8Array(analyser.frequencyBinCount);
+  const barOrder = [6, 4, 2, 1, 0, 1, 2, 4, 6];
+  const tick = () => {
+    if (!introPreviewSource) {
+      introAnalyzerRaf = 0;
+      try { window.__setCinemaVoiceBands?.(null); } catch {}
+      return;
+    }
+    analyser.getByteFrequencyData(bins);
+    const bands = barOrder.map((idx, i) => {
+      const a = bins[Math.min(bins.length - 1, idx + 1)] || 0;
+      const b = bins[Math.min(bins.length - 1, idx + 3)] || 0;
+      const norm = Math.min(1, ((a * 0.65 + b * 0.35) / 215) * (i === 4 ? 1.12 : 0.95));
+      return Number(norm.toFixed(3));
+    });
+    try { window.__setCinemaVoiceBands?.(bands); } catch {}
+    introAnalyzerRaf = requestAnimationFrame(tick);
+  };
+  introAnalyzerRaf = requestAnimationFrame(tick);
+}
+
+async function playIntroClipBase64(audioBase64, mimeType, onEnded = null) {
+  if (!audioBase64) return false;
+  stopIntroStudioClip();
+  introClipEndedCb = typeof onEnded === 'function' ? onEnded : null;
+  const rate = readVoicePrefs().playbackRate || 1.0;
+
+  try {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (AC) {
+      if (!sharedAudioCtx) sharedAudioCtx = new AC();
+      if (sharedAudioCtx.state === 'suspended') {
+        try { await Promise.race([sharedAudioCtx.resume(), new Promise(r => setTimeout(r, 45))]); } catch {}
+      }
+      if (sharedAudioCtx.state === 'running') {
+        const bytes = b64ToBytes(audioBase64);
+        const decoded = await sharedAudioCtx.decodeAudioData(bytes.buffer.slice(0));
+        const src = sharedAudioCtx.createBufferSource();
+        const analyser = sharedAudioCtx.createAnalyser();
+        analyser.fftSize = 64;
+        analyser.smoothingTimeConstant = 0.72;
+        src.buffer = decoded;
+        if (rate && rate !== 1.0) { try { src.playbackRate.setValueAtTime(rate, 0); } catch {} }
+        src.connect(analyser);
+        analyser.connect(sharedAudioCtx.destination);
+        introPreviewSource = src;
+        setSpeakingState(true);
+        src.onended = () => {
+          if (introPreviewSource === src) {
+            introPreviewSource = null;
+            if (introAnalyzerRaf) { cancelAnimationFrame(introAnalyzerRaf); introAnalyzerRaf = 0; }
+            try { window.__setCinemaVoiceBands?.(null); } catch {}
+            setSpeakingState(false);
+            notifyIntroClipEnded();
+          }
+        };
+        src.start(0);
+        startIntroLiveVisualizer(analyser);
+        return true;
+      }
+    }
+  } catch {}
+
+  if (typeof Audio === 'undefined') { introClipEndedCb = null; return false; }
+  try {
+    const a = new Audio(`data:${mimeType || 'audio/wav'};base64,${audioBase64}`);
+    introPreviewAudio = a;
+    if (rate && rate !== 1.0) { try { a.playbackRate = rate; } catch {} }
+    setSpeakingState(true);
+    a.onended = () => {
+      if (introPreviewAudio === a) introPreviewAudio = null;
+      try { window.__setCinemaVoiceBands?.(null); } catch {}
+      setSpeakingState(false);
+      notifyIntroClipEnded();
+    };
+    a.onerror = () => {
+      if (introPreviewAudio === a) introPreviewAudio = null;
+      try { window.__setCinemaVoiceBands?.(null); } catch {}
+      setSpeakingState(false);
+      notifyIntroClipEnded();
+    };
+    await a.play();
+    return true;
+  } catch {
+    introClipEndedCb = null;
+    setSpeakingState(false);
+    return false;
+  }
+}
+
+async function waitForIntroAuth(maxWaitMs = 1800) {
+  if (isSignedIn()) return true;
+  const start = Date.now();
+  while (Date.now() - start < maxWaitMs) {
+    await new Promise(r => setTimeout(r, 120));
+    if (isSignedIn()) return true;
+  }
+  return isSignedIn();
+}
+
+async function speakIntroStudioClip(text, cacheSlot = 'act1', opts = {}) {
+  const clean = cleanSpeechText(text);
+  if (!clean) return { started: false, reason: 'empty' };
+  const vp = readVoicePrefs();
+  const st = window.DIARY75Storage;
+  const key = INTRO_STUDIO_CLIP_KEYS[cacheSlot] || INTRO_STUDIO_CLIP_KEYS.act1;
+  try {
+    const cached = await st?.idbGet?.(key);
+    if (cached?.audioBase64 && cached.text === clean && cached.voice === vp.voice) {
+      if (opts?.prefetchOnly) return { started: false, cached: true, reason: 'cached' };
+      const ok = await playIntroClipBase64(cached.audioBase64, cached.mimeType, opts?.onEnded);
+      return { started: ok, reason: ok ? 'studio_cache' : 'autoplay_blocked' };
+    }
+  } catch {}
+  if (navigator.onLine === false) return { started: false, reason: 'offline' };
+  const signed = await waitForIntroAuth(1800);
+  if (!signed || !window.DIARY75?.getIdToken) return { started: false, reason: 'unauthenticated' };
+  try {
+    const doFetch = async (forceRefresh) => {
+      const token = await window.DIARY75.getIdToken(forceRefresh);
+      return fetch(apiUrl('/api/friday/speak'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ text: clean, decisionMode: readDecisionMode(), voice: vp.voice, lockToneStyle: vp.lockToneStyle })
+      });
+    };
+    let resp = await doFetch(false);
+    if (resp.status === 401) resp = await doFetch(true);
+    if (!resp.ok) return { started: false, reason: `http_${resp.status}` };
+    const data = await resp.json().catch(() => null);
+    if (!data?.audioBase64) return { started: false, reason: 'no_audio' };
+    const clip = { text: clean, voice: vp.voice, mimeType: data.mimeType || 'audio/wav', audioBase64: data.audioBase64, savedAt: Date.now() };
+    try { await st?.idbSet?.(key, clip); } catch {}
+    if (opts?.prefetchOnly) return { started: false, cached: true, reason: 'prefetched' };
+    const ok = await playIntroClipBase64(clip.audioBase64, clip.mimeType, opts?.onEnded);
+    return { started: ok, reason: ok ? 'studio_live' : 'autoplay_blocked' };
+  } catch {
+    return { started: false, reason: 'fetch_failed' };
+  }
 }
 
 function selectConsistentBrowserVoice(voices, speechLang, prefs) {
@@ -8141,7 +8770,15 @@ window.DIARY75Friday = {
     navigator.clipboard?.writeText(url).then(() => window.toast?.('Wake link copied! Pin it as a desktop or Home-screen shortcut.')).catch(() => {});
     return url;
   },
-  speakGreeting: (text) => speakFridayReply(text || "I'm awake, darling. Tell me what we're sorting out.", true),
+  unlockAudio: () => unlockAudioPlayer(),
+  speakIntroClip: (text, slot = 'act1', onEnded = null) => speakIntroStudioClip(text || 'Hi Hana! Wiring the circuits right now.', slot, { onEnded }),
+  prefetchIntroClip: (text, slot = 'act3') => speakIntroStudioClip(text, slot, { prefetchOnly: true }),
+  isIntroClipPlaying: () => isIntroClipPlaying(),
+  stopIntroClip: () => stopIntroStudioClip(),
+  speakGreeting: (text) => {
+    unlockAudioPlayer();
+    return speakFridayReply(text || "I'm awake, darling. Tell me what we're sorting out.", true);
+  },
   localReply: (msg, hist) => localFridayReply(msg, hist),
   askPrompt: (text) => {
     if (!text) return;
@@ -8157,6 +8794,30 @@ window.DIARY75Friday = {
       input.value = String(text);
       form.requestSubmit();
     }
+  },
+  askInline: async (text, callbacks = {}) => {
+    const clean = String(text || '').trim();
+    if (!clean) return { reply: '', actions: [] };
+    if (!isSignedIn() || !window.DIARY75?.getIdToken) {
+      callbacks.onStart?.();
+      const localRes = localFridayReply(clean, readHistory());
+      const out = {
+        reply: localRes?.reply || "I'm ready whenever you sign in for full AI & cloud sync.",
+        cleanReply: localRes?.reply || "I'm ready whenever you sign in for full AI & cloud sync.",
+        actions: Array.isArray(localRes?.actions) ? localRes.actions : [],
+        localOnly: true
+      };
+      callbacks.onFinal?.(out);
+      return out;
+    }
+    const input = $f('fridayPrompt');
+    const form = $f('fridayForm');
+    if (!input || !form) return null;
+    inlineObserver = callbacks || null;
+    callbacks.onStart?.();
+    input.value = clean;
+    form.requestSubmit();
+    return { pending: true };
   },
   askGamePlan: () => {
     if (!isSignedIn()) {
@@ -8190,6 +8851,7 @@ window.DIARY75Friday = {
 };
 
 const promptEl = $f('fridayPrompt');
+let inlineObserver = null;
 if (promptEl) {
   promptEl.addEventListener('input', () => {
     promptEl.style.height = 'auto';
@@ -8622,6 +9284,7 @@ window.addEventListener('diary75:auth-changed', (ev) => {
   undoSnapshot = null;
   undoHabitsSnapshot = null;
   undoExtrasSnapshot = null;
+  undoYearRingSnapshot = null;
   lastUndoLabel = '';
   lastMentioned = null;
   if (typeof renderProposal === 'function') renderProposal([]);
@@ -8636,7 +9299,7 @@ function isCasualChatMessage(message, attached) {
   if (attached && attached.length) return false;
   const trimmed = String(message || '').trim();
   if (!trimmed || trimmed.length > 90) return false;
-  return !/\b(task|tasks|event|events|uni|exam|quiz|assignment|deadline|syllabus|goal|goals|workout|habit|habits|resource|resources|calendar|drive|schedule|reschedule|move|delete|remove|complete|add|create|organi[sz]e|rebalance|prioriti[sz]e|overdue|tomorrow|today|week|monday|tuesday|wednesday|thursday|friday|saturday|sunday|break down|deck|flashcard|study|timetable|lecture|class|water|sleep|cycle|wellness|journal|diary|mood|alarm|remind|prayer|fajr|dhuhr|asr|maghrib|isha|quran|azkar|streak|bokra|naharda|yes|yeah|yep|yup|ok|okay|sure|approve|apply|confirm|save|go ahead|do it|lock it|draft|suggest|review|focus|sprint|revise|catch up|fix|push|swap|split)\b|امتحان|مذاكرة|مهام|جدول|صلاة/i.test(trimmed);
+  return !/\b(task|tasks|event|events|uni|exam|quiz|assignment|deadline|syllabus|goal|goals|workout|habit|habits|resource|resources|calendar|drive|schedule|reschedule|move|delete|remove|complete|add|create|organi[sz]e|rebalance|prioriti[sz]e|overdue|tomorrow|today|week|monday|tuesday|wednesday|thursday|friday|saturday|sunday|break down|deck|flashcard|study|timetable|lecture|class|water|sleep|cycle|wellness|journal|diary|mood|alarm|remind|prayer|fajr|dhuhr|asr|maghrib|isha|quran|azkar|streak|bokra|naharda|yes|yeah|yep|yup|ok|okay|sure|approve|apply|confirm|save|go ahead|do it|lock it|draft|suggest|review|focus|sprint|revise|catch up|fix|push|swap|split|pearl|pearls|ring|aura|diary75|project|coding|milestone|time[- ]?block|evening wrap)\b|امتحان|مذاكرة|مهام|جدول|صلاة/i.test(trimmed);
 }
 
 function isTechnicalChatMessage(message, attached) {
@@ -8808,6 +9471,52 @@ function computeIntelligenceDigest(data, tKey, extras = {}) {
   };
 }
 
+function buildLifeChapterSummary(data, tKey) {
+  const yr = typeof window.readYearRing === 'function' ? window.readYearRing() : null;
+  const yrAreas = Array.isArray(yr?.areas) ? yr.areas : [];
+  const yrTicks = Array.isArray(yr?.ticks) ? yr.ticks : [];
+  const todaySet = new Set(yrTicks.filter(t => t.date === tKey).map(t => t.areaId));
+  const yearRing = yr ? {
+    totalTicks: yrTicks.length,
+    target: 365,
+    todayCount: todaySet.size,
+    openAreas: yrAreas.filter(a => !todaySet.has(a.id)).map(a => ({ id: a.id, name: a.name, dailyGoal: a.dailyGoal })),
+    completedToday: yrAreas.filter(a => todaySet.has(a.id)).map(a => a.name),
+  } : null;
+
+  const ch75 = (() => {
+    try {
+      const raw = JSON.parse(localStorage.getItem('diary75_challenge75_v1') || 'null');
+      if (!raw || typeof raw !== 'object') return null;
+      const daysLogged = raw.days && typeof raw.days === 'object' ? Object.keys(raw.days).length : 0;
+      return { startDate: raw.startDate || '', daysLogged };
+    } catch { return null; }
+  })();
+
+  const deskChap = window.DIARY75Desktop?.getChapterContextSummary?.() || null;
+  const fallbackWorkOpen = (data.tasks || []).filter(t => !t.done && (t.category === 'Work' || /\bwork\b/i.test(t.title || ''))).length;
+  const fallbackCodingOpen = (data.tasks || []).filter(t => !t.done && /\b(code|coding|python|js|react|ai|ml|llm|git|repo|api)\b/i.test(`${t.title || ''} ${t.notes || ''}`)).length;
+
+  const growthReview = (() => {
+    try {
+      if (typeof window.DIARY75Core?.computeGrowthReview !== 'function') return null;
+      const yrState = yr || (typeof window.readYearRing === 'function' ? window.readYearRing() : null);
+      const focusMap = JSON.parse(localStorage.getItem('diary75_focus') || '{}');
+      const habits = JSON.parse(localStorage.getItem('diary75_habits') || '[]');
+      return window.DIARY75Core.computeGrowthReview({ ...data, yearRing: yrState, focus: focusMap, habits }, { today: tKey });
+    } catch { return null; }
+  })();
+
+  return {
+    yearRing,
+    challenge75: ch75,
+    workOpen: deskChap ? deskChap.workOpen : fallbackWorkOpen,
+    codingOpen: deskChap ? deskChap.codingOpen : fallbackCodingOpen,
+    projects: deskChap ? deskChap.projects : [],
+    growthReview,
+  };
+}
+
 function buildCompactPlanner(data, tKey, snapshotMode = false) {
   const habits = (() => { try { return JSON.parse(localStorage.getItem('diary75_habits') || '[]'); } catch { return []; } })();
   const intentions = (() => { try { return JSON.parse(localStorage.getItem('diary75_intentions') || '{}'); } catch { return {}; } })();
@@ -8823,6 +9532,7 @@ function buildCompactPlanner(data, tKey, snapshotMode = false) {
   const nextPrayer = window.DIARY75Companion?.getNextPrayer?.() || null;
   const enrichedFaith = faithSummary ? { ...faithSummary, nextPrayer } : (nextPrayer ? { nextPrayer } : null);
   const intelligenceDigest = computeIntelligenceDigest(data, tKey, extras);
+  const lifeChapterSummary = buildLifeChapterSummary(data, tKey);
 
   const rawGoals = Array.isArray(data.goals) ? data.goals : [];
   const activeGoalsRanked = rawGoals
@@ -8850,6 +9560,7 @@ function buildCompactPlanner(data, tKey, snapshotMode = false) {
         timetableToday: intelligenceDigest.timetableToday,
         wellnessToday: intelligenceDigest.wellnessToday,
       },
+      lifeChapterSummary,
       resources: (data.resources || []).slice(0, 8).map(r => ({ title: r.title, subject: r.subject || '', category: r.category })),
       faith: enrichedFaith,
     };
@@ -8872,6 +9583,7 @@ function buildCompactPlanner(data, tKey, snapshotMode = false) {
         timetableToday: intelligenceDigest.timetableToday,
         wellnessToday: intelligenceDigest.wellnessToday,
       },
+      lifeChapterSummary,
       habitsTotal: habits.length,
       habitsDoneToday: habits.filter(h => h?.days?.[tKey]).length,
       todayIntention: intentions[tKey] || null,
@@ -8936,6 +9648,7 @@ function buildCompactPlanner(data, tKey, snapshotMode = false) {
     goals,
     goalSummary,
     intelligenceDigest,
+    lifeChapterSummary,
     overdueCount,
     upcomingAssessments7d,
     workouts: (data.workouts || []).slice(-10).map(w => ({ id: w.id, name: w.name, date: w.date, type: w.type, minutes: w.minutes })),
@@ -9226,6 +9939,8 @@ $f('fridayForm')?.addEventListener('submit', async e => {
   const wantsSpokenOut = Boolean(isVoiceTurn || isSpeakEnabled() || callModeActive);
   if (!rawMessage && !attached.length) return;
   const turnId = ++activeTurnId;
+  const turnInline = inlineObserver;
+  inlineObserver = null;
   if (activeChatAbort) { try { activeChatAbort.abort(); } catch {} }
   activeChatAbort = new AbortController();
   isSending = true;
@@ -9333,6 +10048,12 @@ $f('fridayForm')?.addEventListener('submit', async e => {
     }
     if (!result) await ensureBuiltInAiReady();
     if (!result) result = await handleLiveIntegrationQuery(message);
+    if (!result && !attached.length) {
+      const deskCmd = window.DIARY75Desktop?.executeCommand?.(message);
+      if (deskCmd) {
+        result = { reply: deskCmd.reply, actions: [] };
+      }
+    }
     if (!result) {
       const lowerTest = String(message || '').toLowerCase().trim();
       const isGreeting = /^(?:hi|hey|hello|heyy+|hii+|good\s*(?:morning|afternoon|evening)|how\s+are\s+you|how\s+r\s+u|what'?s\s+up|wyd|how\s+are\s+things)(?:\s+(?:friday|there|darling|babe))?\b[!?. ]*$/i.test(lowerTest);
@@ -9483,6 +10204,7 @@ $f('fridayForm')?.addEventListener('submit', async e => {
           liveStreamBubbles = createStreamingBubbles(nowTime());
         }
         liveStreamBubbles.update(partial);
+        turnInline?.onStream?.(partial);
         sentenceTts?.pushDelta(partial);
       }, streamTimeoutMs, activeChatAbort?.signal, handleLateSidecar);
       try {
@@ -9569,6 +10291,7 @@ $f('fridayForm')?.addEventListener('submit', async e => {
       if (a.collection === 'habits' && ['create', 'complete'].includes(a.op)) return true;
       if (a.collection === 'alarms' && a.op === 'create') return true;
       if (a.collection === 'focus' && a.op === 'create') return true;
+      if (a.collection === 'yearRing' && a.op === 'complete') return true;
       return false;
     };
     const autoLogActions = validActions.filter(isTinyAutoLogAction);
@@ -9586,10 +10309,12 @@ $f('fridayForm')?.addEventListener('submit', async e => {
           studyDecks: curExtras.studyDecks || [],
           alarms: curExtras.alarms || []
         }));
+        undoYearRingSnapshot = typeof window.readYearRing === 'function' ? JSON.parse(JSON.stringify(window.readYearRing())) : null;
         const autoSummary = [];
         const autoHabits = autoLogActions.filter(a => a.collection === 'habits');
         const autoExtras = autoLogActions.filter(a => a.collection === 'wellness' || a.collection === 'alarms');
         const autoFocus = autoLogActions.filter(a => a.collection === 'focus');
+        const autoYearRing = autoLogActions.filter(a => a.collection === 'yearRing');
         if (autoHabits.length && window.DIARY75FridayActions.applyHabitActions && window.DIARY75?.saveHabits) {
           const hr = window.DIARY75FridayActions.applyHabitActions(undoHabitsSnapshot, autoHabits, localToday());
           window.DIARY75.saveHabits(hr.habits);
@@ -9599,6 +10324,14 @@ $f('fridayForm')?.addEventListener('submit', async e => {
           const er = window.DIARY75FridayActions.applyExtraActions(curExtras, autoExtras, localToday());
           window.DIARY75Extras.applyExtrasChanges(er.state);
           er.changes.forEach(c => autoSummary.push(c.title || c.label || `${c.collection} updated`));
+        }
+        if (autoYearRing.length && window.DIARY75FridayActions.applyYearRingActions && typeof window.saveYearRing === 'function') {
+          const yrRes = window.DIARY75FridayActions.applyYearRingActions(undoYearRingSnapshot, autoYearRing, localToday());
+          if (yrRes.changes.length) {
+            window.saveYearRing(yrRes.state);
+            window.renderYearRing2027?.(yrRes.newestIndex);
+            yrRes.changes.forEach(c => autoSummary.push(c.title || '2027 Pearl lit'));
+          }
         }
         if (autoFocus.length) {
           const sp = autoFocus[0];
@@ -9656,6 +10389,12 @@ $f('fridayForm')?.addEventListener('submit', async e => {
     if (!approvalActions.length && !autoLogNote && replySuggestsPendingApproval(cleanServerReply)) {
       renderFallbackApprovalExtractorBar(cleanServerReply);
     }
+    turnInline?.onFinal?.({
+      reply: finalReply,
+      cleanReply: cleanServerReply,
+      actions: approvalActions,
+      autoLogNote
+    });
   } catch (error) {
     typingEl?.remove?.();
     if (activeSentenceTts === sentenceTts) activeSentenceTts = null;
@@ -9697,6 +10436,7 @@ $f('fridayForm')?.addEventListener('submit', async e => {
     history.push({ role: 'assistant', text: statusLabel, time: errTime });
     saveHistory(history);
     if (callModeActive) updateCallState('idle', `${categoryLabel}: ${diagnosticText}`);
+    turnInline?.onError?.(statusLabel);
     window.toast?.(`FRIDAY ${categoryLabel.toLowerCase()} (${code}): ${diagnosticText.slice(0, 120)}`);
   } finally {
     if (turnId === activeTurnId) {
@@ -9881,10 +10621,12 @@ async function applySelectedActions(selected, opts = {}) {
       studyDecks: curExtrasSnap.studyDecks || [],
       alarms: curExtrasSnap.alarms || []
     }));
-    const extraCollections = ['wellness', 'timetable', 'studyDecks', 'alarms', 'focus'];
+    undoYearRingSnapshot = typeof window.readYearRing === 'function' ? JSON.parse(JSON.stringify(window.readYearRing())) : null;
+    const extraCollections = ['wellness', 'timetable', 'studyDecks', 'alarms', 'focus', 'yearRing'];
     const habitActions = selected.filter(a => a.collection === 'habits');
     const focusActions = selected.filter(a => a.collection === 'focus');
-    const extraActions = selected.filter(a => extraCollections.includes(a.collection) && a.collection !== 'focus');
+    const yearRingActions = selected.filter(a => a.collection === 'yearRing');
+    const extraActions = selected.filter(a => extraCollections.includes(a.collection) && a.collection !== 'focus' && a.collection !== 'yearRing');
     const nonHabitActions = selected.filter(a => !extraCollections.includes(a.collection) && a.collection !== 'habits');
     const result = window.DIARY75FridayActions.applyPlannerActions(undoSnapshot, nonHabitActions);
     let habitChanges = [];
@@ -9901,6 +10643,14 @@ async function applySelectedActions(selected, opts = {}) {
         window.DIARY75Extras.applyExtrasChanges(er.state);
       }
       extraChanges = er.changes;
+    }
+    if (yearRingActions.length && window.DIARY75FridayActions.applyYearRingActions && typeof window.saveYearRing === 'function') {
+      const yrRes = window.DIARY75FridayActions.applyYearRingActions(undoYearRingSnapshot, yearRingActions, localToday());
+      if (yrRes.changes.length) {
+        window.saveYearRing(yrRes.state);
+        window.renderYearRing2027?.(yrRes.newestIndex);
+        extraChanges.push(...yrRes.changes);
+      }
     }
     for (const sp of focusActions) {
       if (window.DIARY75?.startFocusSprint) {
@@ -9969,6 +10719,9 @@ async function applySelectedActions(selected, opts = {}) {
     if (undoExtrasSnapshot && window.DIARY75Extras?.applyExtrasChanges) {
       try { window.DIARY75Extras.applyExtrasChanges(undoExtrasSnapshot); } catch {}
     }
+    if (undoYearRingSnapshot && typeof window.saveYearRing === 'function') {
+      try { window.saveYearRing(undoYearRingSnapshot); window.renderYearRing2027?.(-1); } catch {}
+    }
     bubble('FRIDAY', `Nothing was saved: ${error.message}`);
   }
 }
@@ -10031,7 +10784,7 @@ $f('fridayCancel')?.addEventListener('click', () => {
 });
 
 $f('fridayUndo')?.addEventListener('click', async () => {
-  if (!undoSnapshot && !undoHabitsSnapshot && !undoExtrasSnapshot) return;
+  if (!undoSnapshot && !undoHabitsSnapshot && !undoExtrasSnapshot && !undoYearRingSnapshot) return;
   const ok = window.diaryConfirm
     ? await window.diaryConfirm('Undo the last FRIDAY change batch?', { title: 'Undo FRIDAY changes', confirmLabel: 'Undo' })
     : false;
@@ -10056,10 +10809,16 @@ $f('fridayUndo')?.addEventListener('click', async () => {
   if (undoExtrasSnapshot && window.DIARY75Extras?.applyExtrasChanges) {
     window.DIARY75Extras.applyExtrasChanges(undoExtrasSnapshot);
   }
+  if (undoYearRingSnapshot && typeof window.saveYearRing === 'function') {
+    window.saveYearRing(undoYearRingSnapshot);
+    window.renderYearRing2027?.(-1);
+    window.dispatchEvent(new CustomEvent('diary75:data-changed'));
+  }
   recordUndoFeedback(1);
   undoSnapshot = null;
   undoHabitsSnapshot = null;
   undoExtrasSnapshot = null;
+  undoYearRingSnapshot = null;
   lastUndoLabel = '';
   if ($f('fridayUndo')) {
     $f('fridayUndo').disabled = true;
@@ -11078,19 +11837,34 @@ function initCalmUiControls() {
   const menuEl = $f('fridayMenu');
   const attachEl = $f('fridayAttachMenu');
 
-  const setSideOpen = (open) => {
+  const setSideOpen = (open, rememberChoice = false) => {
     if (!side || !toggleBtn || !desk) return;
     side.hidden = !open;
     desk.classList.toggle('is-side-open', Boolean(open));
     toggleBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
     toggleBtn.textContent = open ? 'Hide' : 'Insights';
+    if (rememberChoice) {
+      try { sessionStorage.setItem('diary75_friday_side_closed', open ? '0' : '1'); } catch {}
+    }
   };
+
+  const syncWideSidePanel = () => {
+    try {
+      if (window.innerWidth >= 1220 && sessionStorage.getItem('diary75_friday_side_closed') !== '1') {
+        setSideOpen(true, false);
+      }
+    } catch {}
+  };
+  syncWideSidePanel();
+  window.addEventListener('resize', () => {
+    if (window.innerWidth >= 1220) syncWideSidePanel();
+  });
 
   toggleBtn?.addEventListener('click', () => {
     if (!side) return;
-    setSideOpen(side.hidden);
+    setSideOpen(side.hidden, true);
   });
-  closeBtn?.addEventListener('click', () => setSideOpen(false));
+  closeBtn?.addEventListener('click', () => setSideOpen(false, true));
 
   // Close menus when clicking outside
   document.addEventListener('click', (e) => {

@@ -4,6 +4,7 @@ const CORE = [
   "./index.html",
   "./stationery.css",
   "./weekly-planner.js",
+  "./desktop-os.js",
   "./manifest.json",
   "./planner-core.js",
   "./firebase-client.js",
@@ -19,6 +20,9 @@ const CORE = [
   "./scrapbook.js",
   "./assets/pink-porsche.jpg",
   "./assets/collage-sassy-cat.jpg",
+  "./assets/friday-orb-garden.jpg",
+  "./assets/pink-hour-valley.jpg",
+  "./assets/pink-hearts-wallpaper.png",
   "./icon-192.png",
   "./icon-512.png",
 ];

@@ -242,9 +242,9 @@ test("Resources shelf, global search, Pomodoro focus timer, Uni grade calculator
   assert.match(html, /id="uniGradeSummary"/);
   assert.match(html, /Weighted grade calculator/);
 
-  // Themes & Mobile swipe gestures
-  assert.match(html, /data-theme-btn="lavender"/);
-  assert.match(html, /data-theme-btn="matcha"/);
+  // Single locked Pink Hour visual world & Mobile swipe gestures
+  assert.match(html, /class="pink-hour-world"/);
+  assert.match(html, /id="pinkHourIntro"/);
   assert.match(css, /html\[data-theme="lavender"\]/);
   assert.match(css, /html\[data-theme="matcha"\]/);
   assert.match(html, /attachHorizontalSwipe\('weekGrid'/);

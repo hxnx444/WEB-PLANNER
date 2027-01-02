@@ -62,6 +62,27 @@ const db = createFirestoreInstance(app);
 let tokenRefreshInFlight = null;
 let authPopupInFlight = null;
 let authKeepAliveTimer = null;
+let stsRefreshBlocked = false;
+
+function isStsPermissionDeniedError(err) {
+  const code = String(err?.code || '').toLowerCase();
+  const msg = String(err?.message || '').toLowerCase();
+  return code === 'auth/permission-denied-on-the-service' || msg.includes('permission-denied-on-the-service');
+}
+
+if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+  window.addEventListener('unhandledrejection', event => {
+    if (!isStsPermissionDeniedError(event?.reason)) return;
+    event.preventDefault();
+    stsRefreshBlocked = true;
+    lastSyncError = 'Token Service API (securetoken.googleapis.com) is blocked on this Firebase key — local planner mode stays active.';
+    status(
+      'Cloud token refresh is blocked on project gen-lang-client-0458754000 (enable Token Service API / securetoken.googleapis.com on the web API key). Your planner remains saved locally.',
+      true
+    );
+    emitSyncStateChanged();
+  });
+}
 
 async function waitForAuthUser(maxWaitMs = 1800) {
   if (auth.currentUser) return auth.currentUser;
@@ -89,11 +110,24 @@ window.DIARY75 = Object.assign(window.DIARY75 || {}, {
     const expMs = Number(user.stsTokenManager?.expirationTime || 0);
     const cachedStillValid = expMs > 0 && expMs - Date.now() > 10_000;
     const nearExpiry = expMs > 0 && expMs - Date.now() < 5 * 60_000;
+    if (stsRefreshBlocked) {
+      if (cachedStillValid && !forceRefresh) {
+        try { return await user.getIdToken(false); } catch {}
+      }
+      throw makeAuthError('Cloud sign-in refresh is blocked by the Firebase project API key (Token Service API / securetoken.googleapis.com disabled). Enable it in Google Cloud Console or sign out to use offline mode.');
+    }
     const shouldForce = Boolean(forceRefresh || nearExpiry);
     if (!shouldForce) {
       try {
         return await user.getIdToken(false);
-      } catch {
+      } catch (softErr) {
+        if (isStsPermissionDeniedError(softErr)) {
+          stsRefreshBlocked = true;
+          if (cachedStillValid) {
+            try { return await user.getIdToken(false); } catch {}
+          }
+          throw makeAuthError('Cloud sign-in refresh is blocked by the Firebase project API key (Token Service API / securetoken.googleapis.com disabled). Enable it in Google Cloud Console or sign out to use offline mode.');
+        }
         // Fall through to coalesced refresh below
       }
     }
@@ -101,13 +135,26 @@ window.DIARY75 = Object.assign(window.DIARY75 || {}, {
       tokenRefreshInFlight = (async () => {
         try {
           return await user.getIdToken(true);
-        } catch {
+        } catch (firstErr) {
+          if (isStsPermissionDeniedError(firstErr)) {
+            stsRefreshBlocked = true;
+            if (cachedStillValid) {
+              try { return await user.getIdToken(false); } catch {}
+            }
+            throw makeAuthError('Cloud sign-in refresh is blocked by the Firebase project API key (Token Service API / securetoken.googleapis.com disabled). Enable it in Google Cloud Console or sign out to use offline mode.');
+          }
           await new Promise(r => setTimeout(r, 300));
           try {
             return await user.getIdToken(true);
           } catch (refreshErr) {
+            if (isStsPermissionDeniedError(refreshErr)) {
+              stsRefreshBlocked = true;
+            }
             if (cachedStillValid) {
               try { return await user.getIdToken(false); } catch {}
+            }
+            if (stsRefreshBlocked) {
+              throw makeAuthError('Cloud sign-in refresh is blocked by the Firebase project API key (Token Service API / securetoken.googleapis.com disabled). Enable it in Google Cloud Console or sign out to use offline mode.');
             }
             const code = String(refreshErr?.code || '');
             if (code === 'auth/network-request-failed') {
@@ -718,6 +765,10 @@ function mapFirebaseAuthError(err) {
   if (code === 'auth/unauthorized-domain') {
     return new Error('This preview domain is not authorized in your Firebase console. Go to Firebase Console > Authentication > Settings > Authorized domains and add this domain.');
   }
+  if (code === 'auth/permission-denied-on-the-service') {
+    stsRefreshBlocked = true;
+    return new Error('Firebase Token Service API (securetoken.googleapis.com) is denied on this project API key. Enable Token Service API in Google Cloud Console Credentials to restore cloud sign-in.');
+  }
   if (code === 'auth/user-token-expired' || code === 'auth/invalid-user-token' || code === 'auth/requires-recent-login') {
     return new Error('Your sign-in session gently expired—sign back in to keep everything synced.');
   }
@@ -729,6 +780,7 @@ function mapFirebaseAuthError(err) {
 
 async function signInWithEmail(email, password) {
   try {
+    stsRefreshBlocked = false;
     return await signInWithEmailAndPassword(auth, String(email || '').trim(), String(password || ''));
   } catch (err) {
     throw mapFirebaseAuthError(err);
@@ -736,6 +788,7 @@ async function signInWithEmail(email, password) {
 }
 async function registerWithEmail(email, password) {
   try {
+    stsRefreshBlocked = false;
     return await createUserWithEmailAndPassword(auth, String(email || '').trim(), String(password || ''));
   } catch (err) {
     throw mapFirebaseAuthError(err);
@@ -807,6 +860,7 @@ async function signInWithGooglePopup() {
   provider.addScope('https://www.googleapis.com/auth/calendar.events');
   authPopupInFlight = (async () => {
     try {
+      stsRefreshBlocked = false;
       await persistenceReady;
       const result = await signInWithPopup(auth, provider);
       const token = GoogleAuthProvider.credentialFromResult(result)?.accessToken || null;
@@ -832,6 +886,7 @@ window.DIARY75AuthActions = {
   signInGoogle: signInWithGooglePopup,
   connectGoogle,
   signOut: () => {
+    stsRefreshBlocked = false;
     clearGoogleToken();
     return signOut(auth);
   }
@@ -1576,7 +1631,7 @@ onAuthStateChanged(auth, async user => {
     updateGoogleBadge();
     // Silently keep the ID token warm so long conversations/voice calls never stall on expiry
     authKeepAliveTimer = setInterval(() => {
-      if (auth.currentUser && navigator.onLine !== false) {
+      if (auth.currentUser && navigator.onLine !== false && !stsRefreshBlocked) {
         window.DIARY75.getIdToken(false).catch(() => {});
       }
     }, 20 * 60_000);

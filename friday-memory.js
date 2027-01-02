@@ -184,6 +184,7 @@
         updatedAt: Number(m.updatedAt || raw?.updatedAt || 0),
         confidence: typeof m.confidence === 'number' ? m.confidence : 0.9,
         explicit: Boolean(m.explicit),
+        pinned: Boolean(m.pinned || raw?.pinned),
       });
     }
     return out;
@@ -214,12 +215,14 @@
       meta[rk] = { ...prev, updatedAt: Number(prev.updatedAt || 0), deletedAt: now };
     };
 
-    const upsertMeta = (key, layer, explicit = false, supersedes = '') => {
+    const upsertMeta = (key, layer, explicit = false, supersedes = '', pinned = undefined) => {
+      const prev = meta[key] || {};
       meta[key] = {
         layer: MEMORY_LAYERS.includes(layer) ? layer : inferLayer(key),
         updatedAt: now,
         deletedAt: 0,
         explicit: Boolean(explicit),
+        ...(typeof pinned === 'boolean' ? { pinned } : (prev.pinned ? { pinned: true } : {})),
         ...(supersedes ? { supersedes } : {}),
       };
     };
@@ -301,21 +304,64 @@
       }
     }
 
-    // Deduplicate and enforce cap (preserve PERSONAL & explicit facts first); archive overflow instead of dropping
-    const unique = [...new Set(list.map(normalizeText).filter(Boolean))];
-    let activeList = unique;
-    let overflow = [];
-    if (unique.length > MAX_MEMORIES) {
-      unique.sort((a, b) => {
+    // Consolidate near-identical memories (prefer pinned, explicit, then richer/newer) & decay stale transient WORKING notes (>5d)
+    const TRANSIENT_RE = /\b(today|tonight|tomorrow|right now|currently debugging|this morning|temporary sprint)\b/i;
+    const TRANSIENT_MAX_AGE = 5 * 86_400_000;
+    const uniqueRaw = [...new Set(list.map(normalizeText).filter(Boolean))];
+    const consolidated = [];
+    const decayedOverflow = [];
+    for (const fact of uniqueRaw) {
+      const k = fact.toLowerCase();
+      const m = meta[k] || {};
+      const layer = MEMORY_LAYERS.includes(m.layer) ? m.layer : inferLayer(fact);
+      const age = m.updatedAt ? Math.max(0, now - Number(m.updatedAt)) : 0;
+      const isTransient = (layer === 'WORKING' || TRANSIENT_RE.test(fact)) && !m.pinned && !m.explicit;
+      if (isTransient && age > TRANSIENT_MAX_AGE) {
+        decayedOverflow.push(fact);
+        continue;
+      }
+      const numsB = (k.match(/\d+/g) || []).join(',');
+      const dupIdx = consolidated.findIndex((existing) => {
+        const ek = existing.toLowerCase();
+        const em = meta[ek] || {};
+        const eLayer = MEMORY_LAYERS.includes(em.layer) ? em.layer : inferLayer(existing);
+        if (eLayer !== layer) return false;
+        const numsA = (ek.match(/\d+/g) || []).join(',');
+        if (numsA !== numsB) return false;
+        return tokenOverlap(existing, fact) >= 0.88 && Math.abs(existing.length - fact.length) <= 40;
+      });
+      if (dupIdx >= 0) {
+        const existing = consolidated[dupIdx];
+        const em = meta[existing.toLowerCase()] || {};
+        const newWins =
+          (m.pinned && !em.pinned) ||
+          (Boolean(m.pinned) === Boolean(em.pinned) && m.explicit && !em.explicit) ||
+          (Boolean(m.pinned) === Boolean(em.pinned) && Boolean(m.explicit) === Boolean(em.explicit) && fact.length > existing.length);
+        if (newWins) {
+          markRemoved(existing);
+          consolidated[dupIdx] = fact;
+        } else {
+          markRemoved(fact);
+        }
+      } else {
+        consolidated.push(fact);
+      }
+    }
+
+    // Enforce cap (preserve pinned, PERSONAL & explicit facts first); archive overflow instead of dropping
+    let activeList = consolidated;
+    let overflow = [...decayedOverflow];
+    if (consolidated.length > MAX_MEMORIES) {
+      consolidated.sort((a, b) => {
         const ma = meta[a.toLowerCase()] || {};
         const mb = meta[b.toLowerCase()] || {};
-        const pa = (ma.layer === 'PERSONAL' ? 3 : ma.layer === 'DOMAIN' ? 2 : 1) + (ma.explicit ? 2 : 0);
-        const pb = (mb.layer === 'PERSONAL' ? 3 : mb.layer === 'DOMAIN' ? 2 : 1) + (mb.explicit ? 2 : 0);
+        const pa = (ma.pinned ? 10 : 0) + (ma.layer === 'PERSONAL' ? 3 : ma.layer === 'DOMAIN' ? 2 : 1) + (ma.explicit ? 2 : 0);
+        const pb = (mb.pinned ? 10 : 0) + (mb.layer === 'PERSONAL' ? 3 : mb.layer === 'DOMAIN' ? 2 : 1) + (mb.explicit ? 2 : 0);
         if (pb !== pa) return pb - pa;
         return Number(mb.updatedAt || 0) - Number(ma.updatedAt || 0);
       });
-      activeList = unique.slice(0, MAX_MEMORIES);
-      overflow = unique.slice(MAX_MEMORIES);
+      activeList = consolidated.slice(0, MAX_MEMORIES);
+      overflow = [...decayedOverflow, ...consolidated.slice(MAX_MEMORIES)];
     }
     const activeKeys = new Set(activeList.map((f) => f.toLowerCase()));
     const archiveMap = new Map();
@@ -452,9 +498,10 @@
         ? Math.max(0, 6 - ageDays * 0.45)
         : Math.max(0, 3 - ageDays * 0.05);
       const explicitBoost = r.explicit ? 5 : 0;
+      const pinnedBoost = r.pinned ? 8 : 0;
       return {
         record: r,
-        score: hits * 18 + semSim + layerBoost + recencyBoost + explicitBoost,
+        score: hits * 18 + semSim + layerBoost + recencyBoost + explicitBoost + pinnedBoost,
       };
     });
     return scored
@@ -498,8 +545,30 @@
 
   function buildOpenLoops(data, flatList, metaMap = {}, today = '') {
     const tKey = typeof today === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(today) ? today : new Date().toISOString().slice(0, 10);
+    const todayMs = Date.parse(`${tKey}T12:00:00Z`) || Date.now();
     const loops = [];
     const records = parseRecords(flatList, metaMap);
+
+    // 1. Prioritize urgent exams/deadlines within 3 days, plus nearest upcoming deadline
+    const assessments = Array.isArray(data?.assessments) ? data.assessments.filter((a) => a && !a.done && a.date && a.date >= tKey) : [];
+    assessments.sort((a, b) => String(a.date).localeCompare(String(b.date)));
+    const urgent = assessments.find((a) => {
+      const diffDays = Math.round((Date.parse(`${a.date}T12:00:00Z`) - todayMs) / 86_400_000);
+      return Number.isFinite(diffDays) && diffDays >= 0 && diffDays <= 3;
+    });
+    const leadDeadline = urgent || assessments[0];
+    if (leadDeadline) {
+      const diffDays = Math.round((Date.parse(`${leadDeadline.date}T12:00:00Z`) - todayMs) / 86_400_000);
+      const whenTxt = diffDays === 0 ? 'due TODAY' : diffDays === 1 ? 'due TOMORROW' : diffDays <= 3 ? `in ${diffDays}d` : leadDeadline.date;
+      const wtTxt = leadDeadline.weight ? ` · ${leadDeadline.weight}%` : '';
+      loops.push({
+        kind: 'deadline',
+        urgent: diffDays >= 0 && diffDays <= 3,
+        text: `${diffDays <= 3 ? 'Urgent ' : 'Upcoming '}${leadDeadline.type || 'assessment'}: ${leadDeadline.subject ? leadDeadline.subject + ' — ' : ''}${leadDeadline.title} (${whenTxt}${wtTxt})`,
+      });
+    }
+
+    // 2. Recent episodic callback & active working focus thread
     const recentEpisodic = records
       .filter((r) => r.layer === 'EPISODIC')
       .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))
@@ -507,14 +576,14 @@
     for (const ep of recentEpisodic) {
       loops.push({ kind: 'episodic', text: ep.fact });
     }
-    const assessments = Array.isArray(data?.assessments) ? data.assessments.filter((a) => !a.done && a.date && a.date >= tKey) : [];
-    assessments.sort((a, b) => String(a.date).localeCompare(String(b.date)));
-    if (assessments[0]) {
-      loops.push({
-        kind: 'deadline',
-        text: `Upcoming ${assessments[0].type || 'assessment'}: ${assessments[0].subject ? assessments[0].subject + ' — ' : ''}${assessments[0].title} (${assessments[0].date})`,
-      });
+    const workingFocus = records
+      .filter((r) => r.layer === 'WORKING')
+      .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))[0];
+    if (workingFocus) {
+      loops.push({ kind: 'working', text: `In-progress focus: ${workingFocus.fact}` });
     }
+
+    // 3. Stalled active goal
     const stalledGoal = (Array.isArray(data?.goals) ? data.goals : [])
       .find((g) => g && g.status !== 'Done' && g.status !== 'Paused' && (Number(g.progress) || 0) < 25);
     if (stalledGoal) {

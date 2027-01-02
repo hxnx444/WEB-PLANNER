@@ -507,16 +507,388 @@
     };
   }
 
+  function computeGrowthReview(data, options = {}) {
+    const raw = data && typeof data === 'object' ? data : {};
+    const todayStr = typeof options.today === 'string' && parseLocalDate(options.today)
+      ? options.today
+      : localDateString();
+
+    const tasks = Array.isArray(raw.tasks) ? raw.tasks : [];
+    const workouts = Array.isArray(raw.workouts) ? raw.workouts : [];
+    const habits = Array.isArray(raw.habits) ? raw.habits : [];
+    const journal = Array.isArray(raw.journal) ? raw.journal : [];
+    const intentions = raw.intentions && typeof raw.intentions === 'object' ? raw.intentions : {};
+    const wellness = raw.wellness && typeof raw.wellness === 'object' ? raw.wellness : {};
+    const focusMap = raw.focus && typeof raw.focus === 'object' ? raw.focus : {};
+    const yr = raw.yearRing && typeof raw.yearRing === 'object' ? raw.yearRing : null;
+    const yrAreas = Array.isArray(yr?.areas) && yr.areas.length > 0 ? yr.areas : [
+      { id: 'mind', name: 'Uni & mind' },
+      { id: 'body', name: 'Body & care' },
+      { id: 'career', name: 'Career & work' },
+      { id: 'study', name: 'Coding & craft' },
+      { id: 'spirit', name: 'Stillness & faith' },
+      { id: 'creativity', name: 'Creative soul' }
+    ];
+    const yrTicks = Array.isArray(yr?.ticks) ? yr.ticks : [];
+
+    // Compute set of all active dates across user data
+    const activeDates = new Set();
+
+    // 1. Tasks completed
+    for (const t of tasks) {
+      if (t && t.done) {
+        const d = (typeof t.completedAt === 'string' && t.completedAt.slice(0, 10)) || t.date;
+        if (d && parseLocalDate(d)) activeDates.add(d);
+      }
+    }
+
+    // 2. Workouts
+    for (const w of workouts) {
+      if (w && w.date && parseLocalDate(w.date)) activeDates.add(w.date);
+    }
+
+    // 3. Focus sessions
+    for (const [d, count] of Object.entries(focusMap)) {
+      if (parseLocalDate(d) && Number(count) > 0) activeDates.add(d);
+    }
+
+    // 4. Year ring ticks
+    for (const tick of yrTicks) {
+      if (tick && tick.date && parseLocalDate(tick.date)) activeDates.add(tick.date);
+    }
+
+    // 5. Habits logs
+    for (const h of habits) {
+      if (h && typeof h === 'object') {
+        if (h.date && parseLocalDate(h.date)) activeDates.add(h.date);
+        if (Array.isArray(h.history)) {
+          for (const d of h.history) {
+            if (typeof d === 'string' && parseLocalDate(d)) activeDates.add(d);
+          }
+        }
+      }
+    }
+
+    // 6. Journal entries
+    for (const j of journal) {
+      if (j && j.date && parseLocalDate(j.date)) activeDates.add(j.date);
+      else if (j && typeof j.createdAt === 'string' && parseLocalDate(j.createdAt.slice(0, 10))) {
+        activeDates.add(j.createdAt.slice(0, 10));
+      }
+    }
+
+    // 7. Intentions / Daily reflection
+    if (Array.isArray(intentions)) {
+      for (const it of intentions) {
+        if (it && it.date && parseLocalDate(it.date)) activeDates.add(it.date);
+      }
+    } else {
+      for (const [d, val] of Object.entries(intentions)) {
+        if (parseLocalDate(d) && val && (typeof val === 'string' ? val.trim() : (val.text || val.mood))) {
+          activeDates.add(d);
+        }
+      }
+    }
+
+    // 8. Wellness hydration / sleep check-ins
+    for (const [d, val] of Object.entries(wellness)) {
+      if (parseLocalDate(d) && val && (Number(val.water) > 0 || val.sleep || val.mood)) {
+        activeDates.add(d);
+      }
+    }
+
+    // Generate last 7 days and last 30 days
+    const past7Days = [];
+    for (let i = 0; i < 7; i++) {
+      past7Days.push(addLocalDays(todayStr, -i));
+    }
+    const past30Days = [];
+    for (let i = 0; i < 30; i++) {
+      past30Days.push(addLocalDays(todayStr, -i));
+    }
+
+    const past7Set = new Set(past7Days);
+
+    let activeDays7d = 0;
+    for (const d of past7Days) {
+      if (activeDates.has(d)) activeDays7d += 1;
+    }
+    const consistencyScore7d = Math.round((activeDays7d / 7) * 100);
+
+    let activeDays30d = 0;
+    for (const d of past30Days) {
+      if (activeDates.has(d)) activeDays30d += 1;
+    }
+    const consistencyScore30d = Math.round((activeDays30d / 30) * 100);
+
+    // Current streak (consecutive active days up to today or yesterday)
+    let streakDays = 0;
+    let cursor = activeDates.has(todayStr) ? todayStr : addLocalDays(todayStr, -1);
+    while (activeDates.has(cursor) && streakDays < 3660) {
+      streakDays += 1;
+      cursor = addLocalDays(cursor, -1);
+    }
+
+    // Tasks 7d velocity
+    let scheduledTasks7d = 0;
+    let completedTasks7d = 0;
+    for (const t of tasks) {
+      if (!t) continue;
+      const d = t.date || (t.completedAt && t.completedAt.slice(0, 10));
+      if (d && past7Set.has(d)) {
+        scheduledTasks7d += 1;
+        if (t.done) completedTasks7d += 1;
+      } else if (t.done && t.completedAt && past7Set.has(t.completedAt.slice(0, 10))) {
+        completedTasks7d += 1;
+      }
+    }
+    const taskVelocityRate = scheduledTasks7d > 0
+      ? Math.round((completedTasks7d / scheduledTasks7d) * 100)
+      : (completedTasks7d > 0 ? 100 : 0);
+
+    // Focus minutes 7d and cadence
+    let focusMinutes7d = 0;
+    let focusDaysCount7d = 0;
+    let peakFocusDay = '';
+    let maxFocusSess = 0;
+    const focusCadence7d = past7Days.map(d => {
+      const sess = Math.max(0, Math.floor(Number(focusMap[d]) || 0));
+      const mins = sess * 25;
+      if (mins > 0) {
+        focusDaysCount7d += 1;
+        if (sess > maxFocusSess) {
+          maxFocusSess = sess;
+          peakFocusDay = d;
+        }
+      }
+      return { date: d, sessions: sess, minutes: mins };
+    }).reverse();
+
+    for (const d of past7Days) {
+      const sess = Math.max(0, Math.floor(Number(focusMap[d]) || 0));
+      focusMinutes7d += sess * 25;
+    }
+
+    const focusQualityScore = Math.min(100, Math.round((focusMinutes7d / 175) * 100)); // 175m = 7 sprints (25m each)
+
+    // Workouts 7d
+    let workoutDays7d = 0;
+    for (const w of workouts) {
+      if (w && w.date && past7Set.has(w.date)) workoutDays7d += 1;
+    }
+
+    // Area breakdown from YearRing ticks
+    const areaBreakdown = yrAreas.map(area => {
+      const areaTicks = yrTicks.filter(t => t && t.areaId === area.id);
+      const ticks7d = areaTicks.filter(t => past7Set.has(t.date)).length;
+      return {
+        id: area.id,
+        name: area.name || area.id,
+        dailyGoal: area.dailyGoal || '',
+        ticks7d,
+        ticksTotal: areaTicks.length,
+        completionRate7d: Math.round((ticks7d / 7) * 100)
+      };
+    });
+
+    const sortedByActivity = [...areaBreakdown].sort((a, b) => {
+      if (a.ticks7d !== b.ticks7d) return a.ticks7d - b.ticks7d;
+      return a.ticksTotal - b.ticksTotal;
+    });
+
+    const neglectedArea = sortedByActivity.length > 0 ? sortedByActivity[0] : null;
+    const strongestArea = sortedByActivity.length > 0 ? sortedByActivity[sortedByActivity.length - 1] : null;
+
+    let onePercentStep = '';
+    let onePercentCategory = 'focus';
+    if (neglectedArea && neglectedArea.ticks7d === 0) {
+      onePercentStep = `Dedicate 15m to ${neglectedArea.name}${neglectedArea.dailyGoal ? ` (${neglectedArea.dailyGoal})` : ''} to balance your week.`;
+      onePercentCategory = 'area';
+    } else if (focusMinutes7d < 50) {
+      onePercentStep = 'Complete one 25m deep-work focus sprint today.';
+      onePercentCategory = 'focus';
+    } else if (scheduledTasks7d > completedTasks7d) {
+      onePercentStep = 'Clear your #1 scheduled task before opening social media.';
+      onePercentCategory = 'tasks';
+    } else if (workoutDays7d < 2) {
+      onePercentStep = 'Take a 20m restorative walk or stretch session.';
+      onePercentCategory = 'wellness';
+    } else {
+      onePercentStep = 'Review tomorrow\'s priorities and lock in your top 3 daily wins.';
+      onePercentCategory = 'planning';
+    }
+
+    // Previous 7 days (days -7..-13) for honest week-over-week comparison
+    const prev7Days = [];
+    for (let i = 7; i < 14; i++) {
+      prev7Days.push(addLocalDays(todayStr, -i));
+    }
+    const prev7Set = new Set(prev7Days);
+    let prevActiveDays = 0;
+    for (const d of prev7Days) {
+      if (activeDates.has(d)) prevActiveDays += 1;
+    }
+    const prevConsistencyScore = Math.round((prevActiveDays / 7) * 100);
+
+    let prevFocusMinutes = 0;
+    for (const d of prev7Days) {
+      prevFocusMinutes += Math.max(0, Math.floor(Number(focusMap[d]) || 0)) * 25;
+    }
+
+    let prevScheduledTasks = 0;
+    let prevCompletedTasks = 0;
+    let overdueTasksCount = 0;
+    const slippedTasks = [];
+    const tasksDoneByDate = {};
+    for (const t of tasks) {
+      if (!t) continue;
+      const d = t.date || (t.completedAt && t.completedAt.slice(0, 10));
+      if (t.done && d) {
+        tasksDoneByDate[d] = (tasksDoneByDate[d] || 0) + 1;
+      }
+      if (!t.done && t.date && parseLocalDate(t.date) && t.date < todayStr) {
+        overdueTasksCount += 1;
+        if (slippedTasks.length < 3 && t.title) slippedTasks.push(String(t.title).trim());
+      }
+      if (d && prev7Set.has(d)) {
+        prevScheduledTasks += 1;
+        if (t.done) prevCompletedTasks += 1;
+      } else if (t.done && t.completedAt && prev7Set.has(t.completedAt.slice(0, 10))) {
+        prevCompletedTasks += 1;
+      }
+    }
+    const prevTasksRate = prevScheduledTasks > 0
+      ? Math.round((prevCompletedTasks / prevScheduledTasks) * 100)
+      : (prevCompletedTasks > 0 ? 100 : 0);
+
+    // 30-day chronological intensity series for compact sparkline chart
+    const dailySeries30d = past30Days.slice().reverse().map((d) => {
+      const active = activeDates.has(d);
+      const mins = Math.max(0, Math.floor(Number(focusMap[d]) || 0)) * 25;
+      const done = tasksDoneByDate[d] || 0;
+      const score = !active ? 0 : (mins >= 50 || done >= 3 ? 3 : (mins > 0 || done >= 1 ? 2 : 1));
+      return { date: d, active, focusMinutes: mins, tasksDone: done, score };
+    });
+
+    const coachingPrompts = [
+      neglectedArea ? `Coach me on rebalancing ${neglectedArea.name}` : `Coach me on maintaining daily consistency`,
+      `Review my 7-day focus momentum (${focusMinutes7d}m logged, ${focusQualityScore}% quality score)`,
+      `How can I make a 1% improvement today?`
+    ];
+
+    return {
+      todayKey: todayStr,
+      consistencyScore7d,
+      consistencyScore30d,
+      activeDays7d,
+      activeDays30d,
+      streakDays,
+      tasksVelocity: {
+        completed: completedTasks7d,
+        scheduled: scheduledTasks7d,
+        rate: taskVelocityRate
+      },
+      focusMinutes7d,
+      focusQualityScore,
+      focusDaysCount7d,
+      peakFocusDay,
+      focusCadence7d,
+      workoutDays7d,
+      overdueTasksCount,
+      slippedTasks,
+      prevWeek: {
+        consistencyScore: prevConsistencyScore,
+        activeDays: prevActiveDays,
+        focusMinutes: prevFocusMinutes,
+        tasksCompleted: prevCompletedTasks,
+        tasksScheduled: prevScheduledTasks,
+        tasksRate: prevTasksRate
+      },
+      deltas: {
+        consistency: consistencyScore7d - prevConsistencyScore,
+        focusMinutes: focusMinutes7d - prevFocusMinutes,
+        tasksRate: taskVelocityRate - prevTasksRate
+      },
+      dailySeries30d,
+      areaBreakdown,
+      strongestArea,
+      neglectedArea,
+      onePercentStep,
+      onePercentCategory,
+      coachingPrompts
+    };
+  }
+
+  function parseQuickTaskInput(rawInput, fallbackDate = '') {
+    let text = String(rawInput || '').trim();
+    if (!text) return null;
+
+    let priority = 'Medium';
+    const prioMatch = text.match(/(?:^|\s)!(high|hi|urgent|med|medium|low)(?=\s|$)/i);
+    if (prioMatch) {
+      const p = prioMatch[1].toLowerCase();
+      if (p === 'high' || p === 'hi' || p === 'urgent') priority = 'High';
+      else if (p === 'low') priority = 'Low';
+      else priority = 'Medium';
+      text = text.replace(prioMatch[0], ' ');
+    }
+
+    let category = 'Personal';
+    const catMatch = text.match(/(?:^|\s)#(uni|study|work|personal|health|wellness|coding|code|selfcare|faith)(?=\s|$)/i);
+    if (catMatch) {
+      const c = catMatch[1].toLowerCase();
+      if (c === 'uni' || c === 'study') category = 'Uni';
+      else if (c === 'work') category = 'Work';
+      else if (c === 'health' || c === 'wellness' || c === 'selfcare') category = 'Wellness';
+      else if (c === 'coding' || c === 'code') category = 'Coding';
+      else if (c === 'faith') category = 'Faith';
+      else category = 'Personal';
+      text = text.replace(catMatch[0], ' ');
+    }
+
+    let time = '';
+    const ampmMatch = text.match(/(?:^|\s)(\d{1,2})(?::(\d{2}))?\s*(am|pm)(?=\s|$)/i);
+    if (ampmMatch) {
+      let hh = Number(ampmMatch[1]);
+      const mm = Number(ampmMatch[2] || 0);
+      const ap = ampmMatch[3].toLowerCase();
+      if (hh >= 1 && hh <= 12 && mm >= 0 && mm <= 59) {
+        if (ap === 'pm' && hh !== 12) hh += 12;
+        if (ap === 'am' && hh === 12) hh = 0;
+        time = `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
+        text = text.replace(ampmMatch[0], ' ');
+      }
+    } else {
+      const t24Match = text.match(/(?:^|\s)([01]?\d|2[0-3]):([0-5]\d)(?=\s|$)/);
+      if (t24Match) {
+        time = `${String(Number(t24Match[1])).padStart(2, '0')}:${t24Match[2]}`;
+        text = text.replace(t24Match[0], ' ');
+      }
+    }
+
+    const title = text.replace(/\s+/g, ' ').trim().slice(0, 120);
+    if (!title) return null;
+
+    return {
+      title,
+      date: fallbackDate && parseLocalDate(fallbackDate) ? fallbackDate : localDateString(),
+      time,
+      priority,
+      category
+    };
+  }
+
   const api = {
     COLLECTIONS, MAX_BACKUP_BYTES, blankData, localDateString, parseLocalDate,
     addLocalDays, startOfLocalWeek, cloneJson, validateBackup, parseBackupText,
     mergeByUpdatedAt, resolveCollectionSync, safeExternalUrl,
     DEFAULT_WORKER_ORIGIN, resolveApiOrigin, normalizeApiOrigin, isStaticPagesHost, isBackendOriginMissing, fridayApiUrl, fridayWsUrl,
     normalizeFridayMessage, mergeFridayMessages, mergeFridayThreads,
-    FOCUS_REWARDS, computeFocusProgress
+    FOCUS_REWARDS, computeFocusProgress, computeGrowthReview, parseQuickTaskInput
   };
 
   root.DIARY75Core = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : window);
+
 
